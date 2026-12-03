@@ -1,0 +1,366 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: translation
+    description: DeepL translation
+  - name: conversations
+    description: Face-to-face conversation sessions and approved messages
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /translation/status:
+    get:
+      operationId: getTranslationStatus
+      tags: [translation]
+      summary: Whether the DeepL key is configured and remaining usage
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranslationStatus"
+  /translation/languages:
+    get:
+      operationId: listLanguages
+      tags: [translation]
+      summary: Languages supported for the conversation
+      responses:
+        "200":
+          description: Languages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Language"
+  /translate:
+    post:
+      operationId: translateText
+      tags: [translation]
+      summary: Translate a draft utterance via DeepL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationInput"
+      responses:
+        "200":
+          description: Translation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranslationResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: DeepL error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: DeepL key not configured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [conversations]
+      summary: List past conversations, newest first
+      responses:
+        "200":
+          description: Conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ConversationSummary"
+    post:
+      operationId: createConversation
+      tags: [conversations]
+      summary: Start a new conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+  /conversations/stats:
+    get:
+      operationId: getConversationStats
+      tags: [conversations]
+      summary: Overall usage stats
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationStats"
+  /conversations/{id}:
+    get:
+      operationId: getConversation
+      tags: [conversations]
+      summary: Get a conversation with its approved messages in chronological order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateConversation
+      tags: [conversations]
+      summary: Change languages or title of a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteConversation
+      tags: [conversations]
+      summary: Delete a conversation and its messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+  /conversations/{id}/messages:
+    post:
+      operationId: addMessage
+      tags: [conversations]
+      summary: Record a speaker-approved message (passes it to the other side)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MessageInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    TranslationStatus:
+      type: object
+      required: [configured]
+      properties:
+        configured: { type: boolean }
+        characterCount: { type: ["integer", "null"] }
+        characterLimit: { type: ["integer", "null"] }
+    Language:
+      type: object
+      required: [code, name, nativeName, speechLocale]
+      properties:
+        code:
+          type: string
+          description: DeepL target language code (e.g. KO, EN-US, JA)
+        name:
+          type: string
+          description: English name
+        nativeName:
+          type: string
+          description: Name in its own language
+        speechLocale:
+          type: string
+          description: BCP-47 locale for browser speech recognition (e.g. ko-KR)
+    TranslationInput:
+      type: object
+      required: [text, sourceLang, targetLang]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 5000 }
+        sourceLang: { type: string }
+        targetLang: { type: string }
+    TranslationResult:
+      type: object
+      required: [translatedText, detectedSourceLang]
+      properties:
+        translatedText: { type: string }
+        detectedSourceLang: { type: string }
+    Speaker:
+      type: string
+      enum: [top, bottom]
+    ConversationInput:
+      type: object
+      required: [topLang, bottomLang]
+      properties:
+        topLang: { type: string }
+        bottomLang: { type: string }
+        title: { type: string }
+    ConversationUpdate:
+      type: object
+      properties:
+        topLang: { type: string }
+        bottomLang: { type: string }
+        title: { type: string }
+    Conversation:
+      type: object
+      required: [id, title, topLang, bottomLang, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        title: { type: ["string", "null"] }
+        topLang: { type: string }
+        bottomLang: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ConversationSummary:
+      allOf:
+        - $ref: "#/components/schemas/Conversation"
+        - type: object
+          required: [messageCount, lastMessage]
+          properties:
+            messageCount: { type: integer }
+            lastMessage:
+              oneOf:
+                - $ref: "#/components/schemas/Message"
+                - type: "null"
+    ConversationDetail:
+      allOf:
+        - $ref: "#/components/schemas/Conversation"
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              items:
+                $ref: "#/components/schemas/Message"
+    MessageInput:
+      type: object
+      required: [speaker, originalText, translatedText, sourceLang, targetLang]
+      properties:
+        speaker:
+          $ref: "#/components/schemas/Speaker"
+        originalText: { type: string, minLength: 1 }
+        translatedText: { type: string, minLength: 1 }
+        sourceLang: { type: string }
+        targetLang: { type: string }
+    Message:
+      type: object
+      required: [id, conversationId, speaker, originalText, translatedText, sourceLang, targetLang, createdAt]
+      properties:
+        id: { type: integer }
+        conversationId: { type: integer }
+        speaker:
+          $ref: "#/components/schemas/Speaker"
+        originalText: { type: string }
+        translatedText: { type: string }
+        sourceLang: { type: string }
+        targetLang: { type: string }
+        createdAt: { type: string, format: date-time }
+    ConversationStats:
+      type: object
+      required: [totalConversations, totalMessages, topLanguagePairs]
+      properties:
+        totalConversations: { type: integer }
+        totalMessages: { type: integer }
+        topLanguagePairs:
+          type: array
+          items:
+            type: object
+            required: [topLang, bottomLang, count]
+            properties:
+              topLang: { type: string }
+              bottomLang: { type: string }
+              count: { type: integer }
