@@ -1,0 +1,1 @@
+- [Conversation ownership](conversation-ownership.md) — conversations scoped to anonymous signed-cookie owner id; every query must filter by owner.
