@@ -29,7 +29,9 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- No user accounts: each browser gets an anonymous device session (signed httpOnly `ft_sid` cookie, needs `SESSION_SECRET`). All conversation queries are scoped to that owner id; legacy rows with NULL `owner_id` are unreachable.
+- CORS is restricted to the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`).
+- `/api/translate` is rate limited in memory per session, per IP, and by a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`, default 200k). `/api/translation/status` never exposes DeepL usage numbers.
 
 ## Product
 

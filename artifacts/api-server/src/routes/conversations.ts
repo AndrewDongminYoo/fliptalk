@@ -16,11 +16,20 @@ import {
   UpdateConversationParams,
   UpdateConversationResponse,
 } from "@workspace/api-zod";
+import { getOwnerId } from "../middlewares/session";
 
 const router: IRouter = Router();
 
-router.get("/conversations", async (_req, res): Promise<void> => {
-  const convs = await db.select().from(conversationsTable).orderBy(desc(conversationsTable.updatedAt));
+const owned = (ownerId: string, id: number) =>
+  and(eq(conversationsTable.id, id), eq(conversationsTable.ownerId, ownerId));
+
+router.get("/conversations", async (req, res): Promise<void> => {
+  const ownerId = getOwnerId(req);
+  const convs = await db
+    .select()
+    .from(conversationsTable)
+    .where(eq(conversationsTable.ownerId, ownerId))
+    .orderBy(desc(conversationsTable.updatedAt));
   const ids = convs.map((c) => c.id);
   const counts = ids.length
     ? await db
@@ -53,14 +62,24 @@ router.post("/conversations", async (req, res): Promise<void> => {
   }
   const [conv] = await db
     .insert(conversationsTable)
-    .values({ topLang: parsed.data.topLang, bottomLang: parsed.data.bottomLang, title: parsed.data.title ?? null })
+    .values({
+      ownerId: getOwnerId(req),
+      topLang: parsed.data.topLang, bottomLang: parsed.data.bottomLang, title: parsed.data.title ?? null })
     .returning();
   res.status(201).json(CreateConversationResponse.parse(conv));
 });
 
-router.get("/conversations/stats", async (_req, res): Promise<void> => {
-  const [convCount] = await db.select({ n: sql<number>`count(*)::int` }).from(conversationsTable);
-  const [msgCount] = await db.select({ n: sql<number>`count(*)::int` }).from(messagesTable);
+router.get("/conversations/stats", async (req, res): Promise<void> => {
+  const ownerId = getOwnerId(req);
+  const [convCount] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(conversationsTable)
+    .where(eq(conversationsTable.ownerId, ownerId));
+  const [msgCount] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(messagesTable)
+    .innerJoin(conversationsTable, eq(messagesTable.conversationId, conversationsTable.id))
+    .where(eq(conversationsTable.ownerId, ownerId));
   const pairs = await db
     .select({
       topLang: conversationsTable.topLang,
@@ -68,6 +87,7 @@ router.get("/conversations/stats", async (_req, res): Promise<void> => {
       count: sql<number>`count(*)::int`,
     })
     .from(conversationsTable)
+    .where(eq(conversationsTable.ownerId, ownerId))
     .groupBy(conversationsTable.topLang, conversationsTable.bottomLang)
     .orderBy(desc(sql`count(*)`))
     .limit(5);
@@ -86,7 +106,7 @@ router.get("/conversations/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [conv] = await db.select().from(conversationsTable).where(eq(conversationsTable.id, params.data.id));
+  const [conv] = await db.select().from(conversationsTable).where(owned(getOwnerId(req), params.data.id));
   if (!conv) {
     res.status(404).json({ error: "Conversation not found" });
     return;
@@ -113,7 +133,7 @@ router.patch("/conversations/:id", async (req, res): Promise<void> => {
   const [conv] = await db
     .update(conversationsTable)
     .set({ ...parsed.data, updatedAt: new Date() })
-    .where(eq(conversationsTable.id, params.data.id))
+    .where(owned(getOwnerId(req), params.data.id))
     .returning();
   if (!conv) {
     res.status(404).json({ error: "Conversation not found" });
@@ -128,7 +148,14 @@ router.delete("/conversations/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  await db.delete(conversationsTable).where(eq(conversationsTable.id, params.data.id));
+  const deleted = await db
+    .delete(conversationsTable)
+    .where(owned(getOwnerId(req), params.data.id))
+    .returning({ id: conversationsTable.id });
+  if (deleted.length === 0) {
+    res.status(404).json({ error: "Conversation not found" });
+    return;
+  }
   res.sendStatus(204);
 });
 
@@ -146,7 +173,7 @@ router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
   const [conv] = await db
     .update(conversationsTable)
     .set({ updatedAt: new Date() })
-    .where(and(eq(conversationsTable.id, params.data.id)))
+    .where(owned(getOwnerId(req), params.data.id))
     .returning();
   if (!conv) {
     res.status(404).json({ error: "Conversation not found" });

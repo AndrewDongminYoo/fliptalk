@@ -89,12 +89,3 @@ export async function translate(text: string, sourceLang: string, targetLang: st
   if (!t) throw new DeepLRequestError("DeepL returned no translation", 502);
   return { translatedText: t.text, detectedSourceLang: t.detected_source_language };
 }
-
-export async function usage(): Promise<{ characterCount: number; characterLimit: number } | null> {
-  if (!isConfigured()) return null;
-  const data = (await deeplFetch("/v2/usage", { method: "GET" })) as {
-    character_count: number;
-    character_limit: number;
-  };
-  return { characterCount: data.character_count, characterLimit: data.character_limit };
-}

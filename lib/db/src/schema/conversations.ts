@@ -2,12 +2,15 @@ import { pgTable, text, serial, integer, timestamp, index } from "drizzle-orm/pg
 
 export const conversationsTable = pgTable("conversations", {
   id: serial("id").primaryKey(),
+  // Opaque device-session id of the owner; every query is scoped by it.
+  // Legacy rows created before ownership existed have NULL and are unreachable.
+  ownerId: text("owner_id"),
   title: text("title"),
   topLang: text("top_lang").notNull(),
   bottomLang: text("bottom_lang").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("conversations_owner_idx").on(t.ownerId, t.updatedAt)]);
 
 export const messagesTable = pgTable(
   "messages",
