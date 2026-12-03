@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "마주보기 번역"
+description = "Face-to-face real-time translator for two people sharing one phone/tablet. Screen split top/bottom (top rotated 180°). Each side shows the other's last approved message and their own draft input; drafts are translated live via DeepL, and only speaker-approved messages pass to the other side and into a chronological history."
+version = "1.0.0"
+id = "artifacts/face-translate"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22175
+
+[services.development]
+run = "pnpm --filter @workspace/face-translate run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/face-translate", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/face-translate/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22175"
+BASE_PATH = "/"
