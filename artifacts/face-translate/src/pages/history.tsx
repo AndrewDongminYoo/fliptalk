@@ -38,15 +38,15 @@ export default function HistoryPage() {
     <div className="min-h-[100dvh] bg-background">
       <div className="max-w-2xl mx-auto px-5 py-8">
         <Link href="/" data-testid="link-back" className="inline-flex items-center gap-1 text-sm text-muted-foreground"><ArrowLeft className="size-4" />통역으로 돌아가기</Link>
-        <h1 className="font-display text-4xl font-bold mt-6">지난 대화</h1>
+        <h1 className="font-display text-4xl font-bold tracking-tight mt-6">지난 대화</h1>
         <p className="text-muted-foreground mt-1">서로 승인한 말만 기록되어 있어요.</p>
 
-        <div className="mt-6 grid grid-cols-[1fr_1fr_1.6fr] rounded-2xl overflow-hidden border">
-          <div className="p-4 bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)]">
+        <div className="mt-6 grid grid-cols-[1fr_1fr_1.6fr] rounded-2xl overflow-hidden gap-px">
+          <div className="p-4 bg-[hsl(var(--top-soft))] text-[hsl(222_45%_32%)]">
             <div className="text-[10px] font-mono uppercase tracking-widest opacity-70">대화</div>
             <div data-testid="text-total-conversations" className="font-display text-3xl font-bold">{stats.data?.totalConversations ?? "–"}</div>
           </div>
-          <div className="p-4 bg-[hsl(18_70%_90%)]">
+          <div className="p-4 bg-[hsl(var(--bottom-soft))]">
             <div className="text-[10px] font-mono uppercase tracking-widest opacity-70">전달된 말</div>
             <div data-testid="text-total-messages" className="font-display text-3xl font-bold">{stats.data?.totalMessages ?? "–"}</div>
           </div>
@@ -72,16 +72,16 @@ export default function HistoryPage() {
           {list.data && !list.data.length && (
             <div className="rounded-2xl border border-dashed p-10 text-center">
               <p className="font-display text-xl">아직 마주 앉은 기록이 없어요</p>
-              <Link href="/" className="mt-3 inline-block text-sm text-[hsl(var(--clay))] underline">첫 대화 시작하기</Link>
+              <Link href="/" className="mt-3 inline-block text-sm text-[hsl(var(--bottom))] underline">첫 대화 시작하기</Link>
             </div>
           )}
           {list.data?.map((c, i) => (
             <motion.div key={c.id} data-testid={`card-conversation-${c.id}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-              className="group rounded-2xl border bg-card p-4 flex gap-4 items-start">
+              className="group rounded-2xl bg-card shadow-[0_1px_2px_hsl(215_25%_15%/0.05)] p-4 flex gap-4 items-start">
               <div className="flex flex-col items-center gap-1 pt-1">
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)]">{c.topLang}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[hsl(var(--top-soft))] text-[hsl(222_45%_32%)]">{c.topLang}</span>
                 <span className="w-px h-3 bg-border" />
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[hsl(var(--clay))] text-[hsl(40_40%_97%)]">{c.bottomLang}</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[hsl(var(--bottom-soft))] text-[hsl(12_55%_32%)]">{c.bottomLang}</span>
               </div>
               <Link href={`/history/${c.id}`} data-testid={`link-conversation-${c.id}`} className="flex-1 min-w-0">
                 <div className="font-display text-lg font-bold truncate">{c.title ?? c.lastMessage?.originalText ?? "빈 대화"}</div>
@@ -89,14 +89,14 @@ export default function HistoryPage() {
                 <div className="text-xs text-muted-foreground mt-1 font-mono">{c.messageCount}개 · {formatDistanceToNow(new Date(c.updatedAt), { addSuffix: true, locale: ko })}</div>
               </Link>
               <div className="flex flex-col gap-1 items-end">
-                <button data-testid={`button-resume-${c.id}`} onClick={() => resume(c.id)} className="text-xs px-3 py-1.5 rounded-full bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)]">이어가기</button>
+                <button data-testid={`button-resume-${c.id}`} onClick={() => resume(c.id)} className="text-sm h-10 px-4 rounded-full bg-foreground text-background">이어가기</button>
                 {confirm === c.id ? (
                   <div className="flex gap-1">
                     <button data-testid={`button-confirm-delete-${c.id}`} onClick={() => remove(c.id)} className="text-xs px-2 py-1 rounded-full bg-destructive text-destructive-foreground">삭제</button>
                     <button onClick={() => setConfirm(null)} className="text-xs px-2 py-1">취소</button>
                   </div>
                 ) : (
-                  <button data-testid={`button-delete-${c.id}`} onClick={() => setConfirm(c.id)} className="p-1.5 text-muted-foreground hover:text-destructive" aria-label="삭제"><Trash2 className="size-4" /></button>
+                  <button data-testid={`button-delete-${c.id}`} onClick={() => setConfirm(c.id)} className="size-10 grid place-items-center rounded-full text-muted-foreground hover:text-destructive" aria-label="삭제"><Trash2 className="size-4" /></button>
                 )}
               </div>
             </motion.div>

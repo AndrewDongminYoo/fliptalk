@@ -29,7 +29,7 @@ export default function HistoryDetailPage() {
                 <p className="text-sm text-muted-foreground font-mono mt-1">{format(new Date(q.data.createdAt), "yyyy.MM.dd HH:mm")} · {q.data.messages.length}개</p>
               </div>
               <button data-testid="button-continue" onClick={() => { localStorage.setItem("maju.activeConversationId", String(id)); navigate("/"); }}
-                className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[hsl(var(--clay))] text-[hsl(40_40%_97%)] text-sm font-semibold">
+                className="shrink-0 inline-flex items-center gap-1.5 h-12 px-5 rounded-full bg-foreground text-background text-sm font-semibold">
                 <Play className="size-3.5 fill-current" />이 대화 이어가기
               </button>
             </div>
