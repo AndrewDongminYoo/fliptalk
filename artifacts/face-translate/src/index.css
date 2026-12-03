@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -79,17 +80,17 @@
   --elevate-1: rgba(0, 0, 0, 0.03);
   --elevate-2: rgba(0, 0, 0, 0.08);
 
-  --background: 40 33% 95%; /*replace with H S L */
+  --background: 60 20% 97%; /*replace with H S L */
 
-  --foreground: 200 30% 14%; /*replace with H S L */
+  --foreground: 215 25% 15%; /*replace with H S L */
 
-  --border: 38 18% 82%; /*replace with H S L */
+  --border: 60 8% 89%; /*replace with H S L */
 
-  --card: 40 40% 97%; /*replace with H S L */
+  --card: 60 25% 99%; /*replace with H S L */
 
   --card-foreground: 200 30% 14%; /*replace with H S L */
 
-  --card-border: 38 18% 84%; /*replace with H S L */
+  --card-border: 60 8% 90%; /*replace with H S L */
 
   --sidebar: 40 30% 93%; /*replace with H S L */
 
@@ -113,19 +114,19 @@
 
   --popover-border: 38 18% 82%; /*replace with H S L */
 
-  --primary: 186 52% 24%; /*replace with H S L */
+  --primary: 215 25% 15%; /*replace with H S L */
 
-  --primary-foreground: 40 40% 96%; /*replace with H S L */
+  --primary-foreground: 60 20% 97%; /*replace with H S L */
 
-  --secondary: 14 70% 56%; /*replace with H S L */
+  --secondary: 14 72% 58%; /*replace with H S L */
 
   --secondary-foreground: 40 40% 97%; /*replace with H S L */
 
-  --muted: 38 25% 89%; /*replace with H S L */
+  --muted: 60 12% 93%; /*replace with H S L */
 
-  --muted-foreground: 200 10% 40%; /*replace with H S L */
+  --muted-foreground: 215 10% 44%; /*replace with H S L */
 
-  --accent: 38 30% 88%; /*replace with H S L */
+  --accent: 60 12% 93%; /*replace with H S L */
 
   --accent-foreground: 200 30% 14%; /*replace with H S L */
 
@@ -133,16 +134,16 @@
 
   --destructive-foreground: 40 40% 97%; /*replace with H S L */
 
-  --input: 38 18% 78%; /*replace with H S L */
-  --ring: 186 52% 30%; /*replace with H S L */
+  --input: 60 8% 86%; /*replace with H S L */
+  --ring: 222 55% 55%; /*replace with H S L */
   --chart-1: 186 52% 30%; /*replace with H S L */
   --chart-2: 14 70% 56%; /*replace with H S L */
   --chart-3: 42 70% 52%; /*replace with H S L */
   --chart-4: 200 20% 40%; /*replace with H S L */
   --chart-5: 160 30% 40%; /*replace with H S L */
 
-  --app-font-sans: 'IBM Plex Sans KR', sans-serif;
-  --app-font-serif: 'Gowun Batang', serif;
+  --app-font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  --app-font-serif: 'Pretendard Variable', Pretendard, sans-serif;
   --app-font-mono: 'IBM Plex Mono', monospace;
   --radius: 0.5rem; /* 8px */
   --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
@@ -433,11 +434,9 @@
   }
 }
 
-:root { --ink: 186 52% 20%; --ink-soft: 186 30% 88%; --clay: 14 70% 56%; --clay-soft: 18 70% 92%; --paper: 40 33% 95%; }
+:root { --top: 222 55% 52%; --top-soft: 222 60% 95%; --bottom: 12 72% 56%; --bottom-soft: 14 80% 95%; --surface: 60 20% 97%; }
 html, body, #root { height: 100%; }
-body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:100; opacity:.05;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-.font-display { font-family: 'Gowun Batang', serif; }
-@keyframes mic-ring { 0% { transform: scale(1); opacity:.55 } 100% { transform: scale(1.9); opacity:0 } }
+.font-display { font-family: 'Pretendard Variable', Pretendard, sans-serif; letter-spacing: -0.02em; }
+@keyframes mic-ring { 0% { transform: scale(1); opacity:.35 } 100% { transform: scale(1.7); opacity:0 } }
 .mic-ring { animation: mic-ring 1.6s cubic-bezier(.2,.6,.3,1) infinite; }
 .mic-ring.d2 { animation-delay: .8s; }

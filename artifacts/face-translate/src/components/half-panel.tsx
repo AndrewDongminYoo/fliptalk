@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Mic, Square, Check, X, Pencil, AlertCircle, RotateCw } from "lucide-react";
+import { Mic, Square, Check, X, AlertCircle, RotateCw } from "lucide-react";
 import { useTranslateText } from "@workspace/api-client-react";
 import type { Language, Message } from "@workspace/api-client-react";
 import { labelsFor } from "@/lib/i18n";
@@ -101,25 +101,27 @@ export function HalfPanel(props: {
 
   const clear = () => { setListeningSide(null); reqId.current++; setDraft(""); setPreview(null); setErr(null); };
 
-  const tone = isTop
-    ? { bg: "bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)]", soft: "bg-white/[0.07] border-white/10", muted: "text-[hsl(186_20%_72%)]", accent: "bg-[hsl(42_80%_62%)] text-[hsl(186_52%_14%)]", ring: "bg-[hsl(42_80%_62%)]" }
-    : { bg: "bg-[hsl(var(--paper))] text-[hsl(200_30%_14%)]", soft: "bg-[hsl(18_60%_90%)]/70 border-[hsl(14_40%_80%)]", muted: "text-[hsl(200_10%_40%)]", accent: "bg-[hsl(var(--clay))] text-[hsl(40_40%_97%)]", ring: "bg-[hsl(var(--clay))]" };
+  const acc = isTop ? "--top" : "--bottom";
+  const accSoft = isTop ? "--top-soft" : "--bottom-soft";
 
   return (
     <section
       data-testid={`half-${side}`}
-      className={cn("relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-5 gap-3 overflow-hidden", tone.bg, isTop && "rotate-180")}
+      style={{ ["--acc" as string]: `var(${acc})`, ["--acc-soft" as string]: `var(${accSoft})` }}
+      className={cn("relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 overflow-hidden bg-background text-foreground", isTop && "rotate-180")}
     >
       <header className="flex items-center justify-between gap-3">
-        <span className={cn("text-[11px] tracking-[0.18em] uppercase font-mono", tone.muted)}>{L.theySaid}</span>
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
+          <span className="size-2 rounded-full bg-[hsl(var(--acc))]" />{L.theySaid}
+        </span>
         <select
           data-testid={`select-lang-${side}`}
           value={lang?.code ?? ""}
           onChange={(e) => props.onLangChange(e.target.value)}
-          className={cn("rounded-full border px-3 py-1.5 text-sm bg-transparent outline-none", tone.soft)}
+          className="h-11 rounded-full px-4 text-base font-medium bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
         >
           {props.languages.map((l) => (
-            <option key={l.code} value={l.code} className="text-black">{l.nativeName}</option>
+            <option key={l.code} value={l.code}>{l.nativeName}</option>
           ))}
         </select>
       </header>
@@ -130,18 +132,18 @@ export function HalfPanel(props: {
           {incoming ? (
             <motion.div
               key={incoming.id}
-              initial={{ opacity: 0, y: -60, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20 }}
-              transition={{ duration: 0.7, ease: [0.2, 0.7, 0.2, 1] }}
+              initial={{ opacity: 0, y: -40 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 16 }}
+              transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
             >
-              <p data-testid={`text-output-${side}`} className="font-display text-[clamp(1.7rem,6vw,3.2rem)] leading-[1.18] font-bold">
+              <p data-testid={`text-output-${side}`} className="font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold">
                 {incoming.translatedText}
               </p>
-              <p className={cn("mt-2 text-sm", tone.muted)}>{incoming.originalText}</p>
+              <p className="mt-3 text-base text-muted-foreground">{incoming.originalText}</p>
             </motion.div>
           ) : (
-            <motion.p key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={cn("font-display text-xl max-w-sm leading-relaxed", tone.muted)}>
+            <motion.p key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xl max-w-sm leading-relaxed text-muted-foreground/80">
               {L.waiting}
             </motion.p>
           )}
@@ -149,63 +151,62 @@ export function HalfPanel(props: {
       </div>
 
       {/* INPUT */}
-      <div className={cn("rounded-2xl border p-3 sm:p-4 flex flex-col gap-2", tone.soft)}>
-        {!SR && <p className={cn("text-xs", tone.muted)}>{L.noSpeech}</p>}
-        <div className="flex items-start gap-3">
-          {SR && (
-            <button
-              data-testid={`button-mic-${side}`}
-              onClick={() => (listening ? setListeningSide(null) : startListening())}
-              aria-label={listening ? L.stop : L.speak}
-              className={cn("relative shrink-0 size-14 rounded-full grid place-items-center transition-transform active:scale-95", tone.accent)}
-            >
-              {listening && (<><span className={cn("mic-ring absolute inset-0 rounded-full", tone.ring)} /><span className={cn("mic-ring d2 absolute inset-0 rounded-full", tone.ring)} /></>)}
-              <span className="relative">{listening ? <Square className="size-5 fill-current" /> : <Mic className="size-6" />}</span>
-            </button>
-          )}
-          <div className="flex-1 min-w-0">
-            <textarea
-              data-testid={`input-draft-${side}`}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={listening ? L.listening + "..." : L.placeholder}
-              rows={2}
-              className="w-full resize-none bg-transparent outline-none text-lg leading-snug placeholder:opacity-50"
-            />
-            <div className={cn("text-[11px] tracking-wide flex items-center gap-1", tone.muted)}>
-              <Pencil className="size-3" /> {listening ? L.listening : L.edit}
-            </div>
-          </div>
-        </div>
+      <div className="rounded-3xl bg-card p-4 flex flex-col gap-3 shadow-[0_1px_3px_hsl(215_25%_15%/0.06)]">
+        {!SR && <p className="text-sm text-muted-foreground">{L.noSpeech}</p>}
+        <textarea
+          data-testid={`input-draft-${side}`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={listening ? L.listening + "..." : L.placeholder}
+          rows={2}
+          className="w-full resize-none bg-transparent outline-none text-xl leading-snug placeholder:text-muted-foreground/60"
+        />
         {trimmed && (
-          <div className="border-t border-current/10 pt-2">
-            <div className={cn("text-[11px] font-mono uppercase tracking-[0.14em]", tone.muted)}>{L.preview}</div>
+          <div className="rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3">
+            <div className="text-xs font-medium text-muted-foreground">{L.preview}</div>
             {err ? (
-              <div className="flex items-center gap-2 text-sm mt-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm mt-1">
                 <AlertCircle className="size-4" />
                 <span>{err === "key" ? "DeepL 키가 아직 연결되지 않았어요" : err === "save" ? "저장하지 못했어요" : "번역 서버 응답이 없어요"}</span>
                 {err !== "key" && (
-                  <button data-testid={`button-retry-${side}`} onClick={() => setRetryTick((t) => t + 1)} className="underline inline-flex items-center gap-1"><RotateCw className="size-3" />재시도</button>
+                  <button data-testid={`button-retry-${side}`} onClick={() => setRetryTick((t) => t + 1)} className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"><RotateCw className="size-3.5" />재시도</button>
                 )}
               </div>
             ) : (
-              <p data-testid={`text-preview-${side}`} className={cn("mt-1 text-base transition-opacity", upToDate ? "opacity-100" : "opacity-45")}>
+              <p data-testid={`text-preview-${side}`} className={cn("mt-1 text-lg transition-opacity", upToDate ? "opacity-100" : "opacity-40")}>
                 {preview?.text ?? L.translating + "..."}
               </p>
             )}
           </div>
         )}
-        <div className="flex items-center justify-end gap-2">
-          <button data-testid={`button-clear-${side}`} onClick={clear} disabled={!draft} className="inline-flex items-center gap-1 px-3 py-2 rounded-full text-sm disabled:opacity-30">
-            <X className="size-4" /> {L.clear}
+        <div className="flex items-center gap-2">
+          {SR && (
+            <button
+              data-testid={`button-mic-${side}`}
+              onClick={() => (listening ? setListeningSide(null) : startListening())}
+              aria-label={listening ? L.stop : L.speak}
+              className={cn("relative shrink-0 whitespace-nowrap h-14 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95",
+                listening ? "bg-[hsl(var(--acc))] text-background" : "bg-[hsl(var(--acc-soft))] text-foreground")}
+            >
+              {listening && (<><span className="mic-ring absolute inset-0 rounded-full bg-[hsl(var(--acc))]" /><span className="mic-ring d2 absolute inset-0 rounded-full bg-[hsl(var(--acc))]" /></>)}
+              <span className="relative inline-flex items-center gap-2">
+                {listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
+                {listening ? L.stop : L.speak}
+              </span>
+            </button>
+          )}
+          <div className="flex-1" />
+          <button data-testid={`button-clear-${side}`} onClick={clear} disabled={!draft} aria-label={L.clear}
+            className="h-12 min-w-12 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30">
+            <X className="size-4" /> <span className="hidden min-[400px]:inline">{L.clear}</span>
           </button>
           <button
             data-testid={`button-approve-${side}`}
             onClick={send}
             disabled={!canSend}
-            className={cn("inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-semibold transition-all disabled:opacity-30 active:scale-95", tone.accent)}
+            className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
           >
-            <Check className="size-4" /> {L.approve}
+            <Check className="size-5" /> {L.approve}
           </button>
         </div>
       </div>

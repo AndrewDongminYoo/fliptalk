@@ -86,11 +86,11 @@ export default function ConversationPage() {
   if (!c || langs.isLoading) {
     return (
       <div className="h-[100dvh] flex flex-col">
-        <div className="flex-1 bg-[hsl(var(--ink))] animate-pulse" />
+        <div className="flex-1 bg-muted animate-pulse" />
         <div className="h-12 grid place-items-center font-display text-sm text-muted-foreground">
           {conv.isError || langs.isError ? "연결을 다시 시도하는 중..." : "통역 자리를 준비하고 있어요"}
         </div>
-        <div className="flex-1 bg-[hsl(var(--paper))]" />
+        <div className="flex-1 bg-muted/60 animate-pulse" />
       </div>
     );
   }
@@ -101,19 +101,19 @@ export default function ConversationPage() {
         incoming={lastFrom("bottom")} listeningSide={listeningSide} setListeningSide={setListeningSide}
         onLangChange={(code) => changeLang("top", code)} onApprove={approve("top")} translationReady={ready} />
 
-      <div className="relative z-10 shrink-0 bg-[hsl(40_30%_90%)] border-y border-[hsl(38_18%_80%)]">
+      <div className="relative z-10 shrink-0 bg-background border-y border-border">
         {!ready && (
-          <div data-testid="banner-key" className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-[hsl(42_80%_86%)] text-[hsl(30_50%_25%)]">
+          <div data-testid="banner-key" className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-[hsl(45_80%_92%)] text-[hsl(35_50%_28%)]">
             <KeyRound className="size-3.5" /> DeepL 키가 아직 연결되지 않아 번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
           </div>
         )}
-        <div className="flex items-center justify-between px-4 h-11">
-          <span className="font-display font-bold text-[hsl(var(--ink))]">마주보기 <span className="text-[hsl(var(--clay))]">번역</span></span>
+        <div className="flex items-center justify-between px-4 h-14">
+          <span className="inline-flex items-center gap-2 font-semibold tracking-tight"><span className="flex -space-x-1"><span className="size-2.5 rounded-full bg-[hsl(var(--top))]" /><span className="size-2.5 rounded-full bg-[hsl(var(--bottom))]" /></span>마주보기 번역</span>
           <span className="hidden sm:block text-[11px] font-mono text-muted-foreground">{messages.length}개의 대화 · {c.topLang} / {c.bottomLang}</span>
           <div className="flex items-center gap-1">
-            <button data-testid="button-open-transcript" onClick={() => setSheet(true)} className="p-2 rounded-full hover:bg-black/5" aria-label="이번 대화 기록"><ScrollText className="size-4" /></button>
-            <Link href="/history" data-testid="link-history" className="p-2 rounded-full hover:bg-black/5" aria-label="지난 대화"><History className="size-4" /></Link>
-            <button data-testid="button-new-conversation" onClick={() => startNew(c.topLang, c.bottomLang)} className="ml-1 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)]"><Plus className="size-3.5" />새 대화</button>
+            <button data-testid="button-open-transcript" onClick={() => setSheet(true)} className="size-11 grid place-items-center rounded-full hover:bg-muted" aria-label="이번 대화 기록"><ScrollText className="size-4" /></button>
+            <Link href="/history" data-testid="link-history" className="size-11 grid place-items-center rounded-full hover:bg-muted" aria-label="지난 대화"><History className="size-4" /></Link>
+            <button data-testid="button-new-conversation" onClick={() => startNew(c.topLang, c.bottomLang)} className="ml-1 inline-flex items-center gap-1 h-11 px-4 rounded-full text-sm font-medium bg-muted"><Plus className="size-3.5" />새 대화</button>
           </div>
         </div>
       </div>
@@ -125,12 +125,12 @@ export default function ConversationPage() {
       <AnimatePresence>
         {sheet && (
           <motion.div className="fixed inset-0 z-50 flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-[hsl(186_52%_10%)]/40" onClick={() => setSheet(false)} />
+            <div className="absolute inset-0 bg-foreground/30" onClick={() => setSheet(false)} />
             <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 260 }}
               className="relative w-full max-h-[82dvh] overflow-y-auto rounded-t-3xl bg-background p-6">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-2xl font-bold">이번 대화</h2>
-                <button data-testid="button-close-transcript" onClick={() => setSheet(false)} className="p-2 rounded-full hover:bg-black/5"><X className="size-5" /></button>
+                <button data-testid="button-close-transcript" onClick={() => setSheet(false)} className="size-11 grid place-items-center rounded-full hover:bg-muted"><X className="size-5" /></button>
               </div>
               <Transcript messages={messages} />
             </motion.div>

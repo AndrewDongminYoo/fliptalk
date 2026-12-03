@@ -8,8 +8,8 @@ export function Transcript({ messages }: { messages: Message[] }) {
     return (
       <div className="py-14 text-center">
         <div className="mx-auto mb-4 flex justify-center gap-2">
-          <span className="size-3 rounded-full bg-[hsl(var(--ink))]" />
-          <span className="size-3 rounded-full bg-[hsl(var(--clay))]" />
+          <span className="size-3 rounded-full bg-[hsl(var(--top))]" />
+          <span className="size-3 rounded-full bg-[hsl(var(--bottom))]" />
         </div>
         <p className="font-display text-lg">아직 전달된 말이 없어요</p>
         <p className="text-sm text-muted-foreground mt-1">승인한 말만 이곳에 남습니다.</p>
@@ -27,14 +27,14 @@ export function Transcript({ messages }: { messages: Message[] }) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: Math.min(i * 0.05, 0.6), duration: 0.4 }}
-            className={cn("max-w-[88%] rounded-2xl px-4 py-3", top ? "self-start bg-[hsl(var(--ink))] text-[hsl(40_40%_94%)] rounded-tl-sm" : "self-end bg-[hsl(18_70%_90%)] text-[hsl(200_30%_14%)] rounded-tr-sm")}
+            className={cn("max-w-[88%] rounded-2xl px-4 py-3", top ? "self-start bg-[hsl(var(--top-soft))] text-[hsl(222_45%_32%)] rounded-tl-sm" : "self-end bg-[hsl(var(--bottom-soft))] text-[hsl(12_55%_32%)] rounded-tr-sm")}
           >
             <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.14em] opacity-70">
-              <span>{top ? "맞은편" : "이쪽"} · {m.sourceLang} → {m.targetLang}</span>
+              <span>{top ? "맞은편 사람" : "이쪽 사람"} · {m.sourceLang} → {m.targetLang}</span>
               <span>{format(new Date(m.createdAt), "HH:mm")}</span>
             </div>
             <p className="mt-1 text-base">{m.originalText}</p>
-            <p className="mt-1 font-display text-lg leading-snug opacity-90">{m.translatedText}</p>
+            <p className="mt-1 text-lg font-semibold leading-snug">{m.translatedText}</p>
           </motion.li>
         );
       })}
