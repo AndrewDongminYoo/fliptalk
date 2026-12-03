@@ -16,7 +16,7 @@ import {
   UpdateConversationParams,
   UpdateConversationResponse,
 } from "@workspace/api-zod";
-import { getOwnerId } from "../middlewares/session";
+import { getOwnerId, persistOwnerCookie } from "../middlewares/session";
 
 const router: IRouter = Router();
 
@@ -66,6 +66,7 @@ router.post("/conversations", async (req, res): Promise<void> => {
       ownerId: getOwnerId(req),
       topLang: parsed.data.topLang, bottomLang: parsed.data.bottomLang, title: parsed.data.title ?? null })
     .returning();
+  persistOwnerCookie(req, res);
   res.status(201).json(CreateConversationResponse.parse(conv));
 });
 
