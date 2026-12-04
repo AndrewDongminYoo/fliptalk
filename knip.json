@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": [".trunk/**"],
+  "ignoreDependencies": ["@replit/connectors-sdk", "prettier"],
+  "ignoreIssues": {
+    "artifacts/face-translate/src/components/ui/**": ["exports", "types"]
+  },
+  "ignoreWorkspaces": ["artifacts/mockup-sandbox"]
+}
