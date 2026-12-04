@@ -12,6 +12,8 @@ export type Labels = {
   translating: string;
   noSpeech: string;
   original: string;
+  conversationFull: string;
+  startNewAndSend: string;
 };
 
 const MAP: Record<string, Labels> = {
@@ -29,6 +31,9 @@ const MAP: Record<string, Labels> = {
     translating: '번역 중',
     noSpeech: '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.',
     original: '원문',
+    conversationFull:
+      '이 대화는 메시지가 500개로 가득 찼어요. 새 대화에서 이어서 보낼 수 있어요.',
+    startNewAndSend: '새 대화로 보내기',
   },
   EN: {
     speak: 'Speak',
@@ -45,6 +50,9 @@ const MAP: Record<string, Labels> = {
     noSpeech:
       "Voice input isn't supported in this browser. Please type instead.",
     original: 'Original',
+    conversationFull:
+      'This conversation is full (500 messages). Continue in a new one to send this.',
+    startNewAndSend: 'Send in new conversation',
   },
   JA: {
     speak: '話す',
@@ -60,6 +68,9 @@ const MAP: Record<string, Labels> = {
     translating: '翻訳中',
     noSpeech: 'このブラウザは音声入力に対応していません。入力してください。',
     original: '原文',
+    conversationFull:
+      'この会話はメッセージが500件に達しました。新しい会話で送信できます。',
+    startNewAndSend: '新しい会話で送る',
   },
   ZH: {
     speak: '说话',
@@ -75,6 +86,8 @@ const MAP: Record<string, Labels> = {
     translating: '翻译中',
     noSpeech: '此浏览器不支持语音输入，请直接输入。',
     original: '原文',
+    conversationFull: '此对话已满（500 条消息）。可在新对话中继续发送。',
+    startNewAndSend: '在新对话中发送',
   },
   ES: {
     speak: 'Hablar',
@@ -90,6 +103,9 @@ const MAP: Record<string, Labels> = {
     translating: 'Traduciendo',
     noSpeech: 'Este navegador no admite voz. Escribe, por favor.',
     original: 'Original',
+    conversationFull:
+      'Esta conversación está llena (500 mensajes). Continúa en una nueva para enviarlo.',
+    startNewAndSend: 'Enviar en nueva conversación',
   },
   FR: {
     speak: 'Parler',
@@ -106,6 +122,9 @@ const MAP: Record<string, Labels> = {
     noSpeech:
       "La voix n'est pas prise en charge ici. Écrivez, s'il vous plaît.",
     original: 'Original',
+    conversationFull:
+      "Cette conversation est pleine (500 messages). Continuez dans une nouvelle pour l'envoyer.",
+    startNewAndSend: 'Envoyer dans une nouvelle',
   },
   DE: {
     speak: 'Sprechen',
@@ -121,6 +140,9 @@ const MAP: Record<string, Labels> = {
     translating: 'Übersetzt',
     noSpeech: 'Spracheingabe wird nicht unterstützt. Bitte tippen.',
     original: 'Original',
+    conversationFull:
+      'Dieses Gespräch ist voll (500 Nachrichten). Senden Sie es in einem neuen Gespräch.',
+    startNewAndSend: 'In neuem Gespräch senden',
   },
   VI: {
     speak: 'Nói',
@@ -136,6 +158,9 @@ const MAP: Record<string, Labels> = {
     translating: 'Đang dịch',
     noSpeech: 'Trình duyệt không hỗ trợ giọng nói. Hãy nhập.',
     original: 'Bản gốc',
+    conversationFull:
+      'Cuộc trò chuyện này đã đầy (500 tin nhắn). Hãy gửi trong cuộc trò chuyện mới.',
+    startNewAndSend: 'Gửi trong cuộc trò chuyện mới',
   },
 };
 

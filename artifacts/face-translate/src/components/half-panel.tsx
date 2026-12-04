@@ -1,7 +1,15 @@
 import { trackEvent } from '@/lib/analytics';
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Mic, Square, Check, X, AlertCircle, RotateCw } from 'lucide-react';
+import {
+  Mic,
+  Square,
+  Check,
+  X,
+  AlertCircle,
+  RotateCw,
+  Plus,
+} from 'lucide-react';
 import { useTranslateText } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
 import { labelsFor, labelsLanguageTag, languageTag } from '@/lib/i18n';
@@ -29,6 +37,12 @@ export function HalfPanel(props: {
   setListeningSide: (s: Side | null) => void;
   onLangChange: (code: string) => void;
   onApprove: (
+    original: string,
+    translated: string,
+    input: 'voice' | 'typed',
+  ) => Promise<void>;
+  /** Starts a new conversation with the same languages and sends there. */
+  onSendInNewConversation: (
     original: string,
     translated: string,
     input: 'voice' | 'typed',
@@ -192,6 +206,29 @@ export function HalfPanel(props: {
     }
   };
 
+  const sendInNew = async () => {
+    if (!preview || preview.forText !== trimmed || !trimmed || sending) return;
+    setSending(true);
+    setListeningSide(null);
+    try {
+      await props.onSendInNewConversation(
+        trimmed,
+        preview.text,
+        usedVoice.current ? 'voice' : 'typed',
+      );
+      usedVoice.current = false;
+      reqId.current++;
+      setDraft('');
+      setPreview(null);
+      setErr(null);
+    } catch {
+      trackEvent('message_save_failed', { side, reason: 'new_conversation' });
+      setErr('save');
+    } finally {
+      setSending(false);
+    }
+  };
+
   const clear = () => {
     if (trimmed) trackEvent('draft_cleared', { side });
     usedVoice.current = false;
@@ -314,7 +351,28 @@ export function HalfPanel(props: {
             <div className="text-xs font-medium text-muted-foreground">
               {L.preview}
             </div>
-            {err ? (
+            {err === 'full' ? (
+              <div
+                lang={uiLang}
+                role="alert"
+                data-testid={`alert-full-${side}`}
+                className="flex flex-col items-start gap-2 text-sm mt-1"
+              >
+                <span className="flex items-start gap-2">
+                  <AlertCircle className="size-4 mt-0.5 shrink-0" />
+                  <span>{L.conversationFull}</span>
+                </span>
+                <button
+                  data-testid={`button-send-new-conversation-${side}`}
+                  onClick={sendInNew}
+                  disabled={sending}
+                  className="h-11 px-4 rounded-full bg-foreground text-background inline-flex items-center gap-2 font-semibold disabled:opacity-40"
+                >
+                  <Plus className="size-4" />
+                  {L.startNewAndSend}
+                </button>
+              </div>
+            ) : err ? (
               <div
                 lang="ko"
                 className="flex flex-wrap items-center gap-2 text-sm mt-1"
@@ -325,11 +383,9 @@ export function HalfPanel(props: {
                     ? 'DeepL 키가 아직 연결되지 않았어요'
                     : err === 'save'
                       ? '저장하지 못했어요'
-                      : err === 'full'
-                        ? '이 대화는 메시지가 500개로 가득 찼어요. 새 대화를 시작해 주세요'
-                        : '번역 서버 응답이 없어요'}
+                      : '번역 서버 응답이 없어요'}
                 </span>
-                {err !== 'key' && err !== 'full' && (
+                {err !== 'key' && (
                   <button
                     data-testid={`button-retry-${side}`}
                     onClick={() => setRetryTick((t) => t + 1)}

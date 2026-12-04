@@ -50,6 +50,14 @@ export default function ConversationPage() {
     },
   });
   const creating = useRef(false);
+  // Full conversation id -> pending/finished replacement conversation.
+  const rollovers = useRef(
+    new Map<
+      number,
+      Promise<{ id: number; topLang: string; bottomLang: string }>
+    >(),
+  );
+  const rolloverTargets = useRef(new Set<number>());
 
   const startNew = (
     topLang = 'EN-US',
@@ -145,6 +153,87 @@ export default function ConversationPage() {
       qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
     };
 
+  // A full conversation (409) keeps the speaker's draft: start a fresh
+  // conversation with the same language pair and send the draft there.
+  // Both halves may hit the limit together, so the rollover from a given
+  // full conversation is shared: the second half joins the same new
+  // conversation instead of creating another (or silently dropping its draft).
+  // Any path that does not save the message throws, so the panel keeps the
+  // draft and shows an error.
+  const sendInNewConversation =
+    (side: 'top' | 'bottom') =>
+    async (
+      originalText: string,
+      translatedText: string,
+      input: 'voice' | 'typed',
+    ) => {
+      if (!c) throw new Error('no_conversation');
+      const fromId = c.id;
+      const { topLang, bottomLang } = c;
+      let target: { id: number; topLang: string; bottomLang: string };
+      if (rolloverTargets.current.has(fromId)) {
+        // This conversation is already the result of a rollover (the other
+        // half finished first): send here directly.
+        target = { id: fromId, topLang, bottomLang };
+      } else {
+        let pending = rollovers.current.get(fromId);
+        if (!pending) {
+          if (creating.current) throw new Error('busy');
+          creating.current = true;
+          pending = create
+            .mutateAsync({ data: { topLang, bottomLang } })
+            .then((created) => {
+              if (!isCurrentIdentity()) throw new Error('identity_changed');
+              rolloverTargets.current.add(created.id);
+              localStorage.setItem(KEY, String(created.id));
+              trackEvent('conversation_started', {
+                trigger: 'conversation_full',
+                top_lang: topLang,
+                bottom_lang: bottomLang,
+              });
+              return created;
+            })
+            .finally(() => {
+              creating.current = false;
+            });
+          rollovers.current.set(fromId, pending);
+          // A failed attempt must not block a retry.
+          pending.catch(() => {
+            if (rollovers.current.get(fromId) === pending)
+              rollovers.current.delete(fromId);
+          });
+        }
+        target = await pending;
+      }
+      const sourceLang = side === 'top' ? target.topLang : target.bottomLang;
+      const targetLang = side === 'top' ? target.bottomLang : target.topLang;
+      await add.mutateAsync({
+        id: target.id,
+        data: {
+          speaker: side,
+          originalText,
+          translatedText,
+          sourceLang,
+          targetLang,
+        },
+      });
+      // A response that arrives after a sign-out/switch belongs to the
+      // previous identity: do not touch the shared cache or active state.
+      if (!isCurrentIdentity()) throw new Error('identity_changed');
+      trackEvent('message_approved', {
+        side,
+        input,
+        source_lang: sourceLang,
+        target_lang: targetLang,
+      });
+      setActiveId(target.id);
+      await qc.invalidateQueries({
+        queryKey: getGetConversationQueryKey(target.id),
+      });
+      qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
+    };
+
   const ready = status.data?.configured !== false;
 
   if (!c || langs.isLoading) {
@@ -174,6 +263,7 @@ export default function ConversationPage() {
           setListeningSide={setListeningSide}
           onLangChange={(code) => changeLang('top', code)}
           onApprove={approve('top')}
+          onSendInNewConversation={sendInNewConversation('top')}
           translationReady={ready}
         />
 
@@ -254,6 +344,7 @@ export default function ConversationPage() {
           setListeningSide={setListeningSide}
           onLangChange={(code) => changeLang('bottom', code)}
           onApprove={approve('bottom')}
+          onSendInNewConversation={sendInNewConversation('bottom')}
           translationReady={ready}
         />
 
