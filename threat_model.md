@@ -25,8 +25,8 @@ All of them are read from the server environment and never sent to the browser.
 
 ## Trust Boundaries
 
-- **Deployment gate**: the published deployment is behind Replit password protection, so only people with the password reach the app. The OpenAPI spec does not declare a security scheme yet; see issue #2.
-- **Browser → API**: every request crosses this boundary. The server identifies the caller as one of two owners:
+- **Public deployment**: the published deployment has no password gate, so every route is reachable from the internet.
+- **Browser → API**: every request crosses this boundary. The server identifies the caller as one of two owners. The OpenAPI spec declares both as cookie security schemes (`accountSession`, `guestSession`) and marks which operations are public, which accept either owner, and which require an account:
   - Guest: an anonymous id in the signed, httpOnly `ft_sid` cookie (signed with `SESSION_SECRET`). The cookie is issued only when a guest creates a conversation.
   - Account: an opaque random token in the `__Host-ft_auth` cookie. The database stores only its SHA-256 hash. Sessions expire after 30 days and can be revoked.
   - Both cookies are `Secure`, `HttpOnly` and `SameSite=Lax`.
@@ -48,7 +48,7 @@ All of them are read from the server environment and never sent to the browser.
 
 ## Residual Risks
 
-- **Deployment gate dependency**: when Replit password protection is removed, every route is reachable from the internet. The controls above then become the only protection. Issue #2 tracks the decision.
+- **No outer gate**: the controls above are the only protection for every route. Guests can translate without signing in, so the translation rate limits and the daily character cap are what bound DeepL cost.
 - **Rate limits are per instance**: the counters live in process memory and reset on restart. The deployment target is `autoscale`, so each instance enforces its own limits, and the effective global DeepL cap grows with the instance count.
 - **Bearer cookies**: whoever holds a guest `ft_sid` cookie owns that guest history. Guest history has no other recovery or revocation path.
 - **Stored message size**: `originalText` and `translatedText` have no maximum length in the spec. Only the 100 KB body limit and the general request limit bound storage growth per owner.
