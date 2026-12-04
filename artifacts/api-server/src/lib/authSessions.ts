@@ -4,7 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import { and, eq, gt, isNull, lt, or, isNotNull } from 'drizzle-orm';
+import { and, eq, gt, isNull } from 'drizzle-orm';
 import { db, authSessionsTable, usersTable, type User } from '@workspace/db';
 
 export const AUTH_COOKIE = '__Host-ft_auth';
@@ -71,20 +71,6 @@ export async function createSession(
   await db
     .insert(authSessionsTable)
     .values({ tokenHash: sha256(token), userId, expiresAt });
-  // Opportunistic cleanup of long-dead sessions.
-  if (Math.random() < 0.05) {
-    await db
-      .delete(authSessionsTable)
-      .where(
-        or(
-          lt(authSessionsTable.expiresAt, new Date()),
-          and(
-            isNotNull(authSessionsTable.revokedAt),
-            lt(authSessionsTable.revokedAt, new Date(Date.now() - 86_400_000)),
-          ),
-        ),
-      );
-  }
   return { token, expiresAt };
 }
 

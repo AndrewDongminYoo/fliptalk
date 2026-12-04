@@ -671,3 +671,115 @@ describe('guest compatibility', () => {
     assert.equal(list.res.headers.get('cache-control'), 'private, no-store');
   });
 });
+
+describe('stale sign-in record cleanup', () => {
+  test('expired and revoked sessions and expired login attempts are deleted; live ones survive', async () => {
+    const { db, authSessionsTable, authLoginAttemptsTable } = dbm;
+    const { pruneStaleAuthRecords } = await import('../src/lib/authCleanup');
+    const b = new Browser();
+    await b.signIn({ sub: `sub-cleanup-${runId}` });
+    const s = await b.session();
+    assert.equal(s.body.authenticated, true);
+    const userId: number = s.body.user.id;
+
+    const past = new Date(Date.now() - 60_000);
+    const future = new Date(Date.now() + 3_600_000);
+    const hashes = {
+      expired: `cleanup-expired-${runId}`,
+      revoked: `cleanup-revoked-${runId}`,
+      live: `cleanup-live-${runId}`,
+    };
+    await db.insert(authSessionsTable).values([
+      { tokenHash: hashes.expired, userId, expiresAt: past },
+      { tokenHash: hashes.revoked, userId, expiresAt: future, revokedAt: past },
+      { tokenHash: hashes.live, userId, expiresAt: future },
+    ]);
+    const attempt = (stateHash: string, expiresAt: Date) => ({
+      stateHash,
+      browserHash: 'x',
+      codeVerifier: 'x',
+      nonce: 'x',
+      returnTo: '/account',
+      expiresAt,
+    });
+    await db
+      .insert(authLoginAttemptsTable)
+      .values([
+        attempt(`cleanup-old-${runId}`, past),
+        attempt(`cleanup-new-${runId}`, future),
+      ]);
+
+    const removed = await pruneStaleAuthRecords();
+    assert.ok(removed.sessions >= 2);
+    assert.ok(removed.loginAttempts >= 1);
+
+    const sessions = await db
+      .select({ h: authSessionsTable.tokenHash })
+      .from(authSessionsTable)
+      .where(eq(authSessionsTable.userId, userId));
+    const left = sessions.map((r) => r.h);
+    assert.ok(left.includes(hashes.live));
+    assert.ok(!left.includes(hashes.expired));
+    assert.ok(!left.includes(hashes.revoked));
+    // The browser's real session is untouched.
+    assert.equal(left.length, 2);
+    assert.equal((await b.session()).body.authenticated, true);
+
+    const attempts = await db
+      .select({ h: authLoginAttemptsTable.stateHash })
+      .from(authLoginAttemptsTable)
+      .where(
+        inArray(authLoginAttemptsTable.stateHash, [
+          `cleanup-old-${runId}`,
+          `cleanup-new-${runId}`,
+        ]),
+      );
+    assert.deepEqual(
+      attempts.map((r) => r.h),
+      [`cleanup-new-${runId}`],
+    );
+    await db
+      .delete(authLoginAttemptsTable)
+      .where(eq(authLoginAttemptsTable.stateHash, `cleanup-new-${runId}`));
+  });
+
+  test('logging out leaves a revoked session that the next cleanup removes', async () => {
+    const { db, authSessionsTable } = dbm;
+    const { pruneStaleAuthRecords } = await import('../src/lib/authCleanup');
+    const b = new Browser();
+    await b.signIn({ sub: `sub-cleanup-logout-${runId}` });
+    const s = await b.session();
+    const userId: number = s.body.user.id;
+    assert.equal(
+      (await b.post('/api/auth/logout', { csrfToken: s.body.csrfToken }))
+        .status,
+      204,
+    );
+    await pruneStaleAuthRecords();
+    const rows = await db
+      .select()
+      .from(authSessionsTable)
+      .where(eq(authSessionsTable.userId, userId));
+    assert.equal(rows.length, 0);
+  });
+
+  test('starting a sign-in opportunistically deletes expired login attempts', async () => {
+    const { db, authLoginAttemptsTable } = dbm;
+    const stale = `cleanup-start-${runId}`;
+    await db.insert(authLoginAttemptsTable).values({
+      stateHash: stale,
+      browserHash: 'x',
+      codeVerifier: 'x',
+      nonce: 'x',
+      returnTo: '/account',
+      expiresAt: new Date(Date.now() - 1000),
+    });
+    const res = await new Browser().req('/api/auth/google/start');
+    assert.equal(res.status, 303);
+    const rows = await db
+      .select()
+      .from(authLoginAttemptsTable)
+      .where(eq(authLoginAttemptsTable.stateHash, stale));
+    assert.equal(rows.length, 0);
+  });
+});

@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from 'express';
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   db,
   authLoginAttemptsTable,
@@ -21,6 +21,7 @@ import {
   safeEqual,
   sha256,
 } from '../lib/authSessions';
+import { pruneExpiredLoginAttempts } from '../lib/authCleanup';
 import {
   GOOGLE_SCOPES,
   GoogleNotConfiguredError,
@@ -137,9 +138,8 @@ router.get('/auth/google/start', async (req, res): Promise<void> => {
   const codeVerifier = oidc.randomPKCECodeVerifier();
   const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
 
-  await db
-    .delete(authLoginAttemptsTable)
-    .where(lt(authLoginAttemptsTable.expiresAt, new Date()));
+  // Opportunistic cleanup; the periodic job covers quiet periods.
+  await pruneExpiredLoginAttempts();
   await db.insert(authLoginAttemptsTable).values({
     stateHash: sha256(state),
     browserHash: sha256(binding),
