@@ -357,7 +357,8 @@ describe('sessions', () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
       headers: { cookie: `__Host-ft_auth=${b.jar.get('__Host-ft_auth')}` },
     });
-    assert.equal((await res.json()).authenticated, true);
+    const body = (await res.json()) as { authenticated: boolean };
+    assert.equal(body.authenticated, true);
     await new Promise((r) => second.close(r));
   });
 
