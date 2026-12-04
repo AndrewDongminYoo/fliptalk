@@ -64,7 +64,12 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Before you finish any task that changes files, run these two commands from the repository root, in this order:
+  1. `pnpm exec trunk fmt`
+  2. `pnpm exec trunk check --fix`
+- If `trunk check` still reports an issue after `--fix`, correct the cause. Do not add an ignore entry or skip the check without approval from the user.
+- Commit the changes that `trunk fmt` and `trunk check --fix` make together with the task.
+- Do not format generated code by hand. Run `pnpm --filter @workspace/api-spec run codegen` to change `lib/api-zod/src/generated` or `lib/api-client-react/src/generated`. Trunk does not format these folders.
 
 ## Gotchas
 
