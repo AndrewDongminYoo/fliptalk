@@ -42,6 +42,7 @@ All of them are read from the server environment and never sent to the browser.
 - **CORS**: only the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`) receive CORS headers.
 - **Rate limits** (in memory, `artifacts/api-server/src/middlewares/rateLimit.ts`): a general per-IP request limit, per-session and per-IP translation limits by requests and characters, a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`), and a per-IP limit on Google sign-in starts.
 - **Input limits**: request bodies are capped at 100 KB, and `/api/translate` accepts at most 5000 characters per request.
+- **Count limits**: a conversation holds at most 500 messages; adding another returns 409 `conversation_full`. An account keeps at most 50 live sessions; signing in on another device revokes the least recently used ones. The conversation list returns the 100 most recently updated conversations.
 - **Data minimization**: `/api/translation/status` does not expose DeepL usage. `/api/auth/sessions` returns a coarse browser/OS label, never the raw User-Agent. Request logs omit query strings.
 - **Account deletion**: `DELETE /api/auth/account` deletes the user, the user's sessions, and the account's conversations and messages.
 - **Cleanup**: expired and revoked sessions and expired login attempts are pruned hourly and when a sign-in starts.
@@ -51,7 +52,7 @@ All of them are read from the server environment and never sent to the browser.
 - **No outer gate**: the controls above are the only protection for every route. Guests can translate without signing in, so the translation rate limits and the daily character cap are what bound DeepL cost.
 - **Rate limits are per instance**: the counters live in process memory and reset on restart. The deployment target is `autoscale`, so each instance enforces its own limits, and the effective global DeepL cap grows with the instance count.
 - **Bearer cookies**: whoever holds a guest `ft_sid` cookie owns that guest history. Guest history has no other recovery or revocation path.
-- **Stored message size**: `originalText` and `translatedText` have no maximum length in the spec. Only the 100 KB body limit and the general request limit bound storage growth per owner.
+- **Storage growth per owner**: the number of conversations per owner has no limit, and `originalText` and `translatedText` have no maximum length in the spec. Each conversation is capped at 500 messages, so storage per owner is bounded only by the 100 KB body limit, that cap and the general request limit.
 
 ## Scan Anchors
 
