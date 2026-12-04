@@ -16,6 +16,7 @@ import {
 } from '@workspace/api-client-react';
 import { HalfPanel } from '@/components/half-panel';
 import { Transcript } from '@/components/transcript';
+import { trackEvent } from '@/lib/analytics';
 
 const KEY = 'maju.activeConversationId';
 
@@ -42,7 +43,11 @@ export default function ConversationPage() {
   });
   const creating = useRef(false);
 
-  const startNew = (topLang = 'EN-US', bottomLang = 'KO') => {
+  const startNew = (
+    topLang = 'EN-US',
+    bottomLang = 'KO',
+    trigger: 'auto' | 'button' = 'auto',
+  ) => {
     if (creating.current) return;
     creating.current = true;
     create.mutate(
@@ -51,6 +56,11 @@ export default function ConversationPage() {
         onSuccess: (c) => {
           localStorage.setItem(KEY, String(c.id));
           setActiveId(c.id);
+          trackEvent('conversation_started', {
+            trigger,
+            top_lang: topLang,
+            bottom_lang: bottomLang,
+          });
           qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
           qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
         },
@@ -84,6 +94,7 @@ export default function ConversationPage() {
       },
       {
         onSuccess: () => {
+          trackEvent('language_changed', { side, language: code });
           qc.invalidateQueries({ queryKey: getGetConversationQueryKey(c.id) });
           qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
         },
@@ -93,7 +104,11 @@ export default function ConversationPage() {
 
   const approve =
     (side: 'top' | 'bottom') =>
-    async (originalText: string, translatedText: string) => {
+    async (
+      originalText: string,
+      translatedText: string,
+      input: 'voice' | 'typed',
+    ) => {
       if (!c) return;
       await add.mutateAsync({
         id: c.id,
@@ -104,6 +119,13 @@ export default function ConversationPage() {
           sourceLang: side === 'top' ? c.topLang : c.bottomLang,
           targetLang: side === 'top' ? c.bottomLang : c.topLang,
         },
+      });
+      trackEvent('message_approved', {
+        side,
+        input,
+        source_lang: side === 'top' ? c.topLang : c.bottomLang,
+        target_lang: side === 'top' ? c.bottomLang : c.topLang,
+        message_number: messages.length + 1,
       });
       await qc.invalidateQueries({
         queryKey: getGetConversationQueryKey(c.id),
@@ -167,7 +189,12 @@ export default function ConversationPage() {
           <div className="flex items-center gap-1">
             <button
               data-testid="button-open-transcript"
-              onClick={() => setSheet(true)}
+              onClick={() => {
+                setSheet(true);
+                trackEvent('transcript_opened', {
+                  message_count: messages.length,
+                });
+              }}
               className="size-11 grid place-items-center rounded-full hover:bg-muted"
               aria-label="이번 대화 기록"
             >
@@ -183,7 +210,7 @@ export default function ConversationPage() {
             </Link>
             <button
               data-testid="button-new-conversation"
-              onClick={() => startNew(c.topLang, c.bottomLang)}
+              onClick={() => startNew(c.topLang, c.bottomLang, 'button')}
               className="ml-1 inline-flex items-center gap-1 h-11 px-4 rounded-full text-sm font-medium bg-muted"
             >
               <Plus className="size-3.5" />새 대화

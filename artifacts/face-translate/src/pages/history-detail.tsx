@@ -6,6 +6,7 @@ import {
   getGetConversationQueryKey,
 } from '@workspace/api-client-react';
 import { Transcript } from '@/components/transcript';
+import { trackEvent } from '@/lib/analytics';
 
 export default function HistoryDetailPage() {
   const params = useParams<{ id: string }>();
@@ -62,6 +63,9 @@ export default function HistoryDetailPage() {
               <button
                 data-testid="button-continue"
                 onClick={() => {
+                  trackEvent('conversation_resumed', {
+                    location: 'history_detail',
+                  });
                   localStorage.setItem('maju.activeConversationId', String(id));
                   navigate('/');
                 }}

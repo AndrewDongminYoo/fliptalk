@@ -5,6 +5,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { ArrowLeft, Trash2, RotateCw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { trackEvent } from '@/lib/analytics';
 import {
   useListConversations,
   getListConversationsQueryKey,
@@ -26,6 +27,7 @@ export default function HistoryPage() {
       { id },
       {
         onSuccess: () => {
+          trackEvent('conversation_deleted');
           if (localStorage.getItem('maju.activeConversationId') === String(id))
             localStorage.removeItem('maju.activeConversationId');
           qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
@@ -37,6 +39,7 @@ export default function HistoryPage() {
   };
 
   const resume = (id: number) => {
+    trackEvent('conversation_resumed', { location: 'history_list' });
     localStorage.setItem('maju.activeConversationId', String(id));
     navigate('/');
   };

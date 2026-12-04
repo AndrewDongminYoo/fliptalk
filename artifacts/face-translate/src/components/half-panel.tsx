@@ -5,6 +5,7 @@ import { useTranslateText } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
 import { labelsFor } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { trackEvent } from '@/lib/analytics';
 
 type Side = 'top' | 'bottom';
 
@@ -27,7 +28,11 @@ export function HalfPanel(props: {
   listeningSide: Side | null;
   setListeningSide: (s: Side | null) => void;
   onLangChange: (code: string) => void;
-  onApprove: (original: string, translated: string) => Promise<void>;
+  onApprove: (
+    original: string,
+    translated: string,
+    input: 'voice' | 'typed',
+  ) => Promise<void>;
   translationReady: boolean;
 }) {
   const { side, lang, otherLang, incoming, listeningSide, setListeningSide } =
@@ -47,6 +52,7 @@ export function HalfPanel(props: {
   mutateRef.current = translate.mutateAsync;
   const reqId = useRef(0);
   const recRef = useRef<Rec | null>(null);
+  const usedVoice = useRef(false);
   const SR = getSR();
   const listening = listeningSide === side;
 
@@ -73,6 +79,14 @@ export function HalfPanel(props: {
         })
         .catch((e: { status?: number }) => {
           if (id !== reqId.current) return;
+          const reason =
+            e?.status === 503 ? 'key' : e?.status === 429 ? 'rate_limited' : 'fail';
+          trackEvent('translation_failed', {
+            side,
+            reason,
+            source_lang: lang.code,
+            target_lang: otherLang.code,
+          });
           setErr(e?.status === 503 ? 'key' : 'fail');
         });
     }, 400);
@@ -131,8 +145,11 @@ export function HalfPanel(props: {
     setListeningSide(side);
     try {
       rec.start();
+      usedVoice.current = true;
+      trackEvent('voice_input_started', { side, language: lang.code });
     } catch {
       setListeningSide(null);
+      trackEvent('voice_input_failed', { side, language: lang.code });
     }
   };
 
@@ -144,11 +161,17 @@ export function HalfPanel(props: {
     setSending(true);
     setListeningSide(null);
     try {
-      await props.onApprove(trimmed, preview.text);
+      await props.onApprove(
+        trimmed,
+        preview.text,
+        usedVoice.current ? 'voice' : 'typed',
+      );
+      usedVoice.current = false;
       reqId.current++;
       setDraft('');
       setPreview(null);
     } catch {
+      trackEvent('message_save_failed', { side });
       setErr('save');
     } finally {
       setSending(false);
@@ -156,6 +179,8 @@ export function HalfPanel(props: {
   };
 
   const clear = () => {
+    if (trimmed) trackEvent('draft_cleared', { side });
+    usedVoice.current = false;
     setListeningSide(null);
     reqId.current++;
     setDraft('');
