@@ -19,7 +19,7 @@ Two people share one device lying between them; the screen is split top (rotated
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
+- Validation: Zod (`zod/v4`)
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
 
@@ -49,6 +49,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
    - Deployed: `https://flip-talk-translator.replit.app/api/auth/google/callback` (plus any custom domain)
 3. Add secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` through the workspace Secrets tool.
 4. Optional env `AUTH_PUBLIC_ORIGIN` (e.g. `https://flip-talk-translator.replit.app`) pins the canonical origin used for the redirect URI; otherwise the deployment's first `REPLIT_DOMAINS` entry (production) or `REPLIT_DEV_DOMAIN` (development) is used. Sign-in starts on another host are redirected to it.
+
 - Status (2026-12-05): secrets added; Google accepts the client and both the dev and `flip-talk-translator.replit.app` redirect URIs (unregistered URIs get Google's error page). Cancel → `/account?auth_error=cancelled` verified via callback. The owner confirmed on the published site that a real Google account signs in, history syncs to a second browser, and sign-out returns to guest.
 - Temporary task/fork previews have their own `*.replit.dev` domain that is not registered with Google, so Google sign-in there fails with `redirect_uri_mismatch`. Test on the main workspace preview or the published site, or temporarily add that preview's callback URI in Google Cloud Console.
 - Consent screen URLs: home page `https://flip-talk-translator.replit.app/`, privacy policy `https://flip-talk-translator.replit.app/privacy` (static `public/privacy.html`, served at `/privacy` by `server.mjs` and a dev middleware in `vite.config.ts`; no JS/API needed). Keep it accurate when data collection changes.
