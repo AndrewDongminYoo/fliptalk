@@ -1,10 +1,15 @@
 ---
-name: Lockfile drift from external commits
-description: Recurring post-merge failure where pnpm-lock.yaml loses the mockup-sandbox zod catalog specifier.
+name: Lockfile drift and pnpm versions
+description: Why pnpm-lock.yaml kept flipping between pnpm 10 and 12, and how the workspace pnpm 12 is provided.
 ---
 
-Lockfile edits pushed from outside Replit (GitHub commits by the user) have twice left pnpm-lock.yaml recording mockup-sandbox `zod` as `^4.6.6` while its package.json says `catalog:`. The post-merge script's `pnpm install --frozen-lockfile` then fails.
+pnpm 10 (Nix default) and pnpm 12 (the user's local machine) wrote the `zod` `catalog:` specifier differently while a `"zod@^4"` override existed, so each side's lockfile broke the other's `--frozen-lockfile` install. The override was removed in December 2026; since then both versions produce an identical lockfile.
 
-**Why:** The external tooling regenerates the lockfile differently from the workspace's pnpm (10.26.x). This happened in December 2026, once after a GitHub commit that dropped ajv peer deps and once after a commit that added the trunk launcher.
+The workspace uses pnpm 12 via `npm i -g pnpm@<ver>` into `.config/npm/node_global`, which comes before Nix pnpm on PATH. That install is git-ignored, so task agents and deployment may still run pnpm 10.
 
-**How to apply:** If post-merge fails with ERR_PNPM_OUTDATED_LOCKFILE, run `pnpm install --no-frozen-lockfile`, confirm `--frozen-lockfile` passes, then rerun post-merge setup. Keep the frozen flag in the script so real mismatches stay visible.
+**Why:** The pnpm 12 native binary (@pnpm/exe) cannot run on NixOS (ENOEXEC), so a `packageManager` field makes pnpm 10's auto-switch fail. The self-install also runs inside the workspace and rewrites pnpm-workspace.yaml: it once deleted the minimumReleaseAge security block.
+
+**How to apply:**
+- Never add `packageManager` to package.json.
+- Do not re-add overrides for direct catalog deps.
+- After any lockfile change, check that both `pnpm install --frozen-lockfile` and the Nix pnpm 10 `install --frozen-lockfile --lockfile-only` pass.

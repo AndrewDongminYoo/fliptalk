@@ -2,4 +2,4 @@
 - [Search indexing boundaries](search-indexing.md) — public copy must not depend on sessions or API readiness; verify HTTP SEO behavior against the production server.
 - [Clean dependency verification](clean-dependencies.md) — stale local package links can hide missing dependencies after syncing with main.
 - [Signed-in browser testing](signed-in-browser-testing.md) — test signed-in UI without Google by seeding a session row and injecting the auth cookie.
-- [Lockfile drift](lockfile-drift.md) — external GitHub commits keep breaking frozen pnpm install (mockup-sandbox zod catalog); regenerate lockfile.
+- [Lockfile drift & pnpm versions](lockfile-drift.md) — pnpm 12 via npm global; never add packageManager; lockfile must pass frozen install on pnpm 10 and 12.
