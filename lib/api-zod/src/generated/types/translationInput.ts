@@ -8,9 +8,9 @@
 
 export interface TranslationInput {
   /**
-   * @minLength 1
-   * @maxLength 5000
-   */
+     * @minLength 1
+     * @maxLength 5000
+     */
   text: string;
   sourceLang: string;
   targetLang: string;

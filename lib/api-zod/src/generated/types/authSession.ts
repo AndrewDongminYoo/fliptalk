@@ -15,9 +15,9 @@ export interface AuthSession {
   expired: boolean;
   user: AuthUser | null;
   /**
-   * Required in the body of logout and import requests while signed in
-   * @nullable
-   */
+     * Required in the body of logout and import requests while signed in
+     * @nullable
+     */
   csrfToken: string | null;
   /** Number of this browser's guest conversations that could be imported (0 when signed out) */
   guestConversationCount: number;

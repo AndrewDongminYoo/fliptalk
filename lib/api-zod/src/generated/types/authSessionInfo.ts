@@ -12,14 +12,14 @@ export interface AuthSessionInfo {
   /** @nullable */
   lastSeenAt: Date | null;
   /**
-   * Approximate browser name parsed from the User-Agent
-   * @nullable
-   */
+     * Approximate browser name parsed from the User-Agent
+     * @nullable
+     */
   browser: string | null;
   /**
-   * Approximate operating system / device parsed from the User-Agent
-   * @nullable
-   */
+     * Approximate operating system / device parsed from the User-Agent
+     * @nullable
+     */
   os: string | null;
   /** True for the session of the requesting browser */
   current: boolean;

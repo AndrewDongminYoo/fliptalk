@@ -8,7 +8,7 @@
 import type { Conversation } from './conversation';
 import type { Message } from './message';
 
-export type ConversationSummary = Conversation & {
+export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
-};
+});
