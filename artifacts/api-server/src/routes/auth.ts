@@ -3,13 +3,17 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import {
   db,
   authLoginAttemptsTable,
+  authSessionsTable,
   conversationsTable,
   usersTable,
 } from '@workspace/db';
 import {
   GetAuthSessionResponse,
   ImportGuestHistoryBody,
+  DeleteAccountBody,
   ImportGuestHistoryResponse,
+  LogoutAllDevicesBody,
+  LogoutAllDevicesResponse,
   LogoutBody,
 } from '@workspace/api-zod';
 import {
@@ -17,6 +21,7 @@ import {
   createSession,
   csrfTokenFor,
   randomToken,
+  revokeAllSessionsForUser,
   revokeSessionByToken,
   safeEqual,
   sha256,
@@ -37,6 +42,7 @@ import {
   privateNoStore,
 } from '../middlewares/session';
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
+import { requireSameOrigin } from '../lib/origins';
 
 const router: IRouter = Router();
 router.use('/auth', privateNoStore);
@@ -275,6 +281,68 @@ router.post('/auth/logout', async (req, res): Promise<void> => {
   clearAuthCookie(res);
   res.sendStatus(204);
 });
+
+function requireSignedIn(req: Request, res: Response): boolean {
+  if (req.user && req.authTokenHash) return true;
+  if (req.authExpired) clearAuthCookie(res);
+  res.status(401).json({
+    error: 'Sign in first',
+    code: req.authExpired ? 'session_expired' : 'not_signed_in',
+  });
+  return false;
+}
+
+router.post(
+  '/auth/logout-all',
+  requireSameOrigin,
+  async (req, res): Promise<void> => {
+    if (!requireSignedIn(req, res)) return;
+    const parsed = LogoutAllDevicesBody.safeParse(req.body);
+    if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
+      res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
+      return;
+    }
+    const revoked = await revokeAllSessionsForUser(req.user!.id);
+    req.log.info({ revoked }, 'All sessions revoked');
+    clearAuthCookie(res);
+    res.json(LogoutAllDevicesResponse.parse({ revoked }));
+  },
+);
+
+router.delete(
+  '/auth/account',
+  requireSameOrigin,
+  async (req, res): Promise<void> => {
+    if (!requireSignedIn(req, res)) return;
+    const parsed = DeleteAccountBody.safeParse(req.body);
+    if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
+      res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
+      return;
+    }
+    if (parsed.data.confirm !== true) {
+      res.status(400).json({
+        error: 'Explicit confirmation is required',
+        code: 'confirmation_required',
+      });
+      return;
+    }
+    const userId = req.user!.id;
+    await db.transaction(async (tx) => {
+      // Explicit deletes (rather than relying only on FK cascades) so the
+      // outcome doesn't depend on how the constraints were migrated.
+      await tx
+        .delete(conversationsTable)
+        .where(eq(conversationsTable.userId, userId));
+      await tx
+        .delete(authSessionsTable)
+        .where(eq(authSessionsTable.userId, userId));
+      await tx.delete(usersTable).where(eq(usersTable.id, userId));
+    });
+    req.log.info('Account deleted');
+    clearAuthCookie(res);
+    res.sendStatus(204);
+  },
+);
 
 router.post('/auth/import-guest-history', async (req, res): Promise<void> => {
   if (!req.user || !req.authTokenHash) {

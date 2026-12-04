@@ -57,6 +57,14 @@ class Browser {
   post(path: string, body: unknown) {
     return this.json(path, { method: 'POST', body: JSON.stringify(body) });
   }
+  /** Same-origin browser fetch: declares this app's Origin. */
+  send(method: string, path: string, body: unknown, from = origin) {
+    return this.json(path, {
+      method,
+      headers: { origin: from },
+      body: JSON.stringify(body),
+    });
+  }
   session() {
     return this.json('/api/auth/session');
   }
@@ -436,6 +444,161 @@ describe('sessions', () => {
     const stale = new Browser();
     stale.jar.set('__Host-ft_auth', first);
     assert.equal((await stale.session()).body.authenticated, false);
+  });
+});
+
+describe('sign out everywhere and account deletion', () => {
+  test('logout-all needs same Origin and CSRF, revokes every device and keeps conversations', async () => {
+    const sub = `sub-all-${runId}`;
+    const phone = new Browser();
+    const laptop = new Browser();
+    await phone.signIn({ sub });
+    await laptop.signIn({ sub });
+    const conv = await laptop.createConversation();
+    const csrf = (await phone.session()).body.csrfToken;
+
+    // Missing / foreign Origin and bad CSRF are all refused.
+    assert.equal(
+      (await phone.post('/api/auth/logout-all', { csrfToken: csrf })).status,
+      403,
+    );
+    assert.equal(
+      (
+        await phone.send(
+          'POST',
+          '/api/auth/logout-all',
+          { csrfToken: csrf },
+          'https://evil.example',
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await phone.send('POST', '/api/auth/logout-all', { csrfToken: 'x' }))
+        .status,
+      403,
+    );
+    assert.equal((await laptop.session()).body.authenticated, true);
+
+    const ok = await phone.send('POST', '/api/auth/logout-all', {
+      csrfToken: csrf,
+    });
+    assert.equal(ok.status, 200);
+    assert.ok(ok.body.revoked >= 2);
+    assert.equal(phone.jar.has('__Host-ft_auth'), false);
+
+    // The other device is reset to guest on its next request.
+    assert.equal((await laptop.json('/api/conversations')).status, 401);
+    const ls = await laptop.session();
+    assert.equal(ls.body.authenticated, false);
+    assert.equal(ls.body.expired, true);
+
+    // Data is untouched; signing in again shows it.
+    await laptop.signIn({ sub });
+    assert.equal((await laptop.json(`/api/conversations/${conv}`)).status, 200);
+
+    const guest = new Browser();
+    assert.equal(
+      (await guest.send('POST', '/api/auth/logout-all', { csrfToken: 'x' }))
+        .status,
+      401,
+    );
+  });
+
+  test('account deletion requires Origin, CSRF and confirmation, then removes user, sessions and conversations', async () => {
+    const sub = `sub-del-${runId}`;
+    const a = new Browser();
+    const other = new Browser();
+    await a.signIn({ sub });
+    await other.signIn({ sub });
+    const userId = (await a.session()).body.user.id as number;
+    const conv = await a.createConversation();
+    await dbm.db.insert(dbm.messagesTable).values({
+      conversationId: conv,
+      speaker: 'top',
+      originalText: 'hello',
+      translatedText: '안녕',
+      sourceLang: 'EN',
+      targetLang: 'KO',
+    });
+    // An unrelated account must be unaffected.
+    const bystander = new Browser();
+    await bystander.signIn({ sub: `sub-del-bystander-${runId}` });
+    const keep = await bystander.createConversation();
+
+    const csrf = (await a.session()).body.csrfToken;
+    const del = (body: unknown, from?: string) =>
+      a.send('DELETE', '/api/auth/account', body, from);
+    assert.equal(
+      (
+        await a.json('/api/auth/account', {
+          method: 'DELETE',
+          body: JSON.stringify({ csrfToken: csrf, confirm: true }),
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await del({ csrfToken: csrf, confirm: true }, 'https://evil.example'))
+        .status,
+      403,
+    );
+    assert.equal((await del({ csrfToken: 'x', confirm: true })).status, 403);
+    const noConfirm = await del({ csrfToken: csrf, confirm: false });
+    assert.equal(noConfirm.status, 400);
+    assert.equal(noConfirm.body.code, 'confirmation_required');
+    assert.equal((await a.session()).body.authenticated, true);
+
+    const ok = await del({ csrfToken: csrf, confirm: true });
+    assert.equal(ok.status, 204);
+    assert.equal(a.jar.has('__Host-ft_auth'), false);
+
+    const {
+      db,
+      usersTable,
+      authSessionsTable,
+      conversationsTable,
+      messagesTable,
+    } = dbm;
+    assert.equal(
+      (await db.select().from(usersTable).where(eq(usersTable.id, userId)))
+        .length,
+      0,
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(authSessionsTable)
+          .where(eq(authSessionsTable.userId, userId))
+      ).length,
+      0,
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(conversationsTable)
+          .where(eq(conversationsTable.id, conv))
+      ).length,
+      0,
+    );
+    assert.equal(
+      (
+        await db
+          .select()
+          .from(messagesTable)
+          .where(eq(messagesTable.conversationId, conv))
+      ).length,
+      0,
+    );
+    // Other device resets to guest; the bystander keeps everything.
+    assert.equal((await other.json('/api/conversations')).status, 401);
+    assert.equal((await other.session()).body.authenticated, false);
+    assert.equal(
+      (await bystander.json(`/api/conversations/${keep}`)).status,
+      200,
+    );
   });
 });
 

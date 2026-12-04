@@ -283,6 +283,29 @@ export const LogoutBody = zod.object({
 export const LogoutResponse = zod.void();
 
 /**
+ * @summary Revoke every session of the signed-in account on all devices (including this one)
+ */
+export const LogoutAllDevicesBody = zod.object({
+  csrfToken: zod.string(),
+});
+
+export const LogoutAllDevicesResponse = zod.object({
+  revoked: zod.int().describe('Number of sessions that were revoked'),
+});
+
+/**
+ * @summary Permanently delete the signed-in account, all its sessions and all its conversations
+ */
+export const DeleteAccountBody = zod.object({
+  csrfToken: zod.string(),
+  confirm: zod
+    .boolean()
+    .describe('Must be true; the user explicitly confirmed permanent deletion'),
+});
+
+export const DeleteAccountResponse = zod.void();
+
+/**
  * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
  */
 export const ImportGuestHistoryBody = zod.object({

@@ -11,7 +11,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetAuthSessionQueryKey,
   useGetAuthSession,
+  useDeleteAccount,
   useLogout,
+  useLogoutAllDevices,
   type AuthSession,
 } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
@@ -40,6 +42,12 @@ type AuthContextValue = {
   refresh: () => Promise<unknown>;
   signOut: () => Promise<void>;
   signingOut: boolean;
+  /** Revokes every session of this account, on every device. */
+  signOutEverywhere: () => Promise<void>;
+  signingOutEverywhere: boolean;
+  /** Permanently deletes the account and its conversations. */
+  deleteAccount: () => Promise<void>;
+  deletingAccount: boolean;
   /** True while `identity` is still the one this component was mounted under. */
   useIsCurrentIdentity: () => () => boolean;
 };
@@ -90,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
   const logout = useLogout();
+  const logoutAll = useLogoutAllDevices();
+  const removeAccount = useDeleteAccount();
   const explicitSignOut = useRef(false);
   const session = q.data ?? null;
   // Unknown until the server says who we are. A failed lookup is NOT a guest:
@@ -168,29 +178,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [qc],
   );
 
-  const signOut = useCallback(async () => {
-    const csrfToken = session?.csrfToken;
-    explicitSignOut.current = true;
-    try {
-      if (csrfToken) await logout.mutateAsync({ data: { csrfToken } });
-    } catch (err) {
-      explicitSignOut.current = false;
-      await refresh();
-      throw err;
-    }
-    // The server has revoked the session and cleared the cookie: become a
-    // guest right away so account state is purged (and other tabs notified)
-    // even if the follow-up session request fails.
-    qc.setQueryData<AuthSession>(getGetAuthSessionQueryKey(), {
-      authenticated: false,
-      googleConfigured: session?.googleConfigured ?? false,
-      expired: false,
-      user: null,
-      csrfToken: null,
-      guestConversationCount: 0,
-    });
-    void refresh().catch(() => undefined);
-  }, [session?.csrfToken, session?.googleConfigured, logout, refresh, qc]);
+  /**
+   * Runs a server action that ends this browser's account session, then
+   * becomes a guest right away so account state is purged (and other tabs
+   * notified) even if the follow-up session request fails.
+   */
+  const endSession = useCallback(
+    async (action: (csrfToken: string) => Promise<unknown>) => {
+      const csrfToken = session?.csrfToken;
+      explicitSignOut.current = true;
+      try {
+        if (csrfToken) await action(csrfToken);
+      } catch (err) {
+        explicitSignOut.current = false;
+        await refresh();
+        throw err;
+      }
+      qc.setQueryData<AuthSession>(getGetAuthSessionQueryKey(), {
+        authenticated: false,
+        googleConfigured: session?.googleConfigured ?? false,
+        expired: false,
+        user: null,
+        csrfToken: null,
+        guestConversationCount: 0,
+      });
+      void refresh().catch(() => undefined);
+    },
+    [session?.csrfToken, session?.googleConfigured, refresh, qc],
+  );
+
+  const signOut = useCallback(
+    () =>
+      endSession((csrfToken) => logout.mutateAsync({ data: { csrfToken } })),
+    [endSession, logout],
+  );
+  const signOutEverywhere = useCallback(
+    () =>
+      endSession((csrfToken) => logoutAll.mutateAsync({ data: { csrfToken } })),
+    [endSession, logoutAll],
+  );
+  const deleteAccount = useCallback(
+    () =>
+      endSession((csrfToken) =>
+        removeAccount.mutateAsync({ data: { csrfToken, confirm: true } }),
+      ),
+    [endSession, removeAccount],
+  );
 
   if (!identity && q.isError && !q.isFetching) {
     return (
@@ -239,6 +272,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refresh,
         signOut,
         signingOut: logout.isPending,
+        signOutEverywhere,
+        signingOutEverywhere: logoutAll.isPending,
+        deleteAccount,
+        deletingAccount: removeAccount.isPending,
         useIsCurrentIdentity: useIsCurrentIdentityImpl,
       }}
     >

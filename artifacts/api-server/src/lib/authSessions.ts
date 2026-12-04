@@ -85,3 +85,20 @@ export async function revokeSessionByToken(token: string): Promise<void> {
       ),
     );
 }
+
+/** Revokes every live session of a user (sign out on all devices). */
+export async function revokeAllSessionsForUser(
+  userId: number,
+): Promise<number> {
+  const rows = await db
+    .update(authSessionsTable)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(authSessionsTable.userId, userId),
+        isNull(authSessionsTable.revokedAt),
+      ),
+    )
+    .returning({ id: authSessionsTable.id });
+  return rows.length;
+}

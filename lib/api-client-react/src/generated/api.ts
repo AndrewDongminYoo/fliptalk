@@ -30,11 +30,13 @@ import type {
   ConversationSummary,
   ConversationUpdate,
   CsrfInput,
+  DeleteAccountInput,
   ErrorResponse,
   GuestImportInput,
   GuestImportResult,
   HealthStatus,
   Language,
+  LogoutAllResult,
   Message,
   MessageInput,
   StartGoogleSignInParams,
@@ -2080,6 +2082,195 @@ export const useLogout = <
   TContext
 > => {
   return useMutation(getLogoutMutationOptions(options), queryClient);
+};
+
+export const getLogoutAllDevicesUrl = () => {
+  return `/api/auth/logout-all`;
+};
+
+/**
+ * @summary Revoke every session of the signed-in account on all devices (including this one)
+ */
+export const logoutAllDevices = async (
+  csrfInput: CsrfInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<LogoutAllResult> => {
+  return customFetch<LogoutAllResult>(getLogoutAllDevicesUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
+    body: JSON.stringify(csrfInput),
+  });
+};
+
+export const getLogoutAllDevicesMutationKey = () =>
+  ['logoutAllDevices'] as const;
+
+export const getLogoutAllDevicesMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logoutAllDevices>>,
+    TError,
+    LogoutAllDevicesMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof logoutAllDevices>>,
+  TError,
+  LogoutAllDevicesMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLogoutAllDevicesMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof logoutAllDevices>>,
+    LogoutAllDevicesMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return logoutAllDevices(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LogoutAllDevicesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof logoutAllDevices>>
+>;
+export type LogoutAllDevicesMutationBody = BodyType<CsrfInput>;
+export type LogoutAllDevicesMutationError = ErrorType<ErrorResponse>;
+export type LogoutAllDevicesMutationVariables = { data: BodyType<CsrfInput> };
+
+/** @summary Revoke every session of the signed-in account on all devices (including this one) */
+export const useLogoutAllDevices = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof logoutAllDevices>>,
+      TError,
+      LogoutAllDevicesMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof logoutAllDevices>>,
+  TError,
+  LogoutAllDevicesMutationVariables,
+  TContext
+> => {
+  return useMutation(getLogoutAllDevicesMutationOptions(options), queryClient);
+};
+
+export const getDeleteAccountUrl = () => {
+  return `/api/auth/account`;
+};
+
+/**
+ * @summary Permanently delete the signed-in account, all its sessions and all its conversations
+ */
+export const deleteAccount = async (
+  deleteAccountInput: DeleteAccountInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getDeleteAccountUrl(), {
+    ...options,
+    method: 'DELETE',
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
+    body: JSON.stringify(deleteAccountInput),
+  });
+};
+
+export const getDeleteAccountMutationKey = () => ['deleteAccount'] as const;
+
+export const getDeleteAccountMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    TError,
+    DeleteAccountMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  DeleteAccountMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteAccountMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAccount>>,
+    DeleteAccountMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return deleteAccount(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAccountMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAccount>>
+>;
+export type DeleteAccountMutationBody = BodyType<DeleteAccountInput>;
+export type DeleteAccountMutationError = ErrorType<ErrorResponse>;
+export type DeleteAccountMutationVariables = {
+  data: BodyType<DeleteAccountInput>;
+};
+
+/** @summary Permanently delete the signed-in account, all its sessions and all its conversations */
+export const useDeleteAccount = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteAccount>>,
+      TError,
+      DeleteAccountMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAccount>>,
+  TError,
+  DeleteAccountMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteAccountMutationOptions(options), queryClient);
 };
 
 export const getImportGuestHistoryUrl = () => {

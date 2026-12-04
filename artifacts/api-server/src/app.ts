@@ -14,29 +14,8 @@ import {
   deviceSession,
   requireSessionSecret,
 } from './middlewares/session';
-import { publicOrigin } from './lib/google';
+import { allowedOrigins } from './lib/origins';
 import { apiRateLimit } from './middlewares/rateLimit';
-
-// The web app is served from the same origin as the API (path-based routing),
-// so cross-origin access is only granted to an explicit allowlist of the
-// project's own domains. Any other origin gets no CORS headers at all.
-function allowedOrigins(): Set<string> {
-  const domains = [
-    process.env['REPLIT_DOMAINS'],
-    process.env['REPLIT_DEV_DOMAIN'],
-    process.env['ALLOWED_ORIGINS'],
-    publicOrigin() ?? undefined,
-  ]
-    .filter((v): v is string => !!v)
-    .flatMap((v) => v.split(','))
-    .map((d) => d.trim())
-    .filter(Boolean);
-  return new Set(
-    domains.map((d) =>
-      d.startsWith('http://') || d.startsWith('https://') ? d : `https://${d}`,
-    ),
-  );
-}
 
 const origins = allowedOrigins();
 const corsOptions: CorsOptions = {

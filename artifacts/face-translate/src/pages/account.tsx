@@ -6,7 +6,9 @@ import {
   ArrowLeft,
   History,
   LogOut,
+  MonitorSmartphone,
   ShieldCheck,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import {
@@ -28,6 +30,8 @@ const AUTH_ERRORS: Record<string, string> = {
     '로그인 요청이 만료되었거나 확인할 수 없어요. 처음부터 다시 시도해 주세요.',
   rate_limited: '로그인 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.',
 };
+
+const DELETE_PHRASE = '계정 삭제';
 
 /** Reads `?auth_error=` once, then removes it so a refresh doesn't repeat it. */
 function useAuthErrorFromUrl(): [string | null, () => void] {
@@ -69,13 +73,28 @@ function GoogleMark() {
 export default function AccountPage() {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const { session, refresh, signOut, signingOut } = useAuth();
+  const {
+    session,
+    refresh,
+    signOut,
+    signingOut,
+    signOutEverywhere,
+    signingOutEverywhere,
+    deleteAccount,
+    deletingAccount,
+  } = useAuth();
   const [authError, dismissError] = useAuthErrorFromUrl();
   const [consent, setConsent] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
   const importMutation = useImportGuestHistory();
   const consentId = useId();
   const importDescId = useId();
+  const [confirmEverywhere, setConfirmEverywhere] = useState(false);
+  const [everywhereError, setEverywhereError] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteError, setDeleteError] = useState(false);
+  const deleteInputId = useId();
+  const deleteDescId = useId();
 
   const user = session?.user ?? null;
   const guestCount = session?.guestConversationCount ?? 0;
@@ -114,6 +133,32 @@ export default function AccountPage() {
       trackEvent('signed_out');
     } catch {
       setSignOutError(true);
+    }
+  };
+
+  const doSignOutEverywhere = async () => {
+    setEverywhereError(false);
+    try {
+      await signOutEverywhere();
+      trackEvent('signed_out_everywhere');
+      toast({ title: '모든 기기에서 로그아웃했어요' });
+    } catch {
+      setEverywhereError(true);
+    }
+  };
+
+  const doDeleteAccount = async () => {
+    if (deleteText.trim() !== DELETE_PHRASE) return;
+    setDeleteError(false);
+    try {
+      await deleteAccount();
+      trackEvent('account_deleted');
+      toast({
+        title: '계정을 삭제했어요',
+        description: '계정과 계정에 저장된 대화 기록을 모두 지웠어요.',
+      });
+    } catch {
+      setDeleteError(true);
     }
   };
 
@@ -309,6 +354,119 @@ export default function AccountPage() {
               <p role="alert" className="mt-3 text-sm text-destructive">
                 가져오지 못했어요. 잠시 후 다시 시도해 주세요. 다시 시도해도
                 대화가 중복되지 않아요.
+              </p>
+            )}
+          </section>
+        )}
+
+        {user && (
+          <section
+            aria-labelledby="security-title"
+            data-testid="section-security"
+            className="mt-6 rounded-2xl border p-5"
+          >
+            <h2
+              id="security-title"
+              className="font-display text-xl font-bold flex items-center gap-2"
+            >
+              <MonitorSmartphone className="size-5" aria-hidden />
+              모든 기기에서 로그아웃
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              휴대폰을 잃어버렸거나 다른 사람의 기기에서 로그인했다면, 이
+              계정으로 로그인된 모든 기기(이 기기 포함)에서 로그아웃할 수
+              있어요. 대화 기록은 지워지지 않아요.
+            </p>
+            {confirmEverywhere ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="button-sign-out-everywhere-confirm"
+                  onClick={() => void doSignOutEverywhere()}
+                  disabled={signingOutEverywhere}
+                  className="h-11 px-5 rounded-full bg-foreground text-background text-sm font-semibold disabled:opacity-60"
+                >
+                  {signingOutEverywhere
+                    ? '로그아웃 중...'
+                    : '네, 모든 기기에서 로그아웃'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmEverywhere(false)}
+                  disabled={signingOutEverywhere}
+                  className="h-11 px-5 rounded-full border text-sm font-medium"
+                >
+                  취소
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="button-sign-out-everywhere"
+                onClick={() => setConfirmEverywhere(true)}
+                className="mt-4 inline-flex items-center gap-1.5 h-11 px-4 rounded-full border text-sm font-medium"
+              >
+                <LogOut className="size-4" aria-hidden />
+                모든 기기에서 로그아웃
+              </button>
+            )}
+            {everywhereError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                로그아웃하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.
+              </p>
+            )}
+          </section>
+        )}
+
+        {user && (
+          <section
+            aria-labelledby="delete-title"
+            data-testid="section-delete-account"
+            className="mt-6 rounded-2xl border border-destructive/40 p-5"
+          >
+            <h2
+              id="delete-title"
+              className="font-display text-xl font-bold flex items-center gap-2 text-destructive"
+            >
+              <Trash2 className="size-5" aria-hidden />
+              계정 삭제
+            </h2>
+            <div id={deleteDescId} className="mt-2 space-y-2 text-sm">
+              <p>
+                계정과 계정에 저장된 모든 대화 기록이 영구적으로 삭제되고, 모든
+                기기에서 로그아웃돼요. 삭제한 뒤에는 되돌릴 수 없어요.
+              </p>
+              <p className="text-muted-foreground">
+                이 브라우저에 남아 있는 게스트 대화는 계정에 속하지 않으므로
+                삭제되지 않아요. 나중에 같은 Google 계정으로 다시 로그인하면 빈
+                새 계정으로 시작해요.
+              </p>
+            </div>
+            <label htmlFor={deleteInputId} className="mt-4 block text-sm">
+              확인을 위해 <strong>{DELETE_PHRASE}</strong>라고 입력해 주세요.
+            </label>
+            <input
+              id={deleteInputId}
+              type="text"
+              autoComplete="off"
+              data-testid="input-delete-confirm"
+              value={deleteText}
+              onChange={(e) => setDeleteText(e.target.value)}
+              aria-describedby={deleteDescId}
+              className="mt-2 w-full max-w-xs h-11 px-4 rounded-xl border bg-background"
+            />
+            <button
+              type="button"
+              data-testid="button-delete-account"
+              disabled={deleteText.trim() !== DELETE_PHRASE || deletingAccount}
+              onClick={() => void doDeleteAccount()}
+              className="mt-4 block h-11 px-5 rounded-full bg-destructive text-destructive-foreground text-sm font-semibold disabled:opacity-50"
+            >
+              {deletingAccount ? '삭제하는 중...' : '계정 영구 삭제'}
+            </button>
+            {deleteError && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                계정을 삭제하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.
               </p>
             )}
           </section>

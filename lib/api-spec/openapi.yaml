@@ -290,6 +290,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /auth/logout-all:
+    post:
+      operationId: logoutAllDevices
+      tags: [auth]
+      summary: Revoke every session of the signed-in account on all devices (including this one)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CsrfInput"
+      responses:
+        "200":
+          description: All sessions revoked and this browser's cookie cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogoutAllResult"
+        "401":
+          description: Not signed in, or the session expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: CSRF or same-origin check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/account:
+    delete:
+      operationId: deleteAccount
+      tags: [auth]
+      summary: Permanently delete the signed-in account, all its sessions and all its conversations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountInput"
+      responses:
+        "204":
+          description: Account deleted and this browser's cookie cleared
+        "400":
+          description: Confirmation missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in, or the session expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: CSRF or same-origin check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /auth/import-guest-history:
     post:
       operationId: importGuestHistory
@@ -385,6 +447,21 @@ components:
       required: [csrfToken]
       properties:
         csrfToken: { type: string }
+    LogoutAllResult:
+      type: object
+      required: [revoked]
+      properties:
+        revoked:
+          type: integer
+          description: Number of sessions that were revoked
+    DeleteAccountInput:
+      type: object
+      required: [csrfToken, confirm]
+      properties:
+        csrfToken: { type: string }
+        confirm:
+          type: boolean
+          description: Must be true; the user explicitly confirmed permanent deletion
     GuestImportInput:
       type: object
       required: [csrfToken, consent]

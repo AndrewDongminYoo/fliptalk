@@ -45,6 +45,17 @@ export interface CsrfInput {
   csrfToken: string;
 }
 
+export interface LogoutAllResult {
+  /** Number of sessions that were revoked */
+  revoked: number;
+}
+
+export interface DeleteAccountInput {
+  csrfToken: string;
+  /** Must be true; the user explicitly confirmed permanent deletion */
+  confirm: boolean;
+}
+
 export interface GuestImportInput {
   csrfToken: string;
   /** Must be true; the user explicitly agreed to move this browser's guest history into the account */
