@@ -5,6 +5,7 @@
 "마주보기 번역" (Face-to-face translator) is a pnpm monorepo. Two people share one device; the screen is split and each side drafts speech that is translated live via DeepL. Only speaker-approved messages are saved to a shared conversation history.
 
 Tech stack:
+
 - **API server** (`artifacts/api-server`): Express 5, TypeScript, Drizzle ORM over PostgreSQL. Proxies DeepL translation and stores conversations/messages. This is the only server-side trust boundary. Runs on port 5000, mounted under `/api`.
 - **Frontend** (`artifacts/face-translate`): React + Vite SPA. Uses browser Web Speech API for input; calls the API server for translation and history.
 - **Mockup sandbox** (`artifacts/mockup-sandbox`): design-only canvas, dev tooling. Not production-reachable.

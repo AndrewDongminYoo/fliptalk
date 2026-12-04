@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
-import { AnimatePresence, motion } from "framer-motion";
-import { History, Plus, ScrollText, X, KeyRound } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'wouter';
+import { AnimatePresence, motion } from 'framer-motion';
+import { History, Plus, ScrollText, X, KeyRound } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useGetTranslationStatus,
   useListLanguages,
@@ -13,37 +13,52 @@ import {
   useAddMessage,
   getListConversationsQueryKey,
   getGetConversationStatsQueryKey,
-} from "@workspace/api-client-react";
-import { HalfPanel } from "@/components/half-panel";
-import { Transcript } from "@/components/transcript";
+} from '@workspace/api-client-react';
+import { HalfPanel } from '@/components/half-panel';
+import { Transcript } from '@/components/transcript';
 
-const KEY = "maju.activeConversationId";
+const KEY = 'maju.activeConversationId';
 
 export default function ConversationPage() {
   const qc = useQueryClient();
-  const [activeId, setActiveId] = useState<number>(() => Number(localStorage.getItem(KEY)) || 0);
-  const [listeningSide, setListeningSide] = useState<"top" | "bottom" | null>(null);
+  const [activeId, setActiveId] = useState<number>(
+    () => Number(localStorage.getItem(KEY)) || 0,
+  );
+  const [listeningSide, setListeningSide] = useState<'top' | 'bottom' | null>(
+    null,
+  );
   const [sheet, setSheet] = useState(false);
   const status = useGetTranslationStatus();
   const langs = useListLanguages();
   const create = useCreateConversation();
   const update = useUpdateConversation();
   const add = useAddMessage();
-  const conv = useGetConversation(activeId, { query: { enabled: !!activeId, queryKey: getGetConversationQueryKey(activeId), retry: false } });
+  const conv = useGetConversation(activeId, {
+    query: {
+      enabled: !!activeId,
+      queryKey: getGetConversationQueryKey(activeId),
+      retry: false,
+    },
+  });
   const creating = useRef(false);
 
-  const startNew = (topLang = "EN-US", bottomLang = "KO") => {
+  const startNew = (topLang = 'EN-US', bottomLang = 'KO') => {
     if (creating.current) return;
     creating.current = true;
-    create.mutate({ data: { topLang, bottomLang } }, {
-      onSuccess: (c) => {
-        localStorage.setItem(KEY, String(c.id));
-        setActiveId(c.id);
-        qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-        qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
+    create.mutate(
+      { data: { topLang, bottomLang } },
+      {
+        onSuccess: (c) => {
+          localStorage.setItem(KEY, String(c.id));
+          setActiveId(c.id);
+          qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+          qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
+        },
+        onSettled: () => {
+          creating.current = false;
+        },
       },
-      onSettled: () => { creating.current = false; },
-    });
+    );
   };
 
   useEffect(() => {
@@ -57,29 +72,45 @@ export default function ConversationPage() {
   const topLang = findLang(c?.topLang);
   const bottomLang = findLang(c?.bottomLang);
   const messages = useMemo(() => c?.messages ?? [], [c]);
-  const lastFrom = (s: "top" | "bottom") => [...messages].reverse().find((m) => m.speaker === s) ?? null;
+  const lastFrom = (s: 'top' | 'bottom') =>
+    [...messages].reverse().find((m) => m.speaker === s) ?? null;
 
-  const changeLang = (side: "top" | "bottom", code: string) => {
+  const changeLang = (side: 'top' | 'bottom', code: string) => {
     if (!c) return;
-    update.mutate({ id: c.id, data: side === "top" ? { topLang: code } : { bottomLang: code } }, {
-      onSuccess: () => {
-        qc.invalidateQueries({ queryKey: getGetConversationQueryKey(c.id) });
-        qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+    update.mutate(
+      {
+        id: c.id,
+        data: side === 'top' ? { topLang: code } : { bottomLang: code },
       },
-    });
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: getGetConversationQueryKey(c.id) });
+          qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+        },
+      },
+    );
   };
 
-  const approve = (side: "top" | "bottom") => async (originalText: string, translatedText: string) => {
-    if (!c) return;
-    await add.mutateAsync({ id: c.id, data: {
-      speaker: side, originalText, translatedText,
-      sourceLang: side === "top" ? c.topLang : c.bottomLang,
-      targetLang: side === "top" ? c.bottomLang : c.topLang,
-    } });
-    await qc.invalidateQueries({ queryKey: getGetConversationQueryKey(c.id) });
-    qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
-    qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
-  };
+  const approve =
+    (side: 'top' | 'bottom') =>
+    async (originalText: string, translatedText: string) => {
+      if (!c) return;
+      await add.mutateAsync({
+        id: c.id,
+        data: {
+          speaker: side,
+          originalText,
+          translatedText,
+          sourceLang: side === 'top' ? c.topLang : c.bottomLang,
+          targetLang: side === 'top' ? c.bottomLang : c.topLang,
+        },
+      });
+      await qc.invalidateQueries({
+        queryKey: getGetConversationQueryKey(c.id),
+      });
+      qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
+      qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
+    };
 
   const ready = status.data?.configured !== false;
 
@@ -88,7 +119,9 @@ export default function ConversationPage() {
       <div className="h-[100dvh] flex flex-col">
         <div className="flex-1 bg-muted animate-pulse" />
         <div className="h-12 grid place-items-center font-display text-sm text-muted-foreground">
-          {conv.isError || langs.isError ? "연결을 다시 시도하는 중..." : "통역 자리를 준비하고 있어요"}
+          {conv.isError || langs.isError
+            ? '연결을 다시 시도하는 중...'
+            : '통역 자리를 준비하고 있어요'}
         </div>
         <div className="flex-1 bg-muted/60 animate-pulse" />
       </div>
@@ -97,40 +130,109 @@ export default function ConversationPage() {
 
   return (
     <div className="h-[100dvh] flex flex-col overflow-hidden">
-      <HalfPanel side="top" lang={topLang} otherLang={bottomLang} languages={languages}
-        incoming={lastFrom("bottom")} listeningSide={listeningSide} setListeningSide={setListeningSide}
-        onLangChange={(code) => changeLang("top", code)} onApprove={approve("top")} translationReady={ready} />
+      <HalfPanel
+        side="top"
+        lang={topLang}
+        otherLang={bottomLang}
+        languages={languages}
+        incoming={lastFrom('bottom')}
+        listeningSide={listeningSide}
+        setListeningSide={setListeningSide}
+        onLangChange={(code) => changeLang('top', code)}
+        onApprove={approve('top')}
+        translationReady={ready}
+      />
 
       <div className="relative z-10 shrink-0 bg-background border-y border-border">
         {!ready && (
-          <div data-testid="banner-key" className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-[hsl(45_80%_92%)] text-[hsl(35_50%_28%)]">
-            <KeyRound className="size-3.5" /> DeepL 키가 아직 연결되지 않아 번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
+          <div
+            data-testid="banner-key"
+            className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-[hsl(45_80%_92%)] text-[hsl(35_50%_28%)]"
+          >
+            <KeyRound className="size-3.5" /> DeepL 키가 아직 연결되지 않아
+            번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
           </div>
         )}
         <div className="flex items-center justify-between px-4 h-14">
-          <span className="inline-flex items-center gap-2 font-semibold tracking-tight"><span className="flex -space-x-1"><span className="size-2.5 rounded-full bg-[hsl(var(--top))]" /><span className="size-2.5 rounded-full bg-[hsl(var(--bottom))]" /></span>마주보기 번역</span>
-          <span className="hidden sm:block text-[11px] font-mono text-muted-foreground">{messages.length}개의 대화 · {c.topLang} / {c.bottomLang}</span>
+          <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+            <span className="flex -space-x-1">
+              <span className="size-2.5 rounded-full bg-[hsl(var(--top))]" />
+              <span className="size-2.5 rounded-full bg-[hsl(var(--bottom))]" />
+            </span>
+            마주보기 번역
+          </span>
+          <span className="hidden sm:block text-[11px] font-mono text-muted-foreground">
+            {messages.length}개의 대화 · {c.topLang} / {c.bottomLang}
+          </span>
           <div className="flex items-center gap-1">
-            <button data-testid="button-open-transcript" onClick={() => setSheet(true)} className="size-11 grid place-items-center rounded-full hover:bg-muted" aria-label="이번 대화 기록"><ScrollText className="size-4" /></button>
-            <Link href="/history" data-testid="link-history" className="size-11 grid place-items-center rounded-full hover:bg-muted" aria-label="지난 대화"><History className="size-4" /></Link>
-            <button data-testid="button-new-conversation" onClick={() => startNew(c.topLang, c.bottomLang)} className="ml-1 inline-flex items-center gap-1 h-11 px-4 rounded-full text-sm font-medium bg-muted"><Plus className="size-3.5" />새 대화</button>
+            <button
+              data-testid="button-open-transcript"
+              onClick={() => setSheet(true)}
+              className="size-11 grid place-items-center rounded-full hover:bg-muted"
+              aria-label="이번 대화 기록"
+            >
+              <ScrollText className="size-4" />
+            </button>
+            <Link
+              href="/history"
+              data-testid="link-history"
+              className="size-11 grid place-items-center rounded-full hover:bg-muted"
+              aria-label="지난 대화"
+            >
+              <History className="size-4" />
+            </Link>
+            <button
+              data-testid="button-new-conversation"
+              onClick={() => startNew(c.topLang, c.bottomLang)}
+              className="ml-1 inline-flex items-center gap-1 h-11 px-4 rounded-full text-sm font-medium bg-muted"
+            >
+              <Plus className="size-3.5" />새 대화
+            </button>
           </div>
         </div>
       </div>
 
-      <HalfPanel side="bottom" lang={bottomLang} otherLang={topLang} languages={languages}
-        incoming={lastFrom("top")} listeningSide={listeningSide} setListeningSide={setListeningSide}
-        onLangChange={(code) => changeLang("bottom", code)} onApprove={approve("bottom")} translationReady={ready} />
+      <HalfPanel
+        side="bottom"
+        lang={bottomLang}
+        otherLang={topLang}
+        languages={languages}
+        incoming={lastFrom('top')}
+        listeningSide={listeningSide}
+        setListeningSide={setListeningSide}
+        onLangChange={(code) => changeLang('bottom', code)}
+        onApprove={approve('bottom')}
+        translationReady={ready}
+      />
 
       <AnimatePresence>
         {sheet && (
-          <motion.div className="fixed inset-0 z-50 flex items-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-foreground/30" onClick={() => setSheet(false)} />
-            <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 30, stiffness: 260 }}
-              className="relative w-full max-h-[82dvh] overflow-y-auto rounded-t-3xl bg-background p-6">
+          <motion.div
+            className="fixed inset-0 z-50 flex items-end"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <div
+              className="absolute inset-0 bg-foreground/30"
+              onClick={() => setSheet(false)}
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 30, stiffness: 260 }}
+              className="relative w-full max-h-[82dvh] overflow-y-auto rounded-t-3xl bg-background p-6"
+            >
               <div className="flex items-center justify-between mb-4">
                 <h2 className="font-display text-2xl font-bold">이번 대화</h2>
-                <button data-testid="button-close-transcript" onClick={() => setSheet(false)} className="size-11 grid place-items-center rounded-full hover:bg-muted"><X className="size-5" /></button>
+                <button
+                  data-testid="button-close-transcript"
+                  onClick={() => setSheet(false)}
+                  className="size-11 grid place-items-center rounded-full hover:bg-muted"
+                >
+                  <X className="size-5" />
+                </button>
               </div>
               <Transcript messages={messages} />
             </motion.div>

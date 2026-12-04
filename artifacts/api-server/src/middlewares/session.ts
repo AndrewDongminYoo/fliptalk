@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import type { NextFunction, Request, Response } from "express";
+import { randomUUID } from 'node:crypto';
+import type { NextFunction, Request, Response } from 'express';
 
 /**
  * Anonymous per-device session.
@@ -16,9 +16,10 @@ import type { NextFunction, Request, Response } from "express";
  * other's cookie and orphan a freshly created conversation.
  */
 
-export const SESSION_COOKIE = "ft_sid";
+export const SESSION_COOKIE = 'ft_sid';
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -31,16 +32,22 @@ declare global {
 }
 
 export function requireSessionSecret(): string {
-  const secret = process.env["SESSION_SECRET"];
+  const secret = process.env['SESSION_SECRET'];
   if (!secret || secret.length < 16) {
-    throw new Error("SESSION_SECRET environment variable is required (min 16 chars)");
+    throw new Error(
+      'SESSION_SECRET environment variable is required (min 16 chars)',
+    );
   }
   return secret;
 }
 
-export function deviceSession(req: Request, res: Response, next: NextFunction): void {
+export function deviceSession(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   const raw: unknown = req.signedCookies?.[SESSION_COOKIE];
-  if (typeof raw === "string" && UUID_RE.test(raw)) {
+  if (typeof raw === 'string' && UUID_RE.test(raw)) {
     req.ownerId = raw;
     req.ownerIsNew = false;
   } else {
@@ -62,8 +69,8 @@ export function persistOwnerCookie(req: Request, res: Response): void {
     signed: true,
     httpOnly: true,
     secure: true,
-    sameSite: "lax",
-    path: "/",
+    sameSite: 'lax',
+    path: '/',
     maxAge: ONE_YEAR_MS,
   });
   req.ownerIsNew = false;
@@ -71,6 +78,6 @@ export function persistOwnerCookie(req: Request, res: Response): void {
 
 /** Returns the authenticated owner id; the session middleware guarantees it exists. */
 export function getOwnerId(req: Request): string {
-  if (!req.ownerId) throw new Error("deviceSession middleware not applied");
+  if (!req.ownerId) throw new Error('deviceSession middleware not applied');
   return req.ownerId;
 }

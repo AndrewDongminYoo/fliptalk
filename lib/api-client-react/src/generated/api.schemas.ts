@@ -34,9 +34,9 @@ export interface Language {
 
 export interface TranslationInput {
   /**
-     * @minLength 1
-     * @maxLength 5000
-     */
+   * @minLength 1
+   * @maxLength 5000
+   */
   text: string;
   sourceLang: string;
   targetLang: string;
@@ -47,8 +47,7 @@ export interface TranslationResult {
   detectedSourceLang: string;
 }
 
-export type Speaker = typeof Speaker[keyof typeof Speaker];
-
+export type Speaker = (typeof Speaker)[keyof typeof Speaker];
 
 export const Speaker = {
   top: 'top',
@@ -88,10 +87,10 @@ export interface Message {
   createdAt: string;
 }
 
-export type ConversationSummary = Conversation & ({
+export type ConversationSummary = Conversation & {
   messageCount: number;
   lastMessage: Message | null;
-});
+};
 
 export type ConversationDetail = Conversation & {
   messages: Message[];
@@ -118,4 +117,3 @@ export interface ConversationStats {
   totalMessages: number;
   topLanguagePairs: ConversationStatsTopLanguagePairsItem[];
 }
-

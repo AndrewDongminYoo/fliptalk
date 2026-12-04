@@ -7,205 +7,207 @@
  */
 import * as zod from 'zod';
 
-
 /**
  * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
-  "status": zod.string()
-})
-
+  status: zod.string(),
+});
 
 /**
  * @summary Whether the DeepL key is configured and remaining usage
  */
 export const GetTranslationStatusResponse = zod.object({
-  "configured": zod.boolean(),
-  "characterCount": zod.int().nullish(),
-  "characterLimit": zod.int().nullish()
-})
-
+  configured: zod.boolean(),
+  characterCount: zod.int().nullish(),
+  characterLimit: zod.int().nullish(),
+});
 
 /**
  * @summary Languages supported for the conversation
  */
 export const ListLanguagesResponseItem = zod.object({
-  "code": zod.string().describe('DeepL target language code (e.g. KO, EN-US, JA)'),
-  "name": zod.string().describe('English name'),
-  "nativeName": zod.string().describe('Name in its own language'),
-  "speechLocale": zod.string().describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)')
-})
-export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem)
-
+  code: zod
+    .string()
+    .describe('DeepL target language code (e.g. KO, EN-US, JA)'),
+  name: zod.string().describe('English name'),
+  nativeName: zod.string().describe('Name in its own language'),
+  speechLocale: zod
+    .string()
+    .describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)'),
+});
+export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem);
 
 /**
  * @summary Translate a draft utterance via DeepL
  */
 export const translateTextBodyTextMax = 5000;
 
-
-
 export const TranslateTextBody = zod.object({
-  "text": zod.string().min(1).max(translateTextBodyTextMax),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string()
-})
+  text: zod.string().min(1).max(translateTextBodyTextMax),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+});
 
 export const TranslateTextResponse = zod.object({
-  "translatedText": zod.string(),
-  "detectedSourceLang": zod.string()
-})
-
+  translatedText: zod.string(),
+  detectedSourceLang: zod.string(),
+});
 
 /**
  * @summary List past conversations, newest first
  */
-export const ListConversationsResponseItem = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-}).and(zod.object({
-  "messageCount": zod.int(),
-  "lastMessage": zod.union([zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-}),zod.null()])
-}))
-export const ListConversationsResponse = zod.array(ListConversationsResponseItem)
-
+export const ListConversationsResponseItem = zod
+  .object({
+    id: zod.int(),
+    title: zod.string().nullable(),
+    topLang: zod.string(),
+    bottomLang: zod.string(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      messageCount: zod.int(),
+      lastMessage: zod.union([
+        zod.object({
+          id: zod.int(),
+          conversationId: zod.int(),
+          speaker: zod.enum(['top', 'bottom']),
+          originalText: zod.string(),
+          translatedText: zod.string(),
+          sourceLang: zod.string(),
+          targetLang: zod.string(),
+          createdAt: zod.coerce.date(),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+export const ListConversationsResponse = zod.array(
+  ListConversationsResponseItem,
+);
 
 /**
  * @summary Start a new conversation
  */
 export const CreateConversationBody = zod.object({
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "title": zod.string().optional()
-})
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  title: zod.string().optional(),
+});
 
 export const CreateConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-})
-
+  id: zod.int(),
+  title: zod.string().nullable(),
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Overall usage stats
  */
 export const GetConversationStatsResponse = zod.object({
-  "totalConversations": zod.int(),
-  "totalMessages": zod.int(),
-  "topLanguagePairs": zod.array(zod.object({
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "count": zod.int()
-}))
-})
-
+  totalConversations: zod.int(),
+  totalMessages: zod.int(),
+  topLanguagePairs: zod.array(
+    zod.object({
+      topLang: zod.string(),
+      bottomLang: zod.string(),
+      count: zod.int(),
+    }),
+  ),
+});
 
 /**
  * @summary Get a conversation with its approved messages in chronological order
  */
 export const GetConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
-export const GetConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-}).and(zod.object({
-  "messages": zod.array(zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-}))
-}))
-
+export const GetConversationResponse = zod
+  .object({
+    id: zod.int(),
+    title: zod.string().nullable(),
+    topLang: zod.string(),
+    bottomLang: zod.string(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      messages: zod.array(
+        zod.object({
+          id: zod.int(),
+          conversationId: zod.int(),
+          speaker: zod.enum(['top', 'bottom']),
+          originalText: zod.string(),
+          translatedText: zod.string(),
+          sourceLang: zod.string(),
+          targetLang: zod.string(),
+          createdAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  );
 
 /**
  * @summary Change languages or title of a conversation
  */
 export const UpdateConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
 export const UpdateConversationBody = zod.object({
-  "topLang": zod.string().optional(),
-  "bottomLang": zod.string().optional(),
-  "title": zod.string().optional()
-})
+  topLang: zod.string().optional(),
+  bottomLang: zod.string().optional(),
+  title: zod.string().optional(),
+});
 
 export const UpdateConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-})
-
+  id: zod.int(),
+  title: zod.string().nullable(),
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Delete a conversation and its messages
  */
 export const DeleteConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
-export const DeleteConversationResponse = zod.void()
-
+export const DeleteConversationResponse = zod.void();
 
 /**
  * @summary Record a speaker-approved message (passes it to the other side)
  */
 export const AddMessageParams = zod.object({
-  "id": zod.coerce.number().int()
-})
-
-
-
-
+  id: zod.coerce.number().int(),
+});
 
 export const AddMessageBody = zod.object({
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string().min(1),
-  "translatedText": zod.string().min(1),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string()
-})
+  speaker: zod.enum(['top', 'bottom']),
+  originalText: zod.string().min(1),
+  translatedText: zod.string().min(1),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+});
 
 export const AddMessageResponse = zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-})
-
-
+  id: zod.int(),
+  conversationId: zod.int(),
+  speaker: zod.enum(['top', 'bottom']),
+  originalText: zod.string(),
+  translatedText: zod.string(),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+  createdAt: zod.coerce.date(),
+});

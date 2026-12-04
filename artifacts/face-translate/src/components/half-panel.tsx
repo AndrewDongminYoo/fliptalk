@@ -1,19 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Mic, Square, Check, X, AlertCircle, RotateCw } from "lucide-react";
-import { useTranslateText } from "@workspace/api-client-react";
-import type { Language, Message } from "@workspace/api-client-react";
-import { labelsFor } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Mic, Square, Check, X, AlertCircle, RotateCw } from 'lucide-react';
+import { useTranslateText } from '@workspace/api-client-react';
+import type { Language, Message } from '@workspace/api-client-react';
+import { labelsFor } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 
-type Side = "top" | "bottom";
+type Side = 'top' | 'bottom';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Rec = any;
 function getSR(): Rec | null {
-  if (typeof window === "undefined") return null;
+  if (typeof window === 'undefined') return null;
   const w = window as unknown as Record<string, unknown>;
-  return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as Rec | null;
+  return (w.SpeechRecognition ||
+    w.webkitSpeechRecognition ||
+    null) as Rec | null;
 }
 
 export function HalfPanel(props: {
@@ -28,11 +30,15 @@ export function HalfPanel(props: {
   onApprove: (original: string, translated: string) => Promise<void>;
   translationReady: boolean;
 }) {
-  const { side, lang, otherLang, incoming, listeningSide, setListeningSide } = props;
+  const { side, lang, otherLang, incoming, listeningSide, setListeningSide } =
+    props;
   const L = labelsFor(lang?.code);
-  const isTop = side === "top";
-  const [draft, setDraft] = useState("");
-  const [preview, setPreview] = useState<{ forText: string; text: string } | null>(null);
+  const isTop = side === 'top';
+  const [draft, setDraft] = useState('');
+  const [preview, setPreview] = useState<{
+    forText: string;
+    text: string;
+  } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
@@ -47,23 +53,52 @@ export function HalfPanel(props: {
   const trimmed = draft.trim();
   useEffect(() => {
     setErr(null);
-    if (!trimmed || !lang || !otherLang) { setPreview(null); return; }
+    if (!trimmed || !lang || !otherLang) {
+      setPreview(null);
+      return;
+    }
     const id = ++reqId.current;
     const t = setTimeout(() => {
-      mutateRef.current({ data: { text: trimmed, sourceLang: lang.code, targetLang: otherLang.code } })
-        .then((r) => { if (id === reqId.current) setPreview({ forText: trimmed, text: r.translatedText }); })
+      mutateRef
+        .current({
+          data: {
+            text: trimmed,
+            sourceLang: lang.code,
+            targetLang: otherLang.code,
+          },
+        })
+        .then((r) => {
+          if (id === reqId.current)
+            setPreview({ forText: trimmed, text: r.translatedText });
+        })
         .catch((e: { status?: number }) => {
           if (id !== reqId.current) return;
-          setErr(e?.status === 503 ? "key" : "fail");
+          setErr(e?.status === 503 ? 'key' : 'fail');
         });
     }, 400);
     return () => clearTimeout(t);
   }, [trimmed, lang, otherLang, retryTick]);
 
   useEffect(() => {
-    if (!listening && recRef.current) { try { recRef.current.stop(); } catch { /* noop */ } recRef.current = null; }
+    if (!listening && recRef.current) {
+      try {
+        recRef.current.stop();
+      } catch {
+        /* noop */
+      }
+      recRef.current = null;
+    }
   }, [listening]);
-  useEffect(() => () => { try { recRef.current?.stop(); } catch { /* noop */ } }, []);
+  useEffect(
+    () => () => {
+      try {
+        recRef.current?.stop();
+      } catch {
+        /* noop */
+      }
+    },
+    [],
+  );
 
   const startListening = () => {
     if (!SR || !lang) return;
@@ -71,17 +106,34 @@ export function HalfPanel(props: {
     rec.lang = lang.speechLocale;
     rec.interimResults = true;
     rec.continuous = true;
-    const base = draft.trim() ? draft.trim() + " " : "";
-    rec.onresult = (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => {
-      let s = "";
-      for (let i = 0; i < ev.results.length; i++) s += ev.results[i][0].transcript;
+    const base = draft.trim() ? draft.trim() + ' ' : '';
+    rec.onresult = (ev: {
+      results: ArrayLike<ArrayLike<{ transcript: string }>>;
+    }) => {
+      let s = '';
+      for (let i = 0; i < ev.results.length; i++)
+        s += ev.results[i][0].transcript;
       setDraft(base + s);
     };
-    rec.onend = () => { if (recRef.current === rec) { recRef.current = null; setListeningSide(null); } };
-    rec.onerror = () => { if (recRef.current === rec) { recRef.current = null; setListeningSide(null); } };
+    rec.onend = () => {
+      if (recRef.current === rec) {
+        recRef.current = null;
+        setListeningSide(null);
+      }
+    };
+    rec.onerror = () => {
+      if (recRef.current === rec) {
+        recRef.current = null;
+        setListeningSide(null);
+      }
+    };
     recRef.current = rec;
     setListeningSide(side);
-    try { rec.start(); } catch { setListeningSide(null); }
+    try {
+      rec.start();
+    } catch {
+      setListeningSide(null);
+    }
   };
 
   const upToDate = !!preview && preview.forText === trimmed && !!trimmed;
@@ -94,34 +146,53 @@ export function HalfPanel(props: {
     try {
       await props.onApprove(trimmed, preview.text);
       reqId.current++;
-      setDraft(""); setPreview(null);
-    } catch { setErr("save"); }
-    finally { setSending(false); }
+      setDraft('');
+      setPreview(null);
+    } catch {
+      setErr('save');
+    } finally {
+      setSending(false);
+    }
   };
 
-  const clear = () => { setListeningSide(null); reqId.current++; setDraft(""); setPreview(null); setErr(null); };
+  const clear = () => {
+    setListeningSide(null);
+    reqId.current++;
+    setDraft('');
+    setPreview(null);
+    setErr(null);
+  };
 
-  const acc = isTop ? "--top" : "--bottom";
-  const accSoft = isTop ? "--top-soft" : "--bottom-soft";
+  const acc = isTop ? '--top' : '--bottom';
+  const accSoft = isTop ? '--top-soft' : '--bottom-soft';
 
   return (
     <section
       data-testid={`half-${side}`}
-      style={{ ["--acc" as string]: `var(${acc})`, ["--acc-soft" as string]: `var(${accSoft})` }}
-      className={cn("relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 overflow-hidden bg-background text-foreground", isTop && "rotate-180")}
+      style={{
+        ['--acc' as string]: `var(${acc})`,
+        ['--acc-soft' as string]: `var(${accSoft})`,
+      }}
+      className={cn(
+        'relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 overflow-hidden bg-background text-foreground',
+        isTop && 'rotate-180',
+      )}
     >
       <header className="flex items-center justify-between gap-3">
         <span className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          <span className="size-2 rounded-full bg-[hsl(var(--acc))]" />{L.theySaid}
+          <span className="size-2 rounded-full bg-[hsl(var(--acc))]" />
+          {L.theySaid}
         </span>
         <select
           data-testid={`select-lang-${side}`}
-          value={lang?.code ?? ""}
+          value={lang?.code ?? ''}
           onChange={(e) => props.onLangChange(e.target.value)}
           className="h-11 rounded-full px-4 text-base font-medium bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
         >
           {props.languages.map((l) => (
-            <option key={l.code} value={l.code}>{l.nativeName}</option>
+            <option key={l.code} value={l.code}>
+              {l.nativeName}
+            </option>
           ))}
         </select>
       </header>
@@ -137,13 +208,23 @@ export function HalfPanel(props: {
               exit={{ opacity: 0, y: 16 }}
               transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
             >
-              <p data-testid={`text-output-${side}`} className="font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold">
+              <p
+                data-testid={`text-output-${side}`}
+                className="font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold"
+              >
                 {incoming.translatedText}
               </p>
-              <p className="mt-3 text-base text-muted-foreground">{incoming.originalText}</p>
+              <p className="mt-3 text-base text-muted-foreground">
+                {incoming.originalText}
+              </p>
             </motion.div>
           ) : (
-            <motion.p key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xl max-w-sm leading-relaxed text-muted-foreground/80">
+            <motion.p
+              key="empty"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="text-xl max-w-sm leading-relaxed text-muted-foreground/80"
+            >
               {L.waiting}
             </motion.p>
           )}
@@ -157,24 +238,45 @@ export function HalfPanel(props: {
           data-testid={`input-draft-${side}`}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder={listening ? L.listening + "..." : L.placeholder}
+          placeholder={listening ? L.listening + '...' : L.placeholder}
           rows={2}
           className="w-full resize-none bg-transparent outline-none text-xl leading-snug placeholder:text-muted-foreground/60"
         />
         {trimmed && (
           <div className="rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3">
-            <div className="text-xs font-medium text-muted-foreground">{L.preview}</div>
+            <div className="text-xs font-medium text-muted-foreground">
+              {L.preview}
+            </div>
             {err ? (
               <div className="flex flex-wrap items-center gap-2 text-sm mt-1">
                 <AlertCircle className="size-4" />
-                <span>{err === "key" ? "DeepL 키가 아직 연결되지 않았어요" : err === "save" ? "저장하지 못했어요" : "번역 서버 응답이 없어요"}</span>
-                {err !== "key" && (
-                  <button data-testid={`button-retry-${side}`} onClick={() => setRetryTick((t) => t + 1)} className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"><RotateCw className="size-3.5" />재시도</button>
+                <span>
+                  {err === 'key'
+                    ? 'DeepL 키가 아직 연결되지 않았어요'
+                    : err === 'save'
+                      ? '저장하지 못했어요'
+                      : '번역 서버 응답이 없어요'}
+                </span>
+                {err !== 'key' && (
+                  <button
+                    data-testid={`button-retry-${side}`}
+                    onClick={() => setRetryTick((t) => t + 1)}
+                    className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"
+                  >
+                    <RotateCw className="size-3.5" />
+                    재시도
+                  </button>
                 )}
               </div>
             ) : (
-              <p data-testid={`text-preview-${side}`} className={cn("mt-1 text-lg transition-opacity", upToDate ? "opacity-100" : "opacity-40")}>
-                {preview?.text ?? L.translating + "..."}
+              <p
+                data-testid={`text-preview-${side}`}
+                className={cn(
+                  'mt-1 text-lg transition-opacity',
+                  upToDate ? 'opacity-100' : 'opacity-40',
+                )}
+              >
+                {preview?.text ?? L.translating + '...'}
               </p>
             )}
           </div>
@@ -183,22 +285,43 @@ export function HalfPanel(props: {
           {SR && (
             <button
               data-testid={`button-mic-${side}`}
-              onClick={() => (listening ? setListeningSide(null) : startListening())}
+              onClick={() =>
+                listening ? setListeningSide(null) : startListening()
+              }
               aria-label={listening ? L.stop : L.speak}
-              className={cn("relative shrink-0 whitespace-nowrap h-14 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95",
-                listening ? "bg-[hsl(var(--acc))] text-background" : "bg-[hsl(var(--acc-soft))] text-foreground")}
+              className={cn(
+                'relative shrink-0 whitespace-nowrap h-14 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95',
+                listening
+                  ? 'bg-[hsl(var(--acc))] text-background'
+                  : 'bg-[hsl(var(--acc-soft))] text-foreground',
+              )}
             >
-              {listening && (<><span className="mic-ring absolute inset-0 rounded-full bg-[hsl(var(--acc))]" /><span className="mic-ring d2 absolute inset-0 rounded-full bg-[hsl(var(--acc))]" /></>)}
+              {listening && (
+                <>
+                  <span className="mic-ring absolute inset-0 rounded-full bg-[hsl(var(--acc))]" />
+                  <span className="mic-ring d2 absolute inset-0 rounded-full bg-[hsl(var(--acc))]" />
+                </>
+              )}
               <span className="relative inline-flex items-center gap-2">
-                {listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
+                {listening ? (
+                  <Square className="size-4 fill-current" />
+                ) : (
+                  <Mic className="size-5" />
+                )}
                 {listening ? L.stop : L.speak}
               </span>
             </button>
           )}
           <div className="flex-1" />
-          <button data-testid={`button-clear-${side}`} onClick={clear} disabled={!draft} aria-label={L.clear}
-            className="h-12 min-w-12 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30">
-            <X className="size-4" /> <span className="hidden min-[400px]:inline">{L.clear}</span>
+          <button
+            data-testid={`button-clear-${side}`}
+            onClick={clear}
+            disabled={!draft}
+            aria-label={L.clear}
+            className="h-12 min-w-12 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30"
+          >
+            <X className="size-4" />{' '}
+            <span className="hidden min-[400px]:inline">{L.clear}</span>
           </button>
           <button
             data-testid={`button-approve-${side}`}

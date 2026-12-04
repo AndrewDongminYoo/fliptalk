@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, Response } from 'express';
 
 /**
  * Small in-memory fixed-window limiter. Sufficient for a single API instance;
@@ -40,23 +40,30 @@ const translateReqPerSession = new WindowCounter(MINUTE, 60);
 const translateReqPerIp = new WindowCounter(MINUTE, 120);
 const translateCharsPerSession = new WindowCounter(HOUR, 20_000);
 const translateCharsPerIp = new WindowCounter(HOUR, 40_000);
-const translateCharsGlobal = new WindowCounter(DAY, Number(process.env["TRANSLATE_DAILY_CHAR_CAP"]) || 200_000);
+const translateCharsGlobal = new WindowCounter(
+  DAY,
+  Number(process.env['TRANSLATE_DAILY_CHAR_CAP']) || 200_000,
+);
 
 // General API request limit.
 const apiReqPerIp = new WindowCounter(MINUTE, 600);
 
 function tooMany(res: Response, message: string): void {
-  res.setHeader("Retry-After", "60");
+  res.setHeader('Retry-After', '60');
   res.status(429).json({ error: message });
 }
 
 function clientIp(req: Request): string {
-  return req.ip ?? req.socket.remoteAddress ?? "unknown";
+  return req.ip ?? req.socket.remoteAddress ?? 'unknown';
 }
 
-export function apiRateLimit(req: Request, res: Response, next: NextFunction): void {
+export function apiRateLimit(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
   if (!apiReqPerIp.tryConsume(clientIp(req), 1)) {
-    tooMany(res, "Too many requests");
+    tooMany(res, 'Too many requests');
     return;
   }
   next();
@@ -66,18 +73,29 @@ export function apiRateLimit(req: Request, res: Response, next: NextFunction): v
  * Checks and records translation usage. Returns false (after sending a 429)
  * when the caller exceeded a per-session, per-IP or global cap.
  */
-export function consumeTranslationQuota(req: Request, res: Response, ownerId: string, chars: number): boolean {
+export function consumeTranslationQuota(
+  req: Request,
+  res: Response,
+  ownerId: string,
+  chars: number,
+): boolean {
   const ip = clientIp(req);
-  if (!translateReqPerSession.tryConsume(ownerId, 1) || !translateReqPerIp.tryConsume(ip, 1)) {
-    tooMany(res, "Too many translation requests, please slow down");
+  if (
+    !translateReqPerSession.tryConsume(ownerId, 1) ||
+    !translateReqPerIp.tryConsume(ip, 1)
+  ) {
+    tooMany(res, 'Too many translation requests, please slow down');
     return false;
   }
-  if (!translateCharsPerSession.tryConsume(ownerId, chars) || !translateCharsPerIp.tryConsume(ip, chars)) {
-    tooMany(res, "Translation limit reached, please try again later");
+  if (
+    !translateCharsPerSession.tryConsume(ownerId, chars) ||
+    !translateCharsPerIp.tryConsume(ip, chars)
+  ) {
+    tooMany(res, 'Translation limit reached, please try again later');
     return false;
   }
-  if (!translateCharsGlobal.tryConsume("global", chars)) {
-    tooMany(res, "Translation service is temporarily unavailable");
+  if (!translateCharsGlobal.tryConsume('global', chars)) {
+    tooMany(res, 'Translation service is temporarily unavailable');
     return false;
   }
   return true;

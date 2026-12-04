@@ -1,6 +1,6 @@
-import { Router, type IRouter } from "express";
-import { and, asc, desc, eq, sql, inArray } from "drizzle-orm";
-import { db, conversationsTable, messagesTable } from "@workspace/db";
+import { Router, type IRouter } from 'express';
+import { and, asc, desc, eq, sql, inArray } from 'drizzle-orm';
+import { db, conversationsTable, messagesTable } from '@workspace/db';
 import {
   AddMessageBody,
   AddMessageParams,
@@ -15,15 +15,15 @@ import {
   UpdateConversationBody,
   UpdateConversationParams,
   UpdateConversationResponse,
-} from "@workspace/api-zod";
-import { getOwnerId, persistOwnerCookie } from "../middlewares/session";
+} from '@workspace/api-zod';
+import { getOwnerId, persistOwnerCookie } from '../middlewares/session';
 
 const router: IRouter = Router();
 
 const owned = (ownerId: string, id: number) =>
   and(eq(conversationsTable.id, id), eq(conversationsTable.ownerId, ownerId));
 
-router.get("/conversations", async (req, res): Promise<void> => {
+router.get('/conversations', async (req, res): Promise<void> => {
   const ownerId = getOwnerId(req);
   const convs = await db
     .select()
@@ -33,7 +33,10 @@ router.get("/conversations", async (req, res): Promise<void> => {
   const ids = convs.map((c) => c.id);
   const counts = ids.length
     ? await db
-        .select({ conversationId: messagesTable.conversationId, count: sql<number>`count(*)::int` })
+        .select({
+          conversationId: messagesTable.conversationId,
+          count: sql<number>`count(*)::int`,
+        })
         .from(messagesTable)
         .where(inArray(messagesTable.conversationId, ids))
         .groupBy(messagesTable.conversationId)
@@ -43,18 +46,26 @@ router.get("/conversations", async (req, res): Promise<void> => {
         .selectDistinctOn([messagesTable.conversationId])
         .from(messagesTable)
         .where(inArray(messagesTable.conversationId, ids))
-        .orderBy(messagesTable.conversationId, desc(messagesTable.createdAt), desc(messagesTable.id))
+        .orderBy(
+          messagesTable.conversationId,
+          desc(messagesTable.createdAt),
+          desc(messagesTable.id),
+        )
     : [];
   const countMap = new Map(counts.map((c) => [c.conversationId, c.count]));
   const lastMap = new Map(lasts.map((m) => [m.conversationId, m]));
   res.json(
     ListConversationsResponse.parse(
-      convs.map((c) => ({ ...c, messageCount: countMap.get(c.id) ?? 0, lastMessage: lastMap.get(c.id) ?? null })),
+      convs.map((c) => ({
+        ...c,
+        messageCount: countMap.get(c.id) ?? 0,
+        lastMessage: lastMap.get(c.id) ?? null,
+      })),
     ),
   );
 });
 
-router.post("/conversations", async (req, res): Promise<void> => {
+router.post('/conversations', async (req, res): Promise<void> => {
   const parsed = CreateConversationBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
@@ -64,13 +75,16 @@ router.post("/conversations", async (req, res): Promise<void> => {
     .insert(conversationsTable)
     .values({
       ownerId: getOwnerId(req),
-      topLang: parsed.data.topLang, bottomLang: parsed.data.bottomLang, title: parsed.data.title ?? null })
+      topLang: parsed.data.topLang,
+      bottomLang: parsed.data.bottomLang,
+      title: parsed.data.title ?? null,
+    })
     .returning();
   persistOwnerCookie(req, res);
   res.status(201).json(CreateConversationResponse.parse(conv));
 });
 
-router.get("/conversations/stats", async (req, res): Promise<void> => {
+router.get('/conversations/stats', async (req, res): Promise<void> => {
   const ownerId = getOwnerId(req);
   const [convCount] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -79,7 +93,10 @@ router.get("/conversations/stats", async (req, res): Promise<void> => {
   const [msgCount] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(messagesTable)
-    .innerJoin(conversationsTable, eq(messagesTable.conversationId, conversationsTable.id))
+    .innerJoin(
+      conversationsTable,
+      eq(messagesTable.conversationId, conversationsTable.id),
+    )
     .where(eq(conversationsTable.ownerId, ownerId));
   const pairs = await db
     .select({
@@ -101,15 +118,18 @@ router.get("/conversations/stats", async (req, res): Promise<void> => {
   );
 });
 
-router.get("/conversations/:id", async (req, res): Promise<void> => {
+router.get('/conversations/:id', async (req, res): Promise<void> => {
   const params = GetConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [conv] = await db.select().from(conversationsTable).where(owned(getOwnerId(req), params.data.id));
+  const [conv] = await db
+    .select()
+    .from(conversationsTable)
+    .where(owned(getOwnerId(req), params.data.id));
   if (!conv) {
-    res.status(404).json({ error: "Conversation not found" });
+    res.status(404).json({ error: 'Conversation not found' });
     return;
   }
   const messages = await db
@@ -120,7 +140,7 @@ router.get("/conversations/:id", async (req, res): Promise<void> => {
   res.json(GetConversationResponse.parse({ ...conv, messages }));
 });
 
-router.patch("/conversations/:id", async (req, res): Promise<void> => {
+router.patch('/conversations/:id', async (req, res): Promise<void> => {
   const params = UpdateConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -137,13 +157,13 @@ router.patch("/conversations/:id", async (req, res): Promise<void> => {
     .where(owned(getOwnerId(req), params.data.id))
     .returning();
   if (!conv) {
-    res.status(404).json({ error: "Conversation not found" });
+    res.status(404).json({ error: 'Conversation not found' });
     return;
   }
   res.json(UpdateConversationResponse.parse(conv));
 });
 
-router.delete("/conversations/:id", async (req, res): Promise<void> => {
+router.delete('/conversations/:id', async (req, res): Promise<void> => {
   const params = DeleteConversationParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -154,13 +174,13 @@ router.delete("/conversations/:id", async (req, res): Promise<void> => {
     .where(owned(getOwnerId(req), params.data.id))
     .returning({ id: conversationsTable.id });
   if (deleted.length === 0) {
-    res.status(404).json({ error: "Conversation not found" });
+    res.status(404).json({ error: 'Conversation not found' });
     return;
   }
   res.sendStatus(204);
 });
 
-router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
+router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
   const params = AddMessageParams.safeParse(req.params);
   if (!params.success) {
     res.status(400).json({ error: params.error.message });
@@ -177,7 +197,7 @@ router.post("/conversations/:id/messages", async (req, res): Promise<void> => {
     .where(owned(getOwnerId(req), params.data.id))
     .returning();
   if (!conv) {
-    res.status(404).json({ error: "Conversation not found" });
+    res.status(404).json({ error: 'Conversation not found' });
     return;
   }
   const [msg] = await db

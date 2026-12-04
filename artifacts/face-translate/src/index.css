@@ -434,9 +434,35 @@
   }
 }
 
-:root { --top: 222 55% 52%; --top-soft: 222 60% 95%; --bottom: 12 72% 56%; --bottom-soft: 14 80% 95%; --surface: 60 20% 97%; }
-html, body, #root { height: 100%; }
-.font-display { font-family: 'Pretendard Variable', Pretendard, sans-serif; letter-spacing: -0.02em; }
-@keyframes mic-ring { 0% { transform: scale(1); opacity:.35 } 100% { transform: scale(1.7); opacity:0 } }
-.mic-ring { animation: mic-ring 1.6s cubic-bezier(.2,.6,.3,1) infinite; }
-.mic-ring.d2 { animation-delay: .8s; }
+:root {
+  --top: 222 55% 52%;
+  --top-soft: 222 60% 95%;
+  --bottom: 12 72% 56%;
+  --bottom-soft: 14 80% 95%;
+  --surface: 60 20% 97%;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+.font-display {
+  font-family: 'Pretendard Variable', Pretendard, sans-serif;
+  letter-spacing: -0.02em;
+}
+@keyframes mic-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+.mic-ring {
+  animation: mic-ring 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.mic-ring.d2 {
+  animation-delay: 0.8s;
+}

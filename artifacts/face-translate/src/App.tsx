@@ -7,12 +7,7 @@ import NotFound from '@/pages/not-found';
 import ConversationPage from '@/pages/conversation';
 import HistoryPage from '@/pages/history';
 import HistoryDetailPage from '@/pages/history-detail';
-import {
-  Route,
-  Switch,
-  useLocation,
-  Router as WouterRouter,
-} from 'wouter';
+import { Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 
 const queryClient = new QueryClient();
 

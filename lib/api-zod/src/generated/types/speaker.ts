@@ -6,8 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type Speaker = typeof Speaker[keyof typeof Speaker];
-
+export type Speaker = (typeof Speaker)[keyof typeof Speaker];
 
 export const Speaker = {
   top: 'top',
