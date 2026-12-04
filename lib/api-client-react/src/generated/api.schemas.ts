@@ -198,6 +198,13 @@ export interface ConversationStats {
   topLanguagePairs: ConversationStatsTopLanguagePairsItem[];
 }
 
+export type ListConversationsParams = {
+  /** Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId. */
+  beforeUpdatedAt?: string;
+  /** Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt. */
+  beforeId?: number;
+};
+
 export type StartGoogleSignInParams = {
   /** Same-origin path to return to; only allowlisted app paths are honoured. */
   returnTo?: string;

@@ -24,6 +24,7 @@ export * from './guestImportInput';
 export * from './guestImportResult';
 export * from './healthStatus';
 export * from './language';
+export * from './listConversationsParams';
 export * from './logoutAllResult';
 export * from './message';
 export * from './messageInput';

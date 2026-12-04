@@ -11,6 +11,7 @@ import {
   GetConversationParams,
   GetConversationResponse,
   GetConversationStatsResponse,
+  ListConversationsQueryParams,
   ListConversationsResponse,
   UpdateConversationBody,
   UpdateConversationParams,
@@ -47,13 +48,60 @@ const ownedBy = (owner: Owner) =>
 const owned = (owner: Owner, id: number) =>
   and(eq(conversationsTable.id, id), ownedBy(owner));
 
+/**
+ * Ordering key for paging. JSON dates only carry milliseconds while Postgres
+ * stores microseconds, so both ORDER BY and the cursor comparison use the
+ * millisecond-truncated value; otherwise rows sharing a millisecond could be
+ * skipped or repeated across pages.
+ */
+const updatedAtMs = sql`date_trunc('milliseconds', ${conversationsTable.updatedAt})`;
+
+type ListCursor = { updatedAt: Date; id: number };
+
+function parseListCursor(
+  query: Record<string, unknown>,
+): { ok: true; cursor: ListCursor | null } | { ok: false; error: string } {
+  const rawAt = query['beforeUpdatedAt'];
+  const rawId = query['beforeId'];
+  if (rawAt === undefined && rawId === undefined)
+    return { ok: true, cursor: null };
+  if (typeof rawAt !== 'string' || typeof rawId !== 'string')
+    return {
+      ok: false,
+      error: 'beforeUpdatedAt and beforeId must be sent together, once each',
+    };
+  const updatedAt = new Date(rawAt);
+  if (Number.isNaN(updatedAt.getTime()))
+    return { ok: false, error: 'beforeUpdatedAt must be an ISO date-time' };
+  const ids = ListConversationsQueryParams.pick({ beforeId: true }).safeParse({
+    beforeId: rawId,
+  });
+  const id = ids.success ? ids.data.beforeId : undefined;
+  if (id === undefined || id < 1 || id > 2147483647)
+    return { ok: false, error: 'beforeId must be a positive integer' };
+  return { ok: true, cursor: { updatedAt, id } };
+}
+
 router.get('/conversations', async (req, res): Promise<void> => {
+  const parsedCursor = parseListCursor(req.query);
+  if (!parsedCursor.ok) {
+    res.status(400).json({ error: parsedCursor.error });
+    return;
+  }
+  const { cursor } = parsedCursor;
   const owner = getOwner(req);
   const convs = await db
     .select()
     .from(conversationsTable)
-    .where(ownedBy(owner))
-    .orderBy(desc(conversationsTable.updatedAt), desc(conversationsTable.id))
+    .where(
+      cursor
+        ? and(
+            ownedBy(owner),
+            sql`(${updatedAtMs}, ${conversationsTable.id}) < (${cursor.updatedAt.toISOString()}::timestamptz, ${cursor.id})`,
+          )
+        : ownedBy(owner),
+    )
+    .orderBy(desc(updatedAtMs), desc(conversationsTable.id))
     .limit(MAX_LISTED_CONVERSATIONS);
   const ids = convs.map((c) => c.id);
   const counts = ids.length

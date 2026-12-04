@@ -40,6 +40,7 @@ import type {
   GuestImportResult,
   HealthStatus,
   Language,
+  ListConversationsParams,
   LogoutAllResult,
   Message,
   MessageInput,
@@ -484,20 +485,28 @@ export const useTranslateText = <TError = ErrorType<ErrorResponse>,
       return useMutation(getTranslateTextMutationOptions(options), queryClient);
     }
 
-export const getListConversationsUrl = () => {
+export const getListConversationsUrl = (params?: ListConversationsParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/conversations`
+  return stringifiedParams.length > 0 ? `/api/conversations?${stringifiedParams}` : `/api/conversations`
 }
 
 /**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
  * @summary List past conversations, newest first
  */
-export const listConversations = async ( options?: Parameters<typeof customFetch>[1]): Promise<ConversationSummary[]> => {
+export const listConversations = async (params?: ListConversationsParams, options?: Parameters<typeof customFetch>[1]): Promise<ConversationSummary[]> => {
 
-  return customFetch<ConversationSummary[]>(getListConversationsUrl(),
+  return customFetch<ConversationSummary[]>(getListConversationsUrl(params),
   {
     ...options,
     method: 'GET'
@@ -510,23 +519,23 @@ export const listConversations = async ( options?: Parameters<typeof customFetch
 
 
 
-export const getListConversationsQueryKey = () => {
+export const getListConversationsQueryKey = (params?: ListConversationsParams,) => {
     return [
-    `/api/conversations`
+    `/api/conversations`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListConversationsQueryOptions = <TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getListConversationsQueryOptions = <TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListConversationsQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getListConversationsQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConversations>>> = ({ signal }) => listConversations({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listConversations>>> = ({ signal }) => listConversations(params, { signal, ...requestOptions });
 
 
 
@@ -536,12 +545,15 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type ListConversationsQueryResult = NonNullable<Awaited<ReturnType<typeof listConversations>>>
-export type ListConversationsQueryError = ErrorType<unknown>
+export type ListConversationsQueryError = ErrorType<ErrorResponse>
 
 
-/** @summary List past conversations, newest first */
-export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> & Pick<
+/**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * @summary List past conversations, newest first
+ */
+export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
+ params: undefined |  ListConversationsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof listConversations>>,
           TError,
@@ -550,9 +562,12 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List past conversations, newest first */
-export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> & Pick<
+/**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * @summary List past conversations, newest first
+ */
+export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof listConversations>>,
           TError,
@@ -561,18 +576,24 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List past conversations, newest first */
-export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+/**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * @summary List past conversations, newest first
+ */
+export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary List past conversations, newest first */
-export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+/**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * @summary List past conversations, newest first
+ */
+export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListConversationsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listConversations>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListConversationsQueryOptions(options)
+  const queryOptions = getListConversationsQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

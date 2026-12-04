@@ -60,8 +60,14 @@ export const TranslateTextResponse = zod.object({
 
 
 /**
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
  * @summary List past conversations, newest first
  */
+export const ListConversationsQueryParams = zod.object({
+  "beforeUpdatedAt": zod.date().optional().describe('Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId.'),
+  "beforeId": zod.coerce.number().int().optional().describe('Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt.')
+})
+
 export const ListConversationsResponseItem = zod.object({
   "id": zod.int(),
   "title": zod.string().nullable(),

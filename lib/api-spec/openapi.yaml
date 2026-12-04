@@ -108,14 +108,40 @@ paths:
       operationId: listConversations
       tags: [conversations]
       summary: List past conversations, newest first
+      description: >-
+        Returns one page of conversations ordered by updatedAt (millisecond
+        precision) then id, both descending. To fetch the next page, pass the
+        updatedAt and id of the last conversation from the previous page as
+        beforeUpdatedAt and beforeId. A page shorter than the maximum means
+        there are no older conversations.
+      parameters:
+        - name: beforeUpdatedAt
+          in: query
+          required: false
+          description: Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId.
+          schema:
+            type: string
+            format: date-time
+        - name: beforeId
+          in: query
+          required: false
+          description: Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt.
+          schema:
+            type: integer
       responses:
+        "400":
+          description: Invalid cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "200":
           description: Conversations
           content:
             application/json:
               schema:
                 type: array
-                # Most recently updated conversations only (MAX_LISTED_CONVERSATIONS).
+                # One page of at most MAX_LISTED_CONVERSATIONS conversations.
                 maxItems: 100
                 items:
                   $ref: "#/components/schemas/ConversationSummary"

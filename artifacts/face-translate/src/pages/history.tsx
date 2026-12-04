@@ -4,23 +4,43 @@ import { motion } from 'framer-motion';
 import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import { ArrowLeft, Trash2, RotateCw } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY, useAuth } from '@/lib/auth';
 import {
-  useListConversations,
+  listConversations,
   getListConversationsQueryKey,
+  type ConversationSummary,
+  type ListConversationsParams,
   useGetConversationStats,
   getGetConversationStatsQueryKey,
   useDeleteConversation,
 } from '@workspace/api-client-react';
+
+/** Page size of GET /conversations (maxItems in the OpenAPI spec). */
+const PAGE_SIZE = 100;
 
 export default function HistoryPage() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const user = session?.user ?? null;
   const [, navigate] = useLocation();
-  const list = useListConversations();
+  const list = useInfiniteQuery({
+    // Under the list key so existing invalidations refresh every loaded page.
+    queryKey: [...getListConversationsQueryKey(), 'pages'],
+    initialPageParam: undefined as ListConversationsParams | undefined,
+    queryFn: ({ pageParam, signal }) =>
+      listConversations(pageParam, { signal }),
+    getNextPageParam: (lastPage: ConversationSummary[]) => {
+      const last = lastPage.at(-1);
+      if (!last || lastPage.length < PAGE_SIZE) return undefined;
+      return {
+        beforeUpdatedAt: new Date(last.updatedAt).toISOString(),
+        beforeId: last.id,
+      };
+    },
+  });
+  const conversations = list.data?.pages.flat();
   const stats = useGetConversationStats();
   const del = useDeleteConversation();
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -133,7 +153,7 @@ export default function HistoryPage() {
                 className="h-24 rounded-2xl bg-muted animate-pulse"
               />
             ))}
-          {list.isError && (
+          {list.isError && !list.data && (
             <div className="rounded-2xl border p-6 text-center">
               <p>목록을 불러오지 못했어요.</p>
               <button
@@ -146,7 +166,7 @@ export default function HistoryPage() {
               </button>
             </div>
           )}
-          {list.data && !list.data.length && (
+          {conversations && !conversations.length && (
             <div className="rounded-2xl border border-dashed p-10 text-center">
               <p className="font-display text-xl">
                 아직 마주 앉은 기록이 없어요
@@ -159,25 +179,13 @@ export default function HistoryPage() {
               </Link>
             </div>
           )}
-          {list.data &&
-            stats.data &&
-            stats.data.totalConversations > list.data.length && (
-              <p
-                data-testid="text-history-limit"
-                className="text-sm text-muted-foreground"
-              >
-                최근에 사용한 대화 {list.data.length}개만 보여요. 전체{' '}
-                {stats.data.totalConversations}개 중 오래된 대화는 목록에 나오지
-                않아요.
-              </p>
-            )}
-          {list.data?.map((c, i) => (
+          {conversations?.map((c, i) => (
             <motion.div
               key={c.id}
               data-testid={`card-conversation-${c.id}`}
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
+              transition={{ delay: (i % PAGE_SIZE) * 0.05 }}
               className="group rounded-2xl bg-card shadow-[0_1px_2px_hsl(215_25%_15%/0.05)] p-4 flex gap-4 items-start"
             >
               <div className="flex flex-col items-center gap-1 pt-1">
@@ -245,6 +253,24 @@ export default function HistoryPage() {
               </div>
             </motion.div>
           ))}
+          {list.hasNextPage && (
+            <button
+              data-testid="button-load-more"
+              onClick={() => list.fetchNextPage()}
+              disabled={list.isFetchingNextPage}
+              className="mt-2 h-11 rounded-full border text-sm disabled:opacity-60"
+            >
+              {list.isFetchingNextPage ? '불러오는 중…' : '더 보기'}
+            </button>
+          )}
+          {list.isFetchNextPageError && (
+            <p
+              data-testid="text-load-more-error"
+              className="text-sm text-center text-muted-foreground"
+            >
+              더 불러오지 못했어요. 다시 눌러 주세요.
+            </p>
+          )}
         </div>
       </div>
     </div>

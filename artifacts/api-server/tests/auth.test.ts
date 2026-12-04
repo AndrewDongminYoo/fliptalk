@@ -1120,6 +1120,70 @@ describe('list bounds declared in the OpenAPI spec', () => {
     assert.equal(stats.body.totalConversations, MAX_LISTED_CONVERSATIONS + 3);
   });
 
+  test('older conversations are reachable page by page with an updatedAt+id cursor', async () => {
+    const { db, conversationsTable } = dbm;
+    const { sql } = await import('drizzle-orm');
+    const { MAX_LISTED_CONVERSATIONS } =
+      await import('../src/routes/conversations');
+    const b = new Browser();
+    await b.signIn({ sub: `sub-listpage-${runId}` });
+    const userId: number = (await b.session()).body.user.id;
+    const total = MAX_LISTED_CONVERSATIONS + 7;
+    const base = Date.now() - 2_000_000;
+    // Groups of three share one millisecond but differ in microseconds, so the
+    // cursor (millisecond JSON dates) must not skip or repeat rows at a tie.
+    const rows = await db
+      .insert(conversationsTable)
+      .values(
+        Array.from({ length: total }, (_, i) => ({
+          userId,
+          topLang: 'EN-US',
+          bottomLang: 'KO',
+          updatedAt: sql`to_timestamp(${(base + Math.floor(i / 3) * 1000) / 1000}) + make_interval(secs => ${(i % 3) * 0.0001})`,
+        })),
+      )
+      .returning({ id: conversationsTable.id });
+    rows.forEach((r) => createdConvs.add(r.id));
+
+    const seen: number[] = [];
+    let path = '/api/conversations';
+    for (let pages = 0; pages < 5; pages++) {
+      const page = await b.json(path);
+      assert.equal(page.status, 200);
+      assert.ok(page.body.length <= MAX_LISTED_CONVERSATIONS);
+      seen.push(...page.body.map((c: { id: number }) => c.id));
+      if (page.body.length < MAX_LISTED_CONVERSATIONS) break;
+      const last = page.body.at(-1);
+      path = `/api/conversations?beforeUpdatedAt=${encodeURIComponent(last.updatedAt)}&beforeId=${last.id}`;
+    }
+    assert.equal(seen.length, total);
+    assert.equal(new Set(seen).size, total, 'no conversation repeats');
+    assert.deepEqual(
+      new Set(seen),
+      new Set(rows.map((r) => r.id)),
+      'every conversation is reachable',
+    );
+
+    // Another owner using the same cursor sees only their own rows.
+    const other = new Browser();
+    const otherConv = await other.createConversation();
+    const far = `/api/conversations?beforeUpdatedAt=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}&beforeId=2147483000`;
+    const otherList = await other.json(far);
+    assert.deepEqual(
+      otherList.body.map((c: { id: number }) => c.id),
+      [otherConv],
+    );
+
+    for (const bad of [
+      '?beforeId=5',
+      '?beforeUpdatedAt=2026-01-01T00:00:00Z',
+      '?beforeUpdatedAt=nope&beforeId=5',
+      '?beforeUpdatedAt=2026-01-01T00:00:00Z&beforeId=abc',
+      '?beforeUpdatedAt=2026-01-01T00:00:00Z&beforeId=1&beforeId=2',
+    ])
+      assert.equal((await b.json(`/api/conversations${bad}`)).status, 400, bad);
+  });
+
   test('signing in on a new device revokes the least recently used sessions beyond the cap', async () => {
     const { db, authSessionsTable } = dbm;
     const { MAX_ACTIVE_SESSIONS, listActiveSessionsForUser } =
