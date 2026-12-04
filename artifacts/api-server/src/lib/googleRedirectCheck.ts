@@ -9,7 +9,7 @@ import { logger } from './logger';
  */
 
 const AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
-export const REDIRECT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const REDIRECT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 export interface RedirectCheckResult {
   origin: string;
@@ -19,7 +19,7 @@ export interface RedirectCheckResult {
   error: string | null;
 }
 
-export function normalizeOrigin(origin: string): string {
+function normalizeOrigin(origin: string): string {
   const o = /^https?:\/\//.test(origin.trim())
     ? origin.trim()
     : `https://${origin.trim()}`;
@@ -98,7 +98,7 @@ export function productionOrigins(): string[] {
 }
 
 /** Only published deployments; dev and task-preview domains are never registered. */
-export function isPublishedDeployment(): boolean {
+function isPublishedDeployment(): boolean {
   return process.env['REPLIT_DEPLOYMENT'] === '1';
 }
 

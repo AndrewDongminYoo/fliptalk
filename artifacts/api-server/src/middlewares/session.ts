@@ -129,7 +129,7 @@ export function persistOwnerCookie(req: Request, res: Response): void {
 }
 
 /** Returns the guest owner id; the session middleware guarantees it exists. */
-export function getOwnerId(req: Request): string {
+function getOwnerId(req: Request): string {
   if (!req.ownerId) throw new Error('deviceSession middleware not applied');
   return req.ownerId;
 }

@@ -22,7 +22,7 @@ function formatDate(value: string | null): string | null {
   return Number.isNaN(d.getTime()) ? null : dateFormat.format(d);
 }
 
-export function deviceName(s: AuthSessionInfo): string {
+function deviceName(s: AuthSessionInfo): string {
   if (s.browser && s.os) return `${s.os}의 ${s.browser}`;
   return s.os ?? s.browser ?? '알 수 없는 기기';
 }

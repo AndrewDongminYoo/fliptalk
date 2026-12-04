@@ -58,7 +58,7 @@ const BROWSER_COOKIE_PATH = '/api/auth/google';
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
 
 /** Only these same-origin app paths may be returned to after sign-in. */
-export function safeReturnTo(value: unknown): string {
+function safeReturnTo(value: unknown): string {
   if (typeof value !== 'string') return '/account';
   if (/^\/(?:history(?:\/\d{1,12})?|account)?$/.test(value)) return value;
   return '/account';

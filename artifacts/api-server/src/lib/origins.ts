@@ -24,7 +24,7 @@ export function allowedOrigins(): Set<string> {
   );
 }
 
-export function isTrustedOrigin(req: Request, origin: string): boolean {
+function isTrustedOrigin(req: Request, origin: string): boolean {
   return (
     allowedOrigins().has(origin) ||
     origin === `${req.protocol}://${req.get('host')}`
