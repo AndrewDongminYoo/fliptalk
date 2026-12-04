@@ -4,7 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { db, authSessionsTable, usersTable, type User } from '@workspace/db';
 
 export const AUTH_COOKIE = '__Host-ft_auth';
@@ -60,18 +60,96 @@ export async function findSession(
       ),
     );
   if (!row) return null;
+  await touchSession(row.session.id, row.session.lastSeenAt);
   return { sessionId: row.session.id, tokenHash, user: row.user };
 }
 
+/** How often (at most) a session's last-seen time is written. */
+export const LAST_SEEN_INTERVAL_MS = 5 * 60 * 1000;
+
+/** Throttled last-seen update so ordinary requests rarely write. */
+async function touchSession(
+  id: number,
+  lastSeenAt: Date | null,
+): Promise<void> {
+  const now = Date.now();
+  if (lastSeenAt && now - lastSeenAt.getTime() < LAST_SEEN_INTERVAL_MS) return;
+  const threshold = new Date(now - LAST_SEEN_INTERVAL_MS);
+  await db
+    .update(authSessionsTable)
+    .set({ lastSeenAt: new Date(now) })
+    .where(
+      and(
+        eq(authSessionsTable.id, id),
+        or(
+          isNull(authSessionsTable.lastSeenAt),
+          lt(authSessionsTable.lastSeenAt, threshold),
+        ),
+      ),
+    );
+}
+
+const MAX_USER_AGENT = 512;
+
 export async function createSession(
   userId: number,
+  userAgent?: string | null,
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db
-    .insert(authSessionsTable)
-    .values({ tokenHash: sha256(token), userId, expiresAt });
+  await db.insert(authSessionsTable).values({
+    tokenHash: sha256(token),
+    userId,
+    expiresAt,
+    userAgent: userAgent ? userAgent.slice(0, MAX_USER_AGENT) : null,
+    lastSeenAt: new Date(),
+  });
   return { token, expiresAt };
+}
+
+/** Live (unexpired, unrevoked) sessions of a user, most recently used first. */
+export async function listActiveSessionsForUser(userId: number) {
+  return db
+    .select({
+      id: authSessionsTable.id,
+      createdAt: authSessionsTable.createdAt,
+      lastSeenAt: authSessionsTable.lastSeenAt,
+      userAgent: authSessionsTable.userAgent,
+    })
+    .from(authSessionsTable)
+    .where(
+      and(
+        eq(authSessionsTable.userId, userId),
+        isNull(authSessionsTable.revokedAt),
+        gt(authSessionsTable.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(
+      desc(
+        sql`coalesce(${authSessionsTable.lastSeenAt}, ${authSessionsTable.createdAt})`,
+      ),
+      desc(authSessionsTable.id),
+    );
+}
+
+/** Revokes one live session, only if it belongs to `userId`. */
+export async function revokeSessionForUser(
+  userId: number,
+  sessionId: number,
+): Promise<boolean> {
+  const rows = await db
+    .update(authSessionsTable)
+    .set({ revokedAt: new Date() })
+    .where(
+      and(
+        eq(authSessionsTable.id, sessionId),
+        eq(authSessionsTable.userId, userId),
+        isNull(authSessionsTable.revokedAt),
+        gt(authSessionsTable.expiresAt, new Date()),
+      ),
+    )
+    .returning({ id: authSessionsTable.id });
+  return rows.length > 0;
 }
 
 export async function revokeSessionByToken(token: string): Promise<void> {

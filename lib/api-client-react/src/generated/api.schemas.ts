@@ -33,9 +33,9 @@ export interface AuthSession {
   expired: boolean;
   user: AuthUser | null;
   /**
-   * Required in the body of logout and import requests while signed in
-   * @nullable
-   */
+     * Required in the body of logout and import requests while signed in
+     * @nullable
+     */
   csrfToken: string | null;
   /** Number of this browser's guest conversations that could be imported (0 when signed out) */
   guestConversationCount: number;
@@ -43,6 +43,29 @@ export interface AuthSession {
 
 export interface CsrfInput {
   csrfToken: string;
+}
+
+export interface AuthSessionInfo {
+  id: number;
+  createdAt: string;
+  /** @nullable */
+  lastSeenAt: string | null;
+  /**
+     * Approximate browser name parsed from the User-Agent
+     * @nullable
+     */
+  browser: string | null;
+  /**
+     * Approximate operating system / device parsed from the User-Agent
+     * @nullable
+     */
+  os: string | null;
+  /** True for the session of the requesting browser */
+  current: boolean;
+}
+
+export interface AuthSessionList {
+  sessions: AuthSessionInfo[];
 }
 
 export interface LogoutAllResult {
@@ -87,9 +110,9 @@ export interface Language {
 
 export interface TranslationInput {
   /**
-   * @minLength 1
-   * @maxLength 5000
-   */
+     * @minLength 1
+     * @maxLength 5000
+     */
   text: string;
   sourceLang: string;
   targetLang: string;
@@ -100,7 +123,8 @@ export interface TranslationResult {
   detectedSourceLang: string;
 }
 
-export type Speaker = (typeof Speaker)[keyof typeof Speaker];
+export type Speaker = typeof Speaker[keyof typeof Speaker];
+
 
 export const Speaker = {
   top: 'top',
@@ -140,10 +164,10 @@ export interface Message {
   createdAt: string;
 }
 
-export type ConversationSummary = Conversation & {
+export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
-};
+});
 
 export type ConversationDetail = Conversation & {
   messages: Message[];
@@ -175,3 +199,4 @@ export type StartGoogleSignInParams = {
   /** Same-origin path to return to; only allowlisted app paths are honoured. */
   returnTo?: string;
 };
+

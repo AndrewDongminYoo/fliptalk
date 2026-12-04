@@ -35,9 +35,19 @@ const ALICE = {
 function createServer() {
   let nextId = 100;
   const convs = new Map(); // id -> { owner, conv, messages }
+  const devices = new Map(); // session id -> { state, os, browser, revoked }
+  let nextDevice = 1;
   const now = () => new Date().toISOString();
   return {
     convs,
+    devices,
+    /** Registers a signed-in device (account session) for a browser state. */
+    signInDevice(state, os, browser) {
+      const id = nextDevice++;
+      devices.set(id, { state, os, browser, revoked: false });
+      state.deviceId = id;
+      return id;
+    },
     add(owner, title, text) {
       const id = nextId++;
       convs.set(id, {
@@ -109,6 +119,35 @@ function createServer() {
             csrfToken: 'csrf-' + state.user.id,
           });
           state.user = null;
+          return route.fulfill({ status: 204 });
+        }
+        if (path === '/api/auth/sessions' && method === 'GET') {
+          return json({
+            sessions: [...devices]
+              .filter(
+                ([, d]) => !d.revoked && d.state.user?.id === state.user?.id,
+              )
+              .map(([id, d]) => ({
+                id,
+                createdAt: '2026-11-01T09:00:00.000Z',
+                lastSeenAt: now(),
+                browser: d.browser,
+                os: d.os,
+                current: id === state.deviceId,
+              })),
+          });
+        }
+        const rev = path.match(/^\/api\/auth\/sessions\/(\d+)$/);
+        if (rev && method === 'DELETE') {
+          assert.deepEqual(req.postDataJSON(), {
+            csrfToken: 'csrf-' + state.user.id,
+          });
+          assert.ok(req.headers()['origin']);
+          const d = devices.get(Number(rev[1]));
+          if (!d || d.revoked) return json({ error: 'Session not found' }, 404);
+          d.revoked = true;
+          // That device's next request finds its session gone.
+          d.state.expiredOnData = true;
           return route.fulfill({ status: 204 });
         }
         if (path === '/api/auth/import-guest-history') {
@@ -438,5 +477,63 @@ test('a successful sign-out clears account data even if the follow-up session ch
     );
   } finally {
     await context.close();
+  }
+});
+
+test('the device list marks this device and signs out only the chosen other device', async () => {
+  const server = createServer();
+  const laptop = { guestId: 'laptop', user: ALICE };
+  const phone = { guestId: 'lost-phone', user: ALICE };
+  const tablet = { guestId: 'tablet2', user: ALICE };
+  server.signInDevice(laptop, 'Mac', 'Safari');
+  const phoneId = server.signInDevice(phone, 'Android', 'Chrome');
+  const tabletId = server.signInDevice(tablet, 'iPad', 'Safari');
+  server.add('user:7', '분실 기기에서 보던 대화', '내용');
+  const a = await newPage(server, laptop);
+  const b = await newPage(server, phone);
+  try {
+    await b.page.goto(`${baseURL}/history`);
+    await b.page.getByText('분실 기기에서 보던 대화').waitFor();
+
+    await a.page.goto(`${baseURL}/account`);
+    const list = a.page.getByTestId('list-devices');
+    await list.waitFor();
+    assert.equal(await list.locator('li').count(), 3);
+    const mine = a.page.getByTestId(`row-device-${laptop.deviceId}`);
+    assert.match(await mine.innerText(), /Mac의 Safari/);
+    assert.equal(await mine.getByTestId('badge-this-device').count(), 1);
+    assert.equal(
+      await a.page.getByTestId(`button-revoke-${laptop.deviceId}`).count(),
+      0,
+    );
+    assert.match(
+      await a.page.getByTestId(`row-device-${phoneId}`).innerText(),
+      /Android의 Chrome/,
+    );
+
+    await a.page.getByTestId(`button-revoke-${phoneId}`).click();
+    await a.page.getByTestId(`button-revoke-confirm-${phoneId}`).click();
+    await a.page
+      .getByTestId(`row-device-${phoneId}`)
+      .waitFor({ state: 'detached' });
+    assert.equal(await list.locator('li').count(), 2);
+    assert.equal(server.devices.get(tabletId).revoked, false);
+    // This device stays signed in.
+    assert.equal(
+      await a.page.getByTestId('text-account-name').innerText(),
+      'Alice',
+    );
+
+    // The revoked phone resets to guest on its next request.
+    await b.page.goto(`${baseURL}/history`);
+    assert.match(
+      await b.page.getByTestId('text-history-owner').innerText(),
+      /게스트/,
+    );
+    assert.equal(await b.page.getByText('분실 기기에서 보던 대화').count(), 0);
+    assert.deepEqual([...laptop.errors, ...phone.errors], []);
+  } finally {
+    await a.context.close();
+    await b.context.close();
   }
 });

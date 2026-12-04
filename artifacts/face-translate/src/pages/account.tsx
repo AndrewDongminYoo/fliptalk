@@ -18,6 +18,7 @@ import {
 import { signInHref, useAuth } from '@/lib/auth';
 import { useToast } from '@/hooks/use-toast';
 import { trackEvent } from '@/lib/analytics';
+import { SignedInDevices } from '@/components/signed-in-devices';
 
 const AUTH_ERRORS: Record<string, string> = {
   cancelled:
@@ -370,15 +371,20 @@ export default function AccountPage() {
               className="font-display text-xl font-bold flex items-center gap-2"
             >
               <MonitorSmartphone className="size-5" aria-hidden />
-              모든 기기에서 로그아웃
+              로그인된 기기
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">
-              휴대폰을 잃어버렸거나 다른 사람의 기기에서 로그인했다면, 이
-              계정으로 로그인된 모든 기기(이 기기 포함)에서 로그아웃할 수
-              있어요. 대화 기록은 지워지지 않아요.
+              이 계정으로 로그인된 기기예요. 휴대폰을 잃어버렸거나 다른 사람의
+              기기에서 로그인했다면 그 기기만 골라 로그아웃할 수 있어요. 기기
+              이름은 브라우저 정보로 추정한 것이라 정확하지 않을 수 있어요.
+              로그아웃해도 대화 기록은 지워지지 않아요.
+            </p>
+            <SignedInDevices />
+            <p className="mt-5 text-sm text-muted-foreground">
+              모든 기기(이 기기 포함)에서 한 번에 로그아웃할 수도 있어요.
             </p>
             {confirmEverywhere ? (
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   data-testid="button-sign-out-everywhere-confirm"
@@ -404,7 +410,7 @@ export default function AccountPage() {
                 type="button"
                 data-testid="button-sign-out-everywhere"
                 onClick={() => setConfirmEverywhere(true)}
-                className="mt-4 inline-flex items-center gap-1.5 h-11 px-4 rounded-full border text-sm font-medium"
+                className="mt-3 inline-flex items-center gap-1.5 h-11 px-4 rounded-full border text-sm font-medium"
               >
                 <LogOut className="size-4" aria-hidden />
                 모든 기기에서 로그아웃

@@ -15,13 +15,18 @@ import {
   LogoutAllDevicesBody,
   LogoutAllDevicesResponse,
   LogoutBody,
+  ListAuthSessionsResponse,
+  RevokeAuthSessionBody,
+  RevokeAuthSessionParams,
 } from '@workspace/api-zod';
 import {
   AUTH_COOKIE,
   createSession,
   csrfTokenFor,
+  listActiveSessionsForUser,
   randomToken,
   revokeAllSessionsForUser,
+  revokeSessionForUser,
   revokeSessionByToken,
   safeEqual,
   sha256,
@@ -43,6 +48,7 @@ import {
 } from '../middlewares/session';
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
 import { requireSameOrigin } from '../lib/origins';
+import { describeUserAgent } from '../lib/userAgent';
 
 const router: IRouter = Router();
 router.use('/auth', privateNoStore);
@@ -256,7 +262,7 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
   const previous: unknown = req.cookies?.[AUTH_COOKIE];
   if (typeof previous === 'string' && previous)
     await revokeSessionByToken(previous);
-  const session = await createSession(user!.id);
+  const session = await createSession(user!.id, req.get('user-agent'));
   res.cookie(AUTH_COOKIE, session.token, authCookieOptions(session.expiresAt));
   res.clearCookie(BROWSER_COOKIE, {
     httpOnly: true,
@@ -306,6 +312,54 @@ router.post(
     req.log.info({ revoked }, 'All sessions revoked');
     clearAuthCookie(res);
     res.json(LogoutAllDevicesResponse.parse({ revoked }));
+  },
+);
+
+router.get('/auth/sessions', async (req, res): Promise<void> => {
+  if (!requireSignedIn(req, res)) return;
+  const rows = await listActiveSessionsForUser(req.user!.id);
+  res.json(
+    ListAuthSessionsResponse.parse({
+      sessions: rows.map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        lastSeenAt: r.lastSeenAt,
+        ...describeUserAgent(r.userAgent),
+        current: r.id === req.authSessionId,
+      })),
+    }),
+  );
+});
+
+router.delete(
+  '/auth/sessions/:sessionId',
+  requireSameOrigin,
+  async (req, res): Promise<void> => {
+    if (!requireSignedIn(req, res)) return;
+    const parsed = RevokeAuthSessionBody.safeParse(req.body);
+    if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
+      res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
+      return;
+    }
+    const params = RevokeAuthSessionParams.safeParse(req.params);
+    if (!params.success || params.data.sessionId <= 0) {
+      res.status(404).json({ error: 'Session not found', code: 'not_found' });
+      return;
+    }
+    if (params.data.sessionId === req.authSessionId) {
+      res.status(400).json({
+        error: 'Use logout to end the current session',
+        code: 'current_session',
+      });
+      return;
+    }
+    const ok = await revokeSessionForUser(req.user!.id, params.data.sessionId);
+    if (!ok) {
+      res.status(404).json({ error: 'Session not found', code: 'not_found' });
+      return;
+    }
+    req.log.info('Session revoked');
+    res.sendStatus(204);
   },
 );
 

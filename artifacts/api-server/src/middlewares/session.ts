@@ -36,6 +36,8 @@ declare global {
       ownerIsNew?: boolean;
       user?: User;
       authTokenHash?: string;
+      /** Row id of the current account session, when signed in. */
+      authSessionId?: number;
       /** An account cookie was sent but it is expired, revoked or unknown. */
       authExpired?: boolean;
     }
@@ -82,6 +84,7 @@ export async function accountSession(
     if (session) {
       req.user = session.user;
       req.authTokenHash = session.tokenHash;
+      req.authSessionId = session.sessionId;
     } else {
       req.authExpired = true;
     }

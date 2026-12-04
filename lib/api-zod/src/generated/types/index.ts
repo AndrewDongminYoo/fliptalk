@@ -7,6 +7,8 @@
  */
 
 export * from './authSession';
+export * from './authSessionInfo';
+export * from './authSessionList';
 export * from './authUser';
 export * from './conversation';
 export * from './conversationDetail';

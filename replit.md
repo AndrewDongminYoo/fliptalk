@@ -35,6 +35,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
   - Server resolves the account first, then the guest cookie. An expired/forged account cookie makes conversation routes return 401 `session_expired` (no silent guest fallback); only `/api/auth/session` and logout clear it.
   - Guest → account import happens only via `POST /api/auth/import-guest-history` with `consent: true` + CSRF token; logout and import also require same-origin `Origin`.
   - `POST /api/auth/logout-all` revokes every session of the account; `DELETE /api/auth/account` (CSRF + `confirm: true`) deletes the user, sessions and account conversations/messages (guest rows untouched). Both strictly require a trusted `Origin` header (missing Origin is rejected).
+  - `GET /api/auth/sessions` lists the account's live sessions (coarse browser/OS label parsed from the sign-in User-Agent, created time, throttled `last_seen_at`, `current` flag; raw UA never returned). `DELETE /api/auth/sessions/:id` (trusted `Origin` + CSRF) revokes one other session of the same account; the current session returns 400 (use logout), others' sessions 404.
   - Client `AuthProvider` clears React Query cache, mutations, remembered conversation id and remounts pages on any identity change (incl. other tabs via `storage` event).
 - Schema changes are additive; roll out with `pnpm --filter @workspace/db run push` (never reset data).
 - CORS is restricted to the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`).

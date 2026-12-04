@@ -320,6 +320,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /auth/sessions:
+    get:
+      operationId: listAuthSessions
+      tags: [auth]
+      summary: List the signed-in account's active sessions (devices)
+      responses:
+        "200":
+          description: Active sessions, newest activity first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionList"
+        "401":
+          description: Not signed in, or the session expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeAuthSession
+      tags: [auth]
+      summary: Sign out one other device of the signed-in account
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CsrfInput"
+      responses:
+        "204":
+          description: Session revoked
+        "400":
+          description: The current session cannot be revoked here (use logout)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in, or the session expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: CSRF or same-origin check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No active session with this id belongs to the account
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /auth/account:
     delete:
       operationId: deleteAccount
@@ -447,6 +509,32 @@ components:
       required: [csrfToken]
       properties:
         csrfToken: { type: string }
+    AuthSessionInfo:
+      type: object
+      required: [id, createdAt, lastSeenAt, browser, os, current]
+      properties:
+        id: { type: integer }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt:
+          type: [string, "null"]
+          format: date-time
+        browser:
+          type: [string, "null"]
+          description: Approximate browser name parsed from the User-Agent
+        os:
+          type: [string, "null"]
+          description: Approximate operating system / device parsed from the User-Agent
+        current:
+          type: boolean
+          description: True for the session of the requesting browser
+    AuthSessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuthSessionInfo"
     LogoutAllResult:
       type: object
       required: [revoked]

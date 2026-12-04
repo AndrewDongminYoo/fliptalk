@@ -49,6 +49,10 @@ export const authSessionsTable = pgTable(
       .defaultNow(),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** Truncated User-Agent at sign-in; only used to label the device list. */
+    userAgent: text('user_agent'),
+    /** Approximate last use, refreshed at most every few minutes. */
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('auth_sessions_token_hash_uq').on(t.tokenHash),

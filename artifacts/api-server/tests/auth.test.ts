@@ -22,8 +22,11 @@ const runId = Math.random().toString(36).slice(2);
 /** Minimal browser: a cookie jar plus fetch without automatic redirects. */
 class Browser {
   jar = new Map<string, string>();
+  constructor(public userAgent?: string) {}
   async req(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
+    if (this.userAgent && !headers.has('user-agent'))
+      headers.set('user-agent', this.userAgent);
     if (this.jar.size)
       headers.set(
         'cookie',
@@ -503,6 +506,115 @@ describe('sign out everywhere and account deletion', () => {
         .status,
       401,
     );
+  });
+
+  test('device list shows active sessions and revokes just one other device', async () => {
+    const sub = `sub-dev-${runId}`;
+    const laptop = new Browser(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+    );
+    const phone = new Browser(
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
+    );
+    const tablet = new Browser(
+      'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    );
+    await laptop.signIn({ sub });
+    await phone.signIn({ sub });
+    await tablet.signIn({ sub });
+    const conv = await phone.createConversation();
+
+    const guest = new Browser();
+    assert.equal((await guest.json('/api/auth/sessions')).status, 401);
+
+    const list = await laptop.json('/api/auth/sessions');
+    assert.equal(list.status, 200);
+    assert.match(list.res.headers.get('cache-control') ?? '', /no-store/);
+    const sessions = list.body.sessions as any[];
+    assert.equal(sessions.length, 3);
+    const current = sessions.filter((s) => s.current);
+    assert.equal(current.length, 1);
+    assert.deepEqual([current[0].browser, current[0].os], ['Safari', 'Mac']);
+    const phoneRow = sessions.find((s) => s.os === 'Android');
+    assert.equal(phoneRow.browser, 'Chrome');
+    assert.equal(phoneRow.current, false);
+    assert.ok(sessions.find((s) => s.os === 'iPad'));
+    for (const s of sessions) {
+      assert.ok(!Number.isNaN(Date.parse(s.createdAt)));
+      assert.equal('userAgent' in s || 'tokenHash' in s, false);
+    }
+
+    const csrf = (await laptop.session()).body.csrfToken;
+    const path = `/api/auth/sessions/${phoneRow.id}`;
+    // Missing / foreign Origin and bad CSRF are refused.
+    assert.equal(
+      (
+        await laptop.json(path, {
+          method: 'DELETE',
+          body: JSON.stringify({ csrfToken: csrf }),
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await laptop.send(
+          'DELETE',
+          path,
+          { csrfToken: csrf },
+          'https://evil.example',
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (await laptop.send('DELETE', path, { csrfToken: 'x' })).status,
+      403,
+    );
+    // The current session is ended via logout, not here.
+    assert.equal(
+      (
+        await laptop.send('DELETE', `/api/auth/sessions/${current[0].id}`, {
+          csrfToken: csrf,
+        })
+      ).status,
+      400,
+    );
+    // Another account cannot revoke this account's sessions.
+    const stranger = new Browser();
+    await stranger.signIn({ sub: `sub-dev-other-${runId}` });
+    const sCsrf = (await stranger.session()).body.csrfToken;
+    assert.equal(
+      (await stranger.send('DELETE', path, { csrfToken: sCsrf })).status,
+      404,
+    );
+    assert.equal((await phone.session()).body.authenticated, true);
+
+    const ok = await laptop.send('DELETE', path, { csrfToken: csrf });
+    assert.equal(ok.status, 204);
+    // Revoking again: already gone.
+    assert.equal(
+      (await laptop.send('DELETE', path, { csrfToken: csrf })).status,
+      404,
+    );
+
+    // The revoked phone resets to guest on its next request.
+    assert.equal((await phone.json('/api/conversations')).status, 401);
+    const ps = await phone.session();
+    assert.equal(ps.body.authenticated, false);
+    assert.equal(ps.body.expired, true);
+    // Other devices are unaffected.
+    assert.equal((await laptop.session()).body.authenticated, true);
+    assert.equal((await tablet.session()).body.authenticated, true);
+    const after = (await laptop.json('/api/auth/sessions')).body
+      .sessions as any[];
+    assert.equal(after.length, 2);
+    assert.equal(
+      after.some((s) => s.id === phoneRow.id),
+      false,
+    );
+    // Data is untouched.
+    assert.equal((await laptop.json(`/api/conversations/${conv}`)).status, 200);
   });
 
   test('account deletion requires Origin, CSRF and confirmation, then removes user, sessions and conversations', async () => {
