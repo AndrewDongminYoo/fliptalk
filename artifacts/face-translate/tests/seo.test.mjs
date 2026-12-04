@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { createAppServer } from '../server.mjs';
+
+let server;
+let origin;
+const production = 'https://flip-talk-translator.replit.app';
+
+before(async () => {
+  server = createAppServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => new Promise((resolve) => server.close(resolve)));
+
+test('built homepage contains Korean product explanation without JavaScript or API access', async () => {
+  const response = await fetch(`${origin}/`);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /<html lang="ko">/);
+  assert.match(html, /<h1[^>]*>마주보기 번역/);
+  assert.match(html, /180도/);
+  assert.match(html, /실시간 번역/);
+  assert.match(html, /승인한 메시지만/);
+  assert.match(html, /<ol>[\s\S]*언어를 선택[\s\S]*<\/ol>/);
+  assert.doesNotMatch(html, /built on Replit|Update this description/);
+  assert.doesNotMatch(html, /ft_sid|owner_id|maju.activeConversationId/);
+  assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
+  assert.match(html, /<section id="public-product"/);
+  const schema = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(schema['@type'], 'WebApplication');
+  assert.equal(schema.url, `${production}/`);
+});
+
+test('social tags point to a real branded 1200 × 630 raster image', async () => {
+  const html = await (await fetch(origin)).text();
+  for (const name of ['og:image', 'twitter:image']) {
+    assert.match(html, new RegExp(`(?:property|name)="${name}" content="${production}/share-card.png"`));
+  }
+  for (const name of ['og:image:alt', 'twitter:image:alt', 'og:site_name', 'og:url']) {
+    assert.match(html, new RegExp(`(?:property|name)="${name}" content="[^"]+"`));
+  }
+  const descriptions = [...html.matchAll(/<meta (?:name|property)="(?:description|og:description|twitter:description)" content="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(descriptions.length, 3);
+  assert.equal(new Set(descriptions).size, 1);
+  const response = await fetch(`${origin}/share-card.png`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'image/png');
+  const image = Buffer.from(await response.arrayBuffer());
+  assert.equal(image.subarray(1, 4).toString(), 'PNG');
+  assert.equal(image.readUInt32BE(16), 1200);
+  assert.equal(image.readUInt32BE(20), 630);
+});
+
+test('private history routes work on direct navigation but never expose session data or indexable metadata', async () => {
+  for (const path of ['/history', '/history/', '/history/123', '/history/123?view=all']) {
+    const response = await fetch(`${origin}${path}`);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    const html = await response.text();
+    assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
+    assert.match(html, /<title>비공개 대화 기록/);
+    assert.match(html, /<div id="root"><\/div>/);
+    assert.match(html, /<section hidden id="public-product"/);
+    assert.doesNotMatch(html, /application\/ld\+json|rel="canonical"|property="og:|name="twitter:/);
+    assert.doesNotMatch(html, /ft_sid|owner_id|maju.activeConversationId/);
+  }
+});
+
+test('unknown URLs and missing assets return HTTP 404, not the app shell', async () => {
+  for (const path of ['/not-a-real-page', '/history/123/extra', '/assets/missing.js', '/index.html', '/src/main.tsx', '/.git/config']) {
+    for (const method of ['GET', 'HEAD']) {
+      const response = await fetch(`${origin}${path}`, { method });
+      assert.equal(response.status, 404, `${method} ${path}`);
+      assert.equal(response.headers.get('x-robots-tag'), 'noindex, nofollow');
+      const html = await response.text();
+      if (method === 'GET') {
+        assert.match(html, /페이지를 찾을 수 없습니다/);
+        assert.doesNotMatch(html, /id="root"|og:title/);
+      } else assert.equal(html, '');
+    }
+  }
+});
+
+test('only the public homepage is listed for indexing', async () => {
+  const robots = await (await fetch(`${origin}/robots.txt`)).text();
+  assert.match(robots, /Disallow: \/history/);
+  assert.match(robots, /Sitemap: https:\/\/flip-talk-translator\.replit\.app\/sitemap\.xml/);
+  const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
+  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 1);
+  assert.match(sitemap, /<loc>https:\/\/flip-talk-translator\.replit\.app\/<\/loc>/);
+});
+
+test('fonts are deliberately loaded from HTML without blocking text on external stylesheets', async () => {
+  const html = await (await fetch(origin)).text();
+  assert.doesNotMatch(html, /family=Inter/);
+  const fonts = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="https:[^>]*>/g)];
+  assert.equal(fonts.length, 2);
+  for (const [font] of fonts) {
+    assert.match(font, /media="print"/);
+    assert.match(font, /onload="this.media='all'"/);
+  }
+  const css = await readFile(new URL('../src/index.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /@import url\(['"]https:/);
+  assert.match(html, /rel="preconnect" href="https:\/\/cdn.jsdelivr.net"/);
+});
+
+test('built scripts and styles are served with correct MIME types, and HEAD has no body', async () => {
+  const html = await (await fetch(origin)).text();
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+  assert.ok(assets.length >= 2);
+  for (const asset of assets) {
+    const response = await fetch(`${origin}${asset}`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), asset.endsWith('.js') ? /javascript/ : /css/);
+  }
+  const head = await fetch(origin, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await fetch(origin, { method: 'POST' })).status, 405);
+  assert.equal((await fetch(`${origin}/%00`)).status, 400);
+  assert.equal((await fetch(`${origin}/%E0%A4%A`)).status, 400);
+});

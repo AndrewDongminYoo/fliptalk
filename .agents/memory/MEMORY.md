@@ -1,1 +1,2 @@
 - [Conversation ownership](conversation-ownership.md) — conversations scoped to anonymous signed-cookie owner id; every query must filter by owner.
+- [Search indexing boundaries](search-indexing.md) — public copy must not depend on sessions or API readiness; verify HTTP SEO behavior against the production server.
