@@ -1,0 +1,10 @@
+---
+name: Signed-in browser testing without Google
+description: How to get a signed-in browser session for UI tests when Google sign-in is not configured in dev.
+---
+
+Insert a throwaway user (use a distinct issuer such as `e2e-test`) plus auth_sessions rows whose token_hash is sha256(token) in base64url, then have the browser tester set `__Host-ft_auth=<token>; Secure; Path=/` via document.cookie on the https dev domain. The server accepts it like a real sign-in cookie. Delete the e2e users afterwards (sessions/conversations cascade).
+
+**Why:** Google credentials are absent in dev, and the browser tester cannot reach a localhost fake OIDC provider, so the OAuth flow itself cannot be driven.
+
+**How to apply:** Any browser check of signed-in UI (account page, account history). Seed a second session row for the same user to stand in for "another device" and check it with curl.
