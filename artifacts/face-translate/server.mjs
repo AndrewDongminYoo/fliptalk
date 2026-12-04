@@ -19,13 +19,25 @@ const mimeTypes = {
 
 export function privateShell(html) {
   return html
-    .replace(/<title>.*?<\/title>/s, '<title>비공개 대화 기록 | 마주보기 번역</title>')
-    .replace(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex, nofollow" />')
-    .replace(/<meta name="description"[^>]*>/, '<meta name="description" content="이 브라우저의 기기 세션에 연결된 비공개 대화 기록입니다." />')
+    .replace(
+      /<title>.*?<\/title>/s,
+      '<title>비공개 대화 기록 | 마주보기 번역</title>',
+    )
+    .replace(
+      /<meta name="robots"[^>]*>/,
+      '<meta name="robots" content="noindex, nofollow" />',
+    )
+    .replace(
+      /<meta name="description"[^>]*>/,
+      '<meta name="description" content="이 브라우저의 기기 세션에 연결된 비공개 대화 기록입니다." />',
+    )
     .replace(/\s*<meta (?:property="og:[^"]+"|name="twitter:[^"]+")[^>]*>/g, '')
     .replace(/\s*<link rel="canonical"[^>]*>/g, '')
     .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')
-    .replace('<section id="public-product"', '<section hidden id="public-product"');
+    .replace(
+      '<section id="public-product"',
+      '<section hidden id="public-product"',
+    );
 }
 
 export function createAppServer({ directory = publicDir } = {}) {
@@ -42,7 +54,9 @@ export function createAppServer({ directory = publicDir } = {}) {
     }
     let pathname;
     try {
-      pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+      pathname = decodeURIComponent(
+        new URL(req.url, 'http://localhost').pathname,
+      );
     } catch {
       return send(400, 'Bad request', 'text/plain; charset=utf-8');
     }
@@ -64,14 +78,21 @@ export function createAppServer({ directory = publicDir } = {}) {
       const file = resolve(directory, `.${pathname}`);
       // Do not expose index.html aliases, dotfiles or directories as public pages.
       const segments = pathname.split('/');
-      if (file.startsWith(`${resolve(directory)}${sep}`) &&
-          !segments.some((part) => part.startsWith('.')) &&
-          extname(file) && extname(file) !== '.html' &&
-          (await stat(file)).isFile()) {
+      if (
+        file.startsWith(`${resolve(directory)}${sep}`) &&
+        !segments.some((part) => part.startsWith('.')) &&
+        extname(file) &&
+        extname(file) !== '.html' &&
+        (await stat(file)).isFile()
+      ) {
         if (pathname.startsWith('/assets/')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
-        return send(200, await readFile(file), mimeTypes[extname(file)] ?? 'application/octet-stream');
+        return send(
+          200,
+          await readFile(file),
+          mimeTypes[extname(file)] ?? 'application/octet-stream',
+        );
       }
     } catch (error) {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
@@ -80,11 +101,17 @@ export function createAppServer({ directory = publicDir } = {}) {
       }
     }
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    return send(404, '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>페이지를 찾을 수 없습니다 | 마주보기 번역</title></head><body><main><h1>페이지를 찾을 수 없습니다</h1><p>주소를 확인하거나 <a href="/">마주보기 번역 홈으로 이동하세요</a>.</p></main></body></html>');
+    return send(
+      404,
+      '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>페이지를 찾을 수 없습니다 | 마주보기 번역</title></head><body><main><h1>페이지를 찾을 수 없습니다</h1><p>주소를 확인하거나 <a href="/">마주보기 번역 홈으로 이동하세요</a>.</p></main></body></html>',
+    );
   });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   const port = Number(process.env.PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error('PORT must be a valid TCP port');

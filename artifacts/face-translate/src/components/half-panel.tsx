@@ -80,7 +80,11 @@ export function HalfPanel(props: {
         .catch((e: { status?: number }) => {
           if (id !== reqId.current) return;
           const reason =
-            e?.status === 503 ? 'key' : e?.status === 429 ? 'rate_limited' : 'fail';
+            e?.status === 503
+              ? 'key'
+              : e?.status === 429
+                ? 'rate_limited'
+                : 'fail';
           trackEvent('translation_failed', {
             side,
             reason,
