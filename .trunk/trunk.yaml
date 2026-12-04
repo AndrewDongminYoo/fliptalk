@@ -29,7 +29,10 @@ lint:
     - yamllint@1.38.0
   ignore:
     - linters: [prettier]
-      paths: ["**/.generated/*.ts"]
+      paths:
+        - "**/.generated/*.ts"
+        - lib/api-client-react/src/generated/**
+        - lib/api-zod/src/generated/**
 actions:
   enabled:
     - trunk-announce
