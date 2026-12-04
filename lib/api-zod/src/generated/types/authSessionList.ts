@@ -8,5 +8,6 @@
 import type { AuthSessionInfo } from './authSessionInfo';
 
 export interface AuthSessionList {
+  /** @maxItems 50 */
   sessions: AuthSessionInfo[];
 }

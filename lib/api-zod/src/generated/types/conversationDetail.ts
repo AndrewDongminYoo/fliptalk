@@ -9,5 +9,6 @@ import type { Conversation } from './conversation';
 import type { Message } from './message';
 
 export type ConversationDetail = Conversation & {
+  /** @maxItems 500 */
   messages: Message[];
 };

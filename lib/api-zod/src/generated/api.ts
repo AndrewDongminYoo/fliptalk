@@ -36,7 +36,7 @@ export const ListLanguagesResponseItem = zod.object({
   "nativeName": zod.string().describe('Name in its own language'),
   "speechLocale": zod.string().describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)')
 })
-export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem)
+export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem).max(50)
 
 
 /**
@@ -82,7 +82,7 @@ export const ListConversationsResponseItem = zod.object({
   "createdAt": zod.coerce.date()
 }),zod.null()])
 }))
-export const ListConversationsResponse = zod.array(ListConversationsResponseItem)
+export const ListConversationsResponse = zod.array(ListConversationsResponseItem).max(100)
 
 
 /**
@@ -107,6 +107,10 @@ export const CreateConversationResponse = zod.object({
 /**
  * @summary Overall usage stats
  */
+export const getConversationStatsResponseTopLanguagePairsMax = 5;
+
+
+
 export const GetConversationStatsResponse = zod.object({
   "totalConversations": zod.int(),
   "totalMessages": zod.int(),
@@ -114,7 +118,7 @@ export const GetConversationStatsResponse = zod.object({
   "topLang": zod.string(),
   "bottomLang": zod.string(),
   "count": zod.int()
-}))
+})).max(getConversationStatsResponseTopLanguagePairsMax)
 })
 
 
@@ -124,6 +128,10 @@ export const GetConversationStatsResponse = zod.object({
 export const GetConversationParams = zod.object({
   "id": zod.coerce.number().int()
 })
+
+export const getConversationResponseTwoMessagesMax = 500;
+
+
 
 export const GetConversationResponse = zod.object({
   "id": zod.int(),
@@ -142,7 +150,7 @@ export const GetConversationResponse = zod.object({
   "sourceLang": zod.string(),
   "targetLang": zod.string(),
   "createdAt": zod.coerce.date()
-}))
+})).max(getConversationResponseTwoMessagesMax)
 }))
 
 
@@ -272,6 +280,10 @@ export const LogoutAllDevicesResponse = zod.object({
 /**
  * @summary List the signed-in account's active sessions (devices)
  */
+export const listAuthSessionsResponseSessionsMax = 50;
+
+
+
 export const ListAuthSessionsResponse = zod.object({
   "sessions": zod.array(zod.object({
   "id": zod.int(),
@@ -280,7 +292,7 @@ export const ListAuthSessionsResponse = zod.object({
   "browser": zod.string().nullable().describe('Approximate browser name parsed from the User-Agent'),
   "os": zod.string().nullable().describe('Approximate operating system / device parsed from the User-Agent'),
   "current": zod.boolean().describe('True for the session of the requesting browser')
-}))
+})).max(listAuthSessionsResponseSessionsMax)
 })
 
 

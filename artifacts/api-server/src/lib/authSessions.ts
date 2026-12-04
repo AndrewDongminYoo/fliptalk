@@ -4,7 +4,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import { and, desc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db, authSessionsTable, usersTable, type User } from '@workspace/db';
 
 export const AUTH_COOKIE = '__Host-ft_auth';
@@ -90,6 +90,8 @@ async function touchSession(
 }
 
 const MAX_USER_AGENT = 512;
+/** Bound declared as `maxItems` on AuthSessionList.sessions in the OpenAPI spec. */
+export const MAX_ACTIVE_SESSIONS = 50;
 
 export async function createSession(
   userId: number,
@@ -104,8 +106,46 @@ export async function createSession(
     userAgent: userAgent ? userAgent.slice(0, MAX_USER_AGENT) : null,
     lastSeenAt: new Date(),
   });
+  await revokeSessionsBeyondLimit(userId);
   return { token, expiresAt };
 }
+
+/**
+ * Keeps at most MAX_ACTIVE_SESSIONS live sessions per user by revoking the
+ * least recently used ones, so the device list stays within its declared bound.
+ */
+async function revokeSessionsBeyondLimit(userId: number): Promise<void> {
+  const stale = await db
+    .select({ id: authSessionsTable.id })
+    .from(authSessionsTable)
+    .where(liveFor(userId))
+    .orderBy(...recentFirst)
+    .offset(MAX_ACTIVE_SESSIONS);
+  if (stale.length === 0) return;
+  await db
+    .update(authSessionsTable)
+    .set({ revokedAt: new Date() })
+    .where(
+      inArray(
+        authSessionsTable.id,
+        stale.map((r) => r.id),
+      ),
+    );
+}
+
+const liveFor = (userId: number) =>
+  and(
+    eq(authSessionsTable.userId, userId),
+    isNull(authSessionsTable.revokedAt),
+    gt(authSessionsTable.expiresAt, new Date()),
+  );
+
+const recentFirst = [
+  desc(
+    sql`coalesce(${authSessionsTable.lastSeenAt}, ${authSessionsTable.createdAt})`,
+  ),
+  desc(authSessionsTable.id),
+];
 
 /** Live (unexpired, unrevoked) sessions of a user, most recently used first. */
 export async function listActiveSessionsForUser(userId: number) {
@@ -117,19 +157,9 @@ export async function listActiveSessionsForUser(userId: number) {
       userAgent: authSessionsTable.userAgent,
     })
     .from(authSessionsTable)
-    .where(
-      and(
-        eq(authSessionsTable.userId, userId),
-        isNull(authSessionsTable.revokedAt),
-        gt(authSessionsTable.expiresAt, new Date()),
-      ),
-    )
-    .orderBy(
-      desc(
-        sql`coalesce(${authSessionsTable.lastSeenAt}, ${authSessionsTable.createdAt})`,
-      ),
-      desc(authSessionsTable.id),
-    );
+    .where(liveFor(userId))
+    .orderBy(...recentFirst)
+    .limit(MAX_ACTIVE_SESSIONS);
 }
 
 /** Revokes one live session, only if it belongs to `userId`. */

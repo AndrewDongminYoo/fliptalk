@@ -10,5 +10,6 @@ import type { ConversationStatsTopLanguagePairsItem } from './conversationStatsT
 export interface ConversationStats {
   totalConversations: number;
   totalMessages: number;
+  /** @maxItems 5 */
   topLanguagePairs: ConversationStatsTopLanguagePairsItem[];
 }

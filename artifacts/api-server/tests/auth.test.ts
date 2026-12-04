@@ -1059,3 +1059,96 @@ describe('stale sign-in record cleanup', () => {
     assert.equal(rows.length, 0);
   });
 });
+
+describe('list bounds declared in the OpenAPI spec', () => {
+  test('a conversation stops accepting messages at the cap with a 409', async () => {
+    const { db, messagesTable } = dbm;
+    const { MAX_MESSAGES_PER_CONVERSATION } =
+      await import('../src/routes/conversations');
+    const b = new Browser();
+    const id = await b.createConversation();
+    const msg = {
+      speaker: 'bottom' as const,
+      originalText: '안녕',
+      translatedText: 'hi',
+      sourceLang: 'KO',
+      targetLang: 'EN-US',
+    };
+    await db.insert(messagesTable).values(
+      Array.from({ length: MAX_MESSAGES_PER_CONVERSATION - 1 }, () => ({
+        conversationId: id,
+        ...msg,
+      })),
+    );
+    const last = await b.post(`/api/conversations/${id}/messages`, msg);
+    assert.equal(last.status, 201);
+    const over = await b.post(`/api/conversations/${id}/messages`, msg);
+    assert.equal(over.status, 409);
+    assert.equal(over.body.code, 'conversation_full');
+    const detail = await b.json(`/api/conversations/${id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.messages.length, MAX_MESSAGES_PER_CONVERSATION);
+  });
+
+  test('the conversation list returns only the most recently updated ones', async () => {
+    const { db, conversationsTable } = dbm;
+    const { MAX_LISTED_CONVERSATIONS } =
+      await import('../src/routes/conversations');
+    const b = new Browser();
+    await b.signIn({ sub: `sub-listcap-${runId}` });
+    const userId: number = (await b.session()).body.user.id;
+    const base = Date.now() - 1_000_000;
+    const rows = await db
+      .insert(conversationsTable)
+      .values(
+        Array.from({ length: MAX_LISTED_CONVERSATIONS + 3 }, (_, i) => ({
+          userId,
+          topLang: 'EN-US',
+          bottomLang: 'KO',
+          updatedAt: new Date(base + i * 1000),
+        })),
+      )
+      .returning({ id: conversationsTable.id });
+    rows.forEach((r) => createdConvs.add(r.id));
+    const list = await b.json('/api/conversations');
+    assert.equal(list.status, 200);
+    assert.equal(list.body.length, MAX_LISTED_CONVERSATIONS);
+    // The three oldest are the ones left out.
+    const listed = new Set(list.body.map((c: { id: number }) => c.id));
+    for (const r of rows.slice(0, 3)) assert.ok(!listed.has(r.id));
+    const stats = await b.json('/api/conversations/stats');
+    assert.equal(stats.body.totalConversations, MAX_LISTED_CONVERSATIONS + 3);
+  });
+
+  test('signing in on a new device revokes the least recently used sessions beyond the cap', async () => {
+    const { db, authSessionsTable } = dbm;
+    const { MAX_ACTIVE_SESSIONS, listActiveSessionsForUser } =
+      await import('../src/lib/authSessions');
+    const sub = `sub-sessioncap-${runId}`;
+    const first = new Browser();
+    await first.signIn({ sub });
+    const userId: number = (await first.session()).body.user.id;
+    const future = new Date(Date.now() + 3_600_000);
+    const old = new Date(Date.now() - 3_600_000);
+    await db.insert(authSessionsTable).values(
+      Array.from({ length: MAX_ACTIVE_SESSIONS }, (_, i) => ({
+        tokenHash: `sessioncap-${runId}-${i}`,
+        userId,
+        expiresAt: future,
+        lastSeenAt: new Date(old.getTime() + i),
+      })),
+    );
+    const second = new Browser();
+    await second.signIn({ sub });
+    const live = await listActiveSessionsForUser(userId);
+    assert.equal(live.length, MAX_ACTIVE_SESSIONS);
+    // Both real browsers stay signed in; only seeded stale sessions were revoked.
+    assert.equal((await first.session()).body.authenticated, true);
+    assert.equal((await second.session()).body.authenticated, true);
+    const revoked = await db
+      .select({ h: authSessionsTable.tokenHash })
+      .from(authSessionsTable)
+      .where(eq(authSessionsTable.userId, userId));
+    assert.equal(revoked.length, MAX_ACTIVE_SESSIONS + 2);
+  });
+});

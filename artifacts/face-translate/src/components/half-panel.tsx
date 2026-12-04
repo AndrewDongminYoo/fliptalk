@@ -180,9 +180,13 @@ export function HalfPanel(props: {
       reqId.current++;
       setDraft('');
       setPreview(null);
-    } catch {
-      trackEvent('message_save_failed', { side });
-      setErr('save');
+    } catch (e) {
+      const full = (e as { status?: number })?.status === 409;
+      trackEvent('message_save_failed', {
+        side,
+        reason: full ? 'conversation_full' : 'error',
+      });
+      setErr(full ? 'full' : 'save');
     } finally {
       setSending(false);
     }
@@ -321,9 +325,11 @@ export function HalfPanel(props: {
                     ? 'DeepL 키가 아직 연결되지 않았어요'
                     : err === 'save'
                       ? '저장하지 못했어요'
-                      : '번역 서버 응답이 없어요'}
+                      : err === 'full'
+                        ? '이 대화는 메시지가 500개로 가득 찼어요. 새 대화를 시작해 주세요'
+                        : '번역 서버 응답이 없어요'}
                 </span>
-                {err !== 'key' && (
+                {err !== 'key' && err !== 'full' && (
                   <button
                     data-testid={`button-retry-${side}`}
                     onClick={() => setRetryTick((t) => t + 1)}

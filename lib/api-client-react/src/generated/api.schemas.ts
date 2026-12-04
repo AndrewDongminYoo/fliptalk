@@ -65,6 +65,7 @@ export interface AuthSessionInfo {
 }
 
 export interface AuthSessionList {
+  /** @maxItems 50 */
   sessions: AuthSessionInfo[];
 }
 
@@ -170,6 +171,7 @@ export type ConversationSummary = Conversation & ({
 });
 
 export type ConversationDetail = Conversation & {
+  /** @maxItems 500 */
   messages: Message[];
 };
 
@@ -192,6 +194,7 @@ export type ConversationStatsTopLanguagePairsItem = {
 export interface ConversationStats {
   totalConversations: number;
   totalMessages: number;
+  /** @maxItems 5 */
   topLanguagePairs: ConversationStatsTopLanguagePairsItem[];
 }
 

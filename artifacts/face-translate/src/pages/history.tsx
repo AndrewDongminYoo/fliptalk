@@ -159,6 +159,18 @@ export default function HistoryPage() {
               </Link>
             </div>
           )}
+          {list.data &&
+            stats.data &&
+            stats.data.totalConversations > list.data.length && (
+              <p
+                data-testid="text-history-limit"
+                className="text-sm text-muted-foreground"
+              >
+                최근에 사용한 대화 {list.data.length}개만 보여요. 전체{' '}
+                {stats.data.totalConversations}개 중 오래된 대화는 목록에 나오지
+                않아요.
+              </p>
+            )}
           {list.data?.map((c, i) => (
             <motion.div
               key={c.id}

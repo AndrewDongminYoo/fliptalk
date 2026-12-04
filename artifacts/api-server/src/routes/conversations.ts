@@ -24,6 +24,10 @@ import {
   type Owner,
 } from '../middlewares/session';
 
+/** Bounds declared as `maxItems` in lib/api-spec/openapi.yaml; keep in sync. */
+export const MAX_LISTED_CONVERSATIONS = 100;
+export const MAX_MESSAGES_PER_CONVERSATION = 500;
+
 const router: IRouter = Router();
 router.use('/conversations', privateNoStore, rejectExpiredSession);
 
@@ -49,7 +53,8 @@ router.get('/conversations', async (req, res): Promise<void> => {
     .select()
     .from(conversationsTable)
     .where(ownedBy(owner))
-    .orderBy(desc(conversationsTable.updatedAt));
+    .orderBy(desc(conversationsTable.updatedAt), desc(conversationsTable.id))
+    .limit(MAX_LISTED_CONVERSATIONS);
   const ids = convs.map((c) => c.id);
   const counts = ids.length
     ? await db
@@ -158,7 +163,8 @@ router.get('/conversations/:id', async (req, res): Promise<void> => {
     .select()
     .from(messagesTable)
     .where(eq(messagesTable.conversationId, conv.id))
-    .orderBy(asc(messagesTable.createdAt), asc(messagesTable.id));
+    .orderBy(asc(messagesTable.createdAt), asc(messagesTable.id))
+    .limit(MAX_MESSAGES_PER_CONVERSATION);
   res.json(GetConversationResponse.parse({ ...conv, messages }));
 });
 
@@ -213,20 +219,43 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const [conv] = await db
-    .update(conversationsTable)
-    .set({ updatedAt: new Date() })
-    .where(owned(getOwner(req), params.data.id))
-    .returning();
-  if (!conv) {
+  const owner = getOwner(req);
+  // Lock the conversation row so concurrent adds cannot overshoot the cap.
+  const result = await db.transaction(async (tx) => {
+    const [conv] = await tx
+      .select({ id: conversationsTable.id })
+      .from(conversationsTable)
+      .where(owned(owner, params.data.id))
+      .for('update');
+    if (!conv) return { status: 'missing' as const };
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(messagesTable)
+      .where(eq(messagesTable.conversationId, conv.id));
+    if ((count?.n ?? 0) >= MAX_MESSAGES_PER_CONVERSATION)
+      return { status: 'full' as const };
+    await tx
+      .update(conversationsTable)
+      .set({ updatedAt: new Date() })
+      .where(eq(conversationsTable.id, conv.id));
+    const [msg] = await tx
+      .insert(messagesTable)
+      .values({ conversationId: conv.id, ...parsed.data })
+      .returning();
+    return { status: 'ok' as const, msg };
+  });
+  if (result.status === 'missing') {
     res.status(404).json({ error: 'Conversation not found' });
     return;
   }
-  const [msg] = await db
-    .insert(messagesTable)
-    .values({ conversationId: conv.id, ...parsed.data })
-    .returning();
-  res.status(201).json(AddMessageResponse.parse(msg));
+  if (result.status === 'full') {
+    res.status(409).json({
+      error: `This conversation already has ${MAX_MESSAGES_PER_CONVERSATION} messages; start a new conversation.`,
+      code: 'conversation_full',
+    });
+    return;
+  }
+  res.status(201).json(AddMessageResponse.parse(result.msg));
 });
 
 export default router;

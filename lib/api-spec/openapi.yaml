@@ -1,4 +1,5 @@
 openapi: 3.1.0
+# checkov:skip=CKV_OPENAPI_5: Health, translation status, languages and the Google sign-in start/callback are intentionally public and declare `security: []`.
 info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
@@ -62,6 +63,8 @@ paths:
             application/json:
               schema:
                 type: array
+                # The server returns a fixed list of supported DeepL languages.
+                maxItems: 50
                 items:
                   $ref: "#/components/schemas/Language"
   /translate:
@@ -112,6 +115,8 @@ paths:
             application/json:
               schema:
                 type: array
+                # Most recently updated conversations only (MAX_LISTED_CONVERSATIONS).
+                maxItems: 100
                 items:
                   $ref: "#/components/schemas/ConversationSummary"
     post:
@@ -235,6 +240,14 @@ paths:
                 $ref: "#/components/schemas/Message"
         "404":
           description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >
+            The conversation already holds the maximum of 500 messages
+            (error `conversation_full`); start a new conversation.
           content:
             application/json:
               schema:
@@ -572,6 +585,8 @@ components:
       properties:
         sessions:
           type: array
+          # Signing in on a new device revokes the oldest beyond MAX_ACTIVE_SESSIONS.
+          maxItems: 50
           items:
             $ref: "#/components/schemas/AuthSessionInfo"
     LogoutAllResult:
@@ -683,6 +698,8 @@ components:
           properties:
             messages:
               type: array
+              # Adding a message beyond MAX_MESSAGES_PER_CONVERSATION returns 409.
+              maxItems: 500
               items:
                 $ref: "#/components/schemas/Message"
     MessageInput:
@@ -724,6 +741,7 @@ components:
         totalMessages: { type: integer }
         topLanguagePairs:
           type: array
+          maxItems: 5
           items:
             type: object
             required: [topLang, bottomLang, count]
