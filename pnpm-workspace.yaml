@@ -85,6 +85,8 @@ overrides:
   "qs@^6": ^6.16.1
   "zod@^4": ^4.6.6
   "postcss-selector-parser@^6": ^6.1.5 # GHSA-rj75-hqrm-r3gf
+  # @trunkio/launcher pins tar ^6, which has no patch for 22 advisories (GHSA-7c32-79xj-j3jp and others); tar 8 keeps a CommonJS entry
+  "@trunkio/launcher>tar": ^8.0.2
   # drizzle-kit uses esbuild internally on an older version that's vulnerable, this overrides it
   "@esbuild-kit/esm-loader": npm:tsx@^4.21.0
   esbuild: 0.28.2
