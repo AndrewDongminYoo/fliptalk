@@ -31,6 +31,8 @@ export class FakeGoogle {
   clientId = 'test-client.apps.googleusercontent.com';
   clientSecret = 'test-client-secret';
   tokenRequests = 0;
+  /** Advertised authorization endpoint; defaults to this fake server. */
+  authorizationEndpoint?: string;
   private codes = new Map<string, PendingCode>();
   private key!: CryptoKey;
   private jwk!: Record<string, unknown>;
@@ -81,7 +83,8 @@ export class FakeGoogle {
     if (url.pathname === '/.well-known/openid-configuration') {
       return json(200, {
         issuer: this.issuer,
-        authorization_endpoint: `${this.issuer}/o/oauth2/v2/auth`,
+        authorization_endpoint:
+          this.authorizationEndpoint ?? `${this.issuer}/o/oauth2/v2/auth`,
         token_endpoint: `${this.issuer}/token`,
         jwks_uri: `${this.issuer}/certs`,
         response_types_supported: ['code'],
