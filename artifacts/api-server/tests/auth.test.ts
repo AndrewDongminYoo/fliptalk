@@ -159,7 +159,7 @@ describe('Google sign-in', () => {
     b.jar.set('__Host-ft_auth', 'forged-token-value');
     const { res } = await b.signIn({ sub: `sub-ok-${runId}` }, '/history/12');
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get('location'), '/history/12');
+    assert.equal(res.headers.get('location'), '/history/12?auth=signed_in');
     const cookie = res.headers
       .getSetCookie()
       .find((c) => c.startsWith('__Host-ft_auth='))!;
@@ -194,7 +194,7 @@ describe('Google sign-in', () => {
     ]) {
       const b = new Browser();
       const { res } = await b.signIn({ sub: `sub-rt-${runId}` }, bad);
-      assert.equal(res.headers.get('location'), '/account', bad);
+      assert.equal(res.headers.get('location'), '/account?auth=signed_in', bad);
     }
   });
 
@@ -340,7 +340,7 @@ describe('Google sign-in', () => {
     const r = await b.req(
       `/api/auth/google/callback?code=${code}&state=${state}`,
     );
-    assert.equal(r.headers.get('location'), '/account');
+    assert.equal(r.headers.get('location'), '/account?auth=signed_in');
     const s = await b.session();
     createdUsers.add(s.body.user.id);
     assert.equal(s.body.authenticated, true);

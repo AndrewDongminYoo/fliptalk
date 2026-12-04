@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -34,13 +34,26 @@ const AUTH_ERRORS: Record<string, string> = {
 
 const DELETE_PHRASE = '계정 삭제';
 
-/** Reads `?auth_error=` once, then removes it so a refresh doesn't repeat it. */
+/**
+ * Reads `?auth_error=` once, records the outcome, then removes it so a
+ * refresh doesn't repeat it.
+ */
 function useAuthErrorFromUrl(): [string | null, () => void] {
   const [code, setCode] = useState<string | null>(() =>
     new URLSearchParams(window.location.search).get('auth_error'),
   );
+  const tracked = useRef(false);
   useEffect(() => {
     if (!code) return;
+    if (!tracked.current) {
+      tracked.current = true;
+      if (code === 'cancelled') trackEvent('sign_in_cancelled');
+      else
+        trackEvent('sign_in_failed', {
+          // Only known codes; never echo arbitrary URL content.
+          error: code in AUTH_ERRORS ? code : 'unknown',
+        });
+    }
     const url = new URL(window.location.href);
     url.searchParams.delete('auth_error');
     window.history.replaceState(window.history.state, '', url);

@@ -17,6 +17,7 @@ import {
   type AuthSession,
 } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 
 /**
  * Client-side identity lifecycle.
@@ -87,6 +88,28 @@ function readStoredIdentity(): string | null {
   }
 }
 
+/**
+ * The sign-in callback appends `?auth=signed_in` to the return path. Record the
+ * completion once the session confirms a signed-in user, then strip the marker
+ * so a refresh or shared link doesn't count it again.
+ */
+function useSignInCompletion(session: AuthSession | null): void {
+  const handled = useRef(false);
+  useEffect(() => {
+    if (handled.current || !session) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('auth') !== 'signed_in') return;
+    handled.current = true;
+    if (session.user) {
+      trackEvent('sign_in_completed', {
+        has_guest_history: session.guestConversationCount > 0,
+      });
+    }
+    url.searchParams.delete('auth');
+    window.history.replaceState(window.history.state, '', url);
+  }, [session]);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const { toast } = useToast();
@@ -111,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : 'guest'
     : null;
   if (session?.expired) expiryObserved = true;
+  useSignInCompletion(session);
   const [applied, setApplied] = useState<string | null>(null);
   const previous = useRef<string | null>(null);
 

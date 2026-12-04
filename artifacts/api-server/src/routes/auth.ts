@@ -270,7 +270,8 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
     sameSite: 'lax',
     path: BROWSER_COOKIE_PATH,
   });
-  res.redirect(303, attempt.returnTo);
+  // Lets the client record a completed sign-in; it strips the marker on load.
+  res.redirect(303, `${attempt.returnTo}?auth=signed_in`);
 });
 
 router.post('/auth/logout', async (req, res): Promise<void> => {
