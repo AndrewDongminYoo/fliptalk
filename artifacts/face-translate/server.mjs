@@ -17,26 +17,41 @@ const mimeTypes = {
   '.woff2': 'font/woff2',
 };
 
-export function privateShell(html) {
+// Metadata for private, per-identity client routes. Generic on purpose: the
+// document server never reads sessions, so no account data can reach HTML.
+const PRIVATE_PAGES = {
+  history: {
+    title: '비공개 대화 기록 | 마주보기 번역',
+    description:
+      '로그인한 Google 계정 또는 이 브라우저의 게스트 기록에 연결된 비공개 대화 기록입니다.',
+  },
+  account: {
+    title: '계정 | 마주보기 번역',
+    description:
+      'Google 계정 로그인 상태와 이 브라우저의 게스트 기록을 관리하는 비공개 페이지입니다.',
+  },
+};
+
+export function privateShell(html, page = PRIVATE_PAGES.history) {
   return html
+    .replace(/<title>.*?<\/title>/s, `<title>${page.title}</title>`)
     .replace(
-      /<title>.*?<\/title>/s,
-      '<title>비공개 대화 기록 | 마주보기 번역</title>',
-    )
-    .replace(
-      /<meta name="robots"[^>]*>/,
+      /<meta\s+name="robots"[^>]*>/,
       '<meta name="robots" content="noindex, nofollow" />',
     )
     .replace(
-      /<meta name="description"[^>]*>/,
-      '<meta name="description" content="이 브라우저의 기기 세션에 연결된 비공개 대화 기록입니다." />',
+      /<meta\s+name="description"[^>]*>/,
+      `<meta name="description" content="${page.description}" />`,
     )
-    .replace(/\s*<meta (?:property="og:[^"]+"|name="twitter:[^"]+")[^>]*>/g, '')
-    .replace(/\s*<link rel="canonical"[^>]*>/g, '')
+    .replace(
+      /\s*<meta\s+(?:property="og:[^"]+"|name="twitter:[^"]+")[^>]*>/g,
+      '',
+    )
+    .replace(/\s*<link\s+rel="canonical"[^>]*>/g, '')
     .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '')
     .replace(
-      '<section id="public-product"',
-      '<section hidden id="public-product"',
+      /<section(\s+)id="public-product"/,
+      '<section hidden$1id="public-product"',
     );
 }
 
@@ -63,17 +78,22 @@ export function createAppServer({ directory = publicDir } = {}) {
     if (pathname.includes('\0') || pathname.includes('\\')) {
       return send(400, 'Bad request', 'text/plain; charset=utf-8');
     }
-    const isHistory = /^\/history(?:\/[^/]+)?\/?$/.test(pathname);
+    const privatePage = /^\/history(?:\/[^/]+)?\/?$/.test(pathname)
+      ? PRIVATE_PAGES.history
+      : /^\/account\/?$/.test(pathname)
+        ? PRIVATE_PAGES.account
+        : null;
     const isHome = pathname === '/';
     res.setHeader('Cache-Control', 'no-cache');
     try {
-      if (isHome || isHistory) {
+      if (isHome || privatePage) {
         const html = await readFile(resolve(directory, 'index.html'), 'utf8');
-        if (isHistory) {
+        if (privatePage) {
           res.setHeader('X-Robots-Tag', 'noindex, nofollow');
           res.setHeader('Cache-Control', 'private, no-store');
+          res.setHeader('Referrer-Policy', 'same-origin');
         }
-        return send(200, isHistory ? privateShell(html) : html);
+        return send(200, privatePage ? privateShell(html, privatePage) : html);
       }
       const file = resolve(directory, `.${pathname}`);
       // Do not expose index.html aliases, dotfiles or directories as public pages.

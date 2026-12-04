@@ -22,17 +22,22 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AuthSession,
   Conversation,
   ConversationDetail,
   ConversationInput,
   ConversationStats,
   ConversationSummary,
   ConversationUpdate,
+  CsrfInput,
   ErrorResponse,
+  GuestImportInput,
+  GuestImportResult,
   HealthStatus,
   Language,
   Message,
   MessageInput,
+  StartGoogleSignInParams,
   TranslationInput,
   TranslationResult,
   TranslationStatus,
@@ -46,6 +51,44 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type Awaited<O> = O extends AwaitedInput<infer T> ? T : never;
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
+
+const getHeaders = (
+  ...sources: (
+    | RequestInit['headers']
+    | Record<
+        string,
+        string | number | boolean | bigint | readonly string[] | undefined
+      >
+  )[]
+) => {
+  const seen = new Set<string>();
+  const layers: [string, string | readonly string[]][][] = [];
+  for (const source of sources.reverse()) {
+    if (!source) continue;
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<
+              string | number | boolean | bigint | readonly string[] | undefined
+            >(source);
+    const layer: [string, string | readonly string[]][] = [];
+    for (const [name, value] of entries) {
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === 'object' ? value : String(value)]);
+    }
+    for (const [name] of layer) seen.add(name.toLowerCase());
+    layers.push(layer);
+  }
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit['headers'],
+    Record<string, unknown>
+  >;
+};
 
 const withQueryKey = <T extends object, K>(
   query: T,
@@ -115,6 +158,10 @@ export type HealthCheckQueryResult = NonNullable<
 >;
 export type HealthCheckQueryError = ErrorType<unknown>;
 
+/**
+ * Returns server health status
+ * @summary Health check
+ */
 export function useHealthCheck<
   TData = Awaited<ReturnType<typeof healthCheck>>,
   TError = ErrorType<unknown>,
@@ -137,6 +184,10 @@ export function useHealthCheck<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/**
+ * Returns server health status
+ * @summary Health check
+ */
 export function useHealthCheck<
   TData = Awaited<ReturnType<typeof healthCheck>>,
   TError = ErrorType<unknown>,
@@ -159,6 +210,10 @@ export function useHealthCheck<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/**
+ * Returns server health status
+ * @summary Health check
+ */
 export function useHealthCheck<
   TData = Awaited<ReturnType<typeof healthCheck>>,
   TError = ErrorType<unknown>,
@@ -174,9 +229,9 @@ export function useHealthCheck<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
+ * Returns server health status
  * @summary Health check
  */
-
 export function useHealthCheck<
   TData = Awaited<ReturnType<typeof healthCheck>>,
   TError = ErrorType<unknown>,
@@ -254,6 +309,7 @@ export type GetTranslationStatusQueryResult = NonNullable<
 >;
 export type GetTranslationStatusQueryError = ErrorType<unknown>;
 
+/** @summary Whether the DeepL key is configured and remaining usage */
 export function useGetTranslationStatus<
   TData = Awaited<ReturnType<typeof getTranslationStatus>>,
   TError = ErrorType<unknown>,
@@ -280,6 +336,7 @@ export function useGetTranslationStatus<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Whether the DeepL key is configured and remaining usage */
 export function useGetTranslationStatus<
   TData = Awaited<ReturnType<typeof getTranslationStatus>>,
   TError = ErrorType<unknown>,
@@ -306,6 +363,7 @@ export function useGetTranslationStatus<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Whether the DeepL key is configured and remaining usage */
 export function useGetTranslationStatus<
   TData = Awaited<ReturnType<typeof getTranslationStatus>>,
   TError = ErrorType<unknown>,
@@ -324,10 +382,7 @@ export function useGetTranslationStatus<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
-/**
- * @summary Whether the DeepL key is configured and remaining usage
- */
-
+/** @summary Whether the DeepL key is configured and remaining usage */
 export function useGetTranslationStatus<
   TData = Awaited<ReturnType<typeof getTranslationStatus>>,
   TError = ErrorType<unknown>,
@@ -405,6 +460,7 @@ export type ListLanguagesQueryResult = NonNullable<
 >;
 export type ListLanguagesQueryError = ErrorType<unknown>;
 
+/** @summary Languages supported for the conversation */
 export function useListLanguages<
   TData = Awaited<ReturnType<typeof listLanguages>>,
   TError = ErrorType<unknown>,
@@ -427,6 +483,7 @@ export function useListLanguages<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Languages supported for the conversation */
 export function useListLanguages<
   TData = Awaited<ReturnType<typeof listLanguages>>,
   TError = ErrorType<unknown>,
@@ -449,6 +506,7 @@ export function useListLanguages<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Languages supported for the conversation */
 export function useListLanguages<
   TData = Awaited<ReturnType<typeof listLanguages>>,
   TError = ErrorType<unknown>,
@@ -463,10 +521,7 @@ export function useListLanguages<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
-/**
- * @summary Languages supported for the conversation
- */
-
+/** @summary Languages supported for the conversation */
 export function useListLanguages<
   TData = Awaited<ReturnType<typeof listLanguages>>,
   TError = ErrorType<unknown>,
@@ -502,34 +557,13 @@ export const translateText = async (
   translationInput: TranslationInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<TranslationResult> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit['headers']>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<TranslationResult>(getTranslateTextUrl(), {
     ...options,
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
     body: JSON.stringify(translationInput),
   });
 };
@@ -583,9 +617,7 @@ export type TranslateTextMutationVariables = {
   data: BodyType<TranslationInput>;
 };
 
-/**
- * @summary Translate a draft utterance via DeepL
- */
+/** @summary Translate a draft utterance via DeepL */
 export const useTranslateText = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
@@ -662,6 +694,7 @@ export type ListConversationsQueryResult = NonNullable<
 >;
 export type ListConversationsQueryError = ErrorType<unknown>;
 
+/** @summary List past conversations, newest first */
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
   TError = ErrorType<unknown>,
@@ -688,6 +721,7 @@ export function useListConversations<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary List past conversations, newest first */
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
   TError = ErrorType<unknown>,
@@ -714,6 +748,7 @@ export function useListConversations<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary List past conversations, newest first */
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
   TError = ErrorType<unknown>,
@@ -732,10 +767,7 @@ export function useListConversations<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
-/**
- * @summary List past conversations, newest first
- */
-
+/** @summary List past conversations, newest first */
 export function useListConversations<
   TData = Awaited<ReturnType<typeof listConversations>>,
   TError = ErrorType<unknown>,
@@ -775,34 +807,13 @@ export const createConversation = async (
   conversationInput: ConversationInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<Conversation> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit['headers']>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<Conversation>(getCreateConversationUrl(), {
     ...options,
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
     body: JSON.stringify(conversationInput),
   });
 };
@@ -857,9 +868,7 @@ export type CreateConversationMutationVariables = {
   data: BodyType<ConversationInput>;
 };
 
-/**
- * @summary Start a new conversation
- */
+/** @summary Start a new conversation */
 export const useCreateConversation = <
   TError = ErrorType<unknown>,
   TContext = unknown,
@@ -939,6 +948,7 @@ export type GetConversationStatsQueryResult = NonNullable<
 >;
 export type GetConversationStatsQueryError = ErrorType<unknown>;
 
+/** @summary Overall usage stats */
 export function useGetConversationStats<
   TData = Awaited<ReturnType<typeof getConversationStats>>,
   TError = ErrorType<unknown>,
@@ -965,6 +975,7 @@ export function useGetConversationStats<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Overall usage stats */
 export function useGetConversationStats<
   TData = Awaited<ReturnType<typeof getConversationStats>>,
   TError = ErrorType<unknown>,
@@ -991,6 +1002,7 @@ export function useGetConversationStats<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Overall usage stats */
 export function useGetConversationStats<
   TData = Awaited<ReturnType<typeof getConversationStats>>,
   TError = ErrorType<unknown>,
@@ -1009,10 +1021,7 @@ export function useGetConversationStats<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
-/**
- * @summary Overall usage stats
- */
-
+/** @summary Overall usage stats */
 export function useGetConversationStats<
   TData = Awaited<ReturnType<typeof getConversationStats>>,
   TError = ErrorType<unknown>,
@@ -1103,6 +1112,7 @@ export type GetConversationQueryResult = NonNullable<
 >;
 export type GetConversationQueryError = ErrorType<ErrorResponse>;
 
+/** @summary Get a conversation with its approved messages in chronological order */
 export function useGetConversation<
   TData = Awaited<ReturnType<typeof getConversation>>,
   TError = ErrorType<ErrorResponse>,
@@ -1130,6 +1140,7 @@ export function useGetConversation<
 ): DefinedUseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Get a conversation with its approved messages in chronological order */
 export function useGetConversation<
   TData = Awaited<ReturnType<typeof getConversation>>,
   TError = ErrorType<ErrorResponse>,
@@ -1157,6 +1168,7 @@ export function useGetConversation<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
+/** @summary Get a conversation with its approved messages in chronological order */
 export function useGetConversation<
   TData = Awaited<ReturnType<typeof getConversation>>,
   TError = ErrorType<ErrorResponse>,
@@ -1176,10 +1188,7 @@ export function useGetConversation<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 };
-/**
- * @summary Get a conversation with its approved messages in chronological order
- */
-
+/** @summary Get a conversation with its approved messages in chronological order */
 export function useGetConversation<
   TData = Awaited<ReturnType<typeof getConversation>>,
   TError = ErrorType<ErrorResponse>,
@@ -1221,34 +1230,13 @@ export const updateConversation = async (
   conversationUpdate: ConversationUpdate,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<Conversation> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit['headers']>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<Conversation>(getUpdateConversationUrl(id), {
     ...options,
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
     body: JSON.stringify(conversationUpdate),
   });
 };
@@ -1304,9 +1292,7 @@ export type UpdateConversationMutationVariables = {
   data: BodyType<ConversationUpdate>;
 };
 
-/**
- * @summary Change languages or title of a conversation
- */
+/** @summary Change languages or title of a conversation */
 export const useUpdateConversation = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
@@ -1398,9 +1384,7 @@ export type DeleteConversationMutationResult = NonNullable<
 export type DeleteConversationMutationError = ErrorType<unknown>;
 export type DeleteConversationMutationVariables = { id: number };
 
-/**
- * @summary Delete a conversation and its messages
- */
+/** @summary Delete a conversation and its messages */
 export const useDeleteConversation = <
   TError = ErrorType<unknown>,
   TContext = unknown,
@@ -1439,34 +1423,13 @@ export const addMessage = async (
   messageInput: MessageInput,
   options?: Parameters<typeof customFetch>[1],
 ): Promise<Message> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit['headers']>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return customFetch<Message>(getAddMessageUrl(id), {
     ...options,
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...getHeaders(options?.headers),
-    },
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
     body: JSON.stringify(messageInput),
   });
 };
@@ -1521,9 +1484,7 @@ export type AddMessageMutationVariables = {
   data: BodyType<MessageInput>;
 };
 
-/**
- * @summary Record a speaker-approved message (passes it to the other side)
- */
+/** @summary Record a speaker-approved message (passes it to the other side) */
 export const useAddMessage = <
   TError = ErrorType<ErrorResponse>,
   TContext = unknown,
@@ -1545,4 +1506,677 @@ export const useAddMessage = <
   TContext
 > => {
   return useMutation(getAddMessageMutationOptions(options), queryClient);
+};
+
+export const getGetAuthSessionUrl = () => {
+  return `/api/auth/session`;
+};
+
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export const getAuthSession = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<AuthSession> => {
+  return customFetch<AuthSession>(getGetAuthSessionUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetAuthSessionQueryKey = () => {
+  return [`/api/auth/session`] as const;
+};
+
+export const getGetAuthSessionQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAuthSession>>,
+  TError = ErrorType<unknown>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAuthSessionQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuthSession>>> = ({
+    signal,
+  }) => getAuthSession({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAuthSession>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAuthSessionQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAuthSession>>
+>;
+export type GetAuthSessionQueryError = ErrorType<unknown>;
+
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export function useGetAuthSession<
+  TData = Awaited<ReturnType<typeof getAuthSession>>,
+  TError = ErrorType<unknown>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuthSession>>,
+          TError,
+          Awaited<ReturnType<typeof getAuthSession>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export function useGetAuthSession<
+  TData = Awaited<ReturnType<typeof getAuthSession>>,
+  TError = ErrorType<unknown>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAuthSession>>,
+          TError,
+          Awaited<ReturnType<typeof getAuthSession>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export function useGetAuthSession<
+  TData = Awaited<ReturnType<typeof getAuthSession>>,
+  TError = ErrorType<unknown>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export function useGetAuthSession<
+  TData = Awaited<ReturnType<typeof getAuthSession>>,
+  TError = ErrorType<unknown>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAuthSessionQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getStartGoogleSignInUrl = (params?: StartGoogleSignInParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/auth/google/start?${stringifiedParams}`
+    : `/api/auth/google/start`;
+};
+
+/**
+ * @summary Begin Google sign-in (top-level browser navigation, not fetch)
+ */
+export const startGoogleSignIn = async (
+  params?: StartGoogleSignInParams,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<unknown> => {
+  return customFetch<unknown>(getStartGoogleSignInUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getStartGoogleSignInQueryKey = (
+  params?: StartGoogleSignInParams,
+) => {
+  return [`/api/auth/google/start`, ...(params ? [params] : [])] as const;
+};
+
+export const getStartGoogleSignInQueryOptions = <
+  TData = Awaited<ReturnType<typeof startGoogleSignIn>>,
+  TError = ErrorType<void>,
+>(
+  params?: StartGoogleSignInParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startGoogleSignIn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getStartGoogleSignInQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof startGoogleSignIn>>
+  > = ({ signal }) => startGoogleSignIn(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof startGoogleSignIn>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StartGoogleSignInQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startGoogleSignIn>>
+>;
+export type StartGoogleSignInQueryError = ErrorType<void>;
+
+/** @summary Begin Google sign-in (top-level browser navigation, not fetch) */
+export function useStartGoogleSignIn<
+  TData = Awaited<ReturnType<typeof startGoogleSignIn>>,
+  TError = ErrorType<void>,
+>(
+  params: undefined | StartGoogleSignInParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startGoogleSignIn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startGoogleSignIn>>,
+          TError,
+          Awaited<ReturnType<typeof startGoogleSignIn>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Begin Google sign-in (top-level browser navigation, not fetch) */
+export function useStartGoogleSignIn<
+  TData = Awaited<ReturnType<typeof startGoogleSignIn>>,
+  TError = ErrorType<void>,
+>(
+  params?: StartGoogleSignInParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startGoogleSignIn>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startGoogleSignIn>>,
+          TError,
+          Awaited<ReturnType<typeof startGoogleSignIn>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Begin Google sign-in (top-level browser navigation, not fetch) */
+export function useStartGoogleSignIn<
+  TData = Awaited<ReturnType<typeof startGoogleSignIn>>,
+  TError = ErrorType<void>,
+>(
+  params?: StartGoogleSignInParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startGoogleSignIn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Begin Google sign-in (top-level browser navigation, not fetch) */
+export function useStartGoogleSignIn<
+  TData = Awaited<ReturnType<typeof startGoogleSignIn>>,
+  TError = ErrorType<void>,
+>(
+  params?: StartGoogleSignInParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startGoogleSignIn>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getStartGoogleSignInQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGoogleSignInCallbackUrl = () => {
+  return `/api/auth/google/callback`;
+};
+
+/**
+ * @summary Google redirect target; validates state, PKCE and nonce and creates a session
+ */
+export const googleSignInCallback = async (
+  options?: Parameters<typeof customFetch>[1],
+): Promise<unknown> => {
+  return customFetch<unknown>(getGoogleSignInCallbackUrl(), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGoogleSignInCallbackQueryKey = () => {
+  return [`/api/auth/google/callback`] as const;
+};
+
+export const getGoogleSignInCallbackQueryOptions = <
+  TData = Awaited<ReturnType<typeof googleSignInCallback>>,
+  TError = ErrorType<void>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof googleSignInCallback>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGoogleSignInCallbackQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof googleSignInCallback>>
+  > = ({ signal }) => googleSignInCallback({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof googleSignInCallback>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GoogleSignInCallbackQueryResult = NonNullable<
+  Awaited<ReturnType<typeof googleSignInCallback>>
+>;
+export type GoogleSignInCallbackQueryError = ErrorType<void>;
+
+/** @summary Google redirect target; validates state, PKCE and nonce and creates a session */
+export function useGoogleSignInCallback<
+  TData = Awaited<ReturnType<typeof googleSignInCallback>>,
+  TError = ErrorType<void>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof googleSignInCallback>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleSignInCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleSignInCallback>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Google redirect target; validates state, PKCE and nonce and creates a session */
+export function useGoogleSignInCallback<
+  TData = Awaited<ReturnType<typeof googleSignInCallback>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof googleSignInCallback>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof googleSignInCallback>>,
+          TError,
+          Awaited<ReturnType<typeof googleSignInCallback>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Google redirect target; validates state, PKCE and nonce and creates a session */
+export function useGoogleSignInCallback<
+  TData = Awaited<ReturnType<typeof googleSignInCallback>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof googleSignInCallback>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/** @summary Google redirect target; validates state, PKCE and nonce and creates a session */
+export function useGoogleSignInCallback<
+  TData = Awaited<ReturnType<typeof googleSignInCallback>>,
+  TError = ErrorType<void>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof googleSignInCallback>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGoogleSignInCallbackQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getLogoutUrl = () => {
+  return `/api/auth/logout`;
+};
+
+/**
+ * @summary Revoke the current account session
+ */
+export const logout = async (
+  csrfInput: CsrfInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<void> => {
+  return customFetch<void>(getLogoutUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
+    body: JSON.stringify(csrfInput),
+  });
+};
+
+export const getLogoutMutationKey = () => ['logout'] as const;
+
+export const getLogoutMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof logout>>,
+    TError,
+    LogoutMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  LogoutMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLogoutMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof logout>>,
+    LogoutMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return logout(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type LogoutMutationResult = NonNullable<
+  Awaited<ReturnType<typeof logout>>
+>;
+export type LogoutMutationBody = BodyType<CsrfInput>;
+export type LogoutMutationError = ErrorType<ErrorResponse>;
+export type LogoutMutationVariables = { data: BodyType<CsrfInput> };
+
+/** @summary Revoke the current account session */
+export const useLogout = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof logout>>,
+      TError,
+      LogoutMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof logout>>,
+  TError,
+  LogoutMutationVariables,
+  TContext
+> => {
+  return useMutation(getLogoutMutationOptions(options), queryClient);
+};
+
+export const getImportGuestHistoryUrl = () => {
+  return `/api/auth/import-guest-history`;
+};
+
+/**
+ * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
+ */
+export const importGuestHistory = async (
+  guestImportInput: GuestImportInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<GuestImportResult> => {
+  return customFetch<GuestImportResult>(getImportGuestHistoryUrl(), {
+    ...options,
+    method: 'POST',
+    headers: getHeaders(
+      { 'Content-Type': 'application/json' },
+      options?.headers,
+    ),
+    body: JSON.stringify(guestImportInput),
+  });
+};
+
+export const getImportGuestHistoryMutationKey = () =>
+  ['importGuestHistory'] as const;
+
+export const getImportGuestHistoryMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof importGuestHistory>>,
+    TError,
+    ImportGuestHistoryMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof importGuestHistory>>,
+  TError,
+  ImportGuestHistoryMutationVariables,
+  TContext
+> => {
+  const mutationKey = getImportGuestHistoryMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      'mutationKey' in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof importGuestHistory>>,
+    ImportGuestHistoryMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return importGuestHistory(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ImportGuestHistoryMutationResult = NonNullable<
+  Awaited<ReturnType<typeof importGuestHistory>>
+>;
+export type ImportGuestHistoryMutationBody = BodyType<GuestImportInput>;
+export type ImportGuestHistoryMutationError = ErrorType<ErrorResponse>;
+export type ImportGuestHistoryMutationVariables = {
+  data: BodyType<GuestImportInput>;
+};
+
+/** @summary Move this browser's guest conversations into the signed-in account (explicit consent required) */
+export const useImportGuestHistory = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof importGuestHistory>>,
+      TError,
+      ImportGuestHistoryMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof importGuestHistory>>,
+  TError,
+  ImportGuestHistoryMutationVariables,
+  TContext
+> => {
+  return useMutation(
+    getImportGuestHistoryMutationOptions(options),
+    queryClient,
+  );
 };

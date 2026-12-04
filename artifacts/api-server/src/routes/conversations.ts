@@ -1,5 +1,5 @@
 import { Router, type IRouter } from 'express';
-import { and, asc, desc, eq, sql, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, sql, inArray, isNull } from 'drizzle-orm';
 import { db, conversationsTable, messagesTable } from '@workspace/db';
 import {
   AddMessageBody,
@@ -16,19 +16,39 @@ import {
   UpdateConversationParams,
   UpdateConversationResponse,
 } from '@workspace/api-zod';
-import { getOwnerId, persistOwnerCookie } from '../middlewares/session';
+import {
+  getOwner,
+  persistOwnerCookie,
+  privateNoStore,
+  rejectExpiredSession,
+  type Owner,
+} from '../middlewares/session';
 
 const router: IRouter = Router();
+router.use('/conversations', privateNoStore, rejectExpiredSession);
 
-const owned = (ownerId: string, id: number) =>
-  and(eq(conversationsTable.id, id), eq(conversationsTable.ownerId, ownerId));
+/**
+ * Every conversation query is scoped by this filter. Account rows are matched
+ * by user id; guest rows by the guest id *and* the absence of an account, so a
+ * row can never be reachable by both. Legacy rows (both NULL) match neither.
+ */
+const ownedBy = (owner: Owner) =>
+  owner.kind === 'user'
+    ? eq(conversationsTable.userId, owner.userId)
+    : and(
+        eq(conversationsTable.ownerId, owner.ownerId),
+        isNull(conversationsTable.userId),
+      );
+
+const owned = (owner: Owner, id: number) =>
+  and(eq(conversationsTable.id, id), ownedBy(owner));
 
 router.get('/conversations', async (req, res): Promise<void> => {
-  const ownerId = getOwnerId(req);
+  const owner = getOwner(req);
   const convs = await db
     .select()
     .from(conversationsTable)
-    .where(eq(conversationsTable.ownerId, ownerId))
+    .where(ownedBy(owner))
     .orderBy(desc(conversationsTable.updatedAt));
   const ids = convs.map((c) => c.id);
   const counts = ids.length
@@ -71,25 +91,27 @@ router.post('/conversations', async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const owner = getOwner(req);
   const [conv] = await db
     .insert(conversationsTable)
     .values({
-      ownerId: getOwnerId(req),
+      ownerId: owner.kind === 'guest' ? owner.ownerId : null,
+      userId: owner.kind === 'user' ? owner.userId : null,
       topLang: parsed.data.topLang,
       bottomLang: parsed.data.bottomLang,
       title: parsed.data.title ?? null,
     })
     .returning();
-  persistOwnerCookie(req, res);
+  if (owner.kind === 'guest') persistOwnerCookie(req, res);
   res.status(201).json(CreateConversationResponse.parse(conv));
 });
 
 router.get('/conversations/stats', async (req, res): Promise<void> => {
-  const ownerId = getOwnerId(req);
+  const owner = getOwner(req);
   const [convCount] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(conversationsTable)
-    .where(eq(conversationsTable.ownerId, ownerId));
+    .where(ownedBy(owner));
   const [msgCount] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(messagesTable)
@@ -97,7 +119,7 @@ router.get('/conversations/stats', async (req, res): Promise<void> => {
       conversationsTable,
       eq(messagesTable.conversationId, conversationsTable.id),
     )
-    .where(eq(conversationsTable.ownerId, ownerId));
+    .where(ownedBy(owner));
   const pairs = await db
     .select({
       topLang: conversationsTable.topLang,
@@ -105,7 +127,7 @@ router.get('/conversations/stats', async (req, res): Promise<void> => {
       count: sql<number>`count(*)::int`,
     })
     .from(conversationsTable)
-    .where(eq(conversationsTable.ownerId, ownerId))
+    .where(ownedBy(owner))
     .groupBy(conversationsTable.topLang, conversationsTable.bottomLang)
     .orderBy(desc(sql`count(*)`))
     .limit(5);
@@ -127,7 +149,7 @@ router.get('/conversations/:id', async (req, res): Promise<void> => {
   const [conv] = await db
     .select()
     .from(conversationsTable)
-    .where(owned(getOwnerId(req), params.data.id));
+    .where(owned(getOwner(req), params.data.id));
   if (!conv) {
     res.status(404).json({ error: 'Conversation not found' });
     return;
@@ -154,7 +176,7 @@ router.patch('/conversations/:id', async (req, res): Promise<void> => {
   const [conv] = await db
     .update(conversationsTable)
     .set({ ...parsed.data, updatedAt: new Date() })
-    .where(owned(getOwnerId(req), params.data.id))
+    .where(owned(getOwner(req), params.data.id))
     .returning();
   if (!conv) {
     res.status(404).json({ error: 'Conversation not found' });
@@ -171,7 +193,7 @@ router.delete('/conversations/:id', async (req, res): Promise<void> => {
   }
   const deleted = await db
     .delete(conversationsTable)
-    .where(owned(getOwnerId(req), params.data.id))
+    .where(owned(getOwner(req), params.data.id))
     .returning({ id: conversationsTable.id });
   if (deleted.length === 0) {
     res.status(404).json({ error: 'Conversation not found' });
@@ -194,7 +216,7 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
   const [conv] = await db
     .update(conversationsTable)
     .set({ updatedAt: new Date() })
-    .where(owned(getOwnerId(req), params.data.id))
+    .where(owned(getOwner(req), params.data.id))
     .returning();
   if (!conv) {
     res.status(404).json({ error: 'Conversation not found' });

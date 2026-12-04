@@ -5,15 +5,25 @@ import {
   integer,
   timestamp,
   index,
+  check,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { usersTable } from './auth';
 
 export const conversationsTable = pgTable(
   'conversations',
   {
     id: serial('id').primaryKey(),
-    // Opaque device-session id of the owner; every query is scoped by it.
-    // Legacy rows created before ownership existed have NULL and are unreachable.
+    // Exactly one of ownerId / userId identifies the owner:
+    // - ownerId: opaque anonymous guest (device-session) id from the signed cookie.
+    // - userId: Google account that owns the row (created signed in, or imported
+    //   from a guest with explicit consent, which clears ownerId).
+    // Legacy rows created before ownership existed have both NULL and are
+    // unreachable; they are never claimed by an import.
     ownerId: text('owner_id'),
+    userId: integer('user_id').references(() => usersTable.id, {
+      onDelete: 'cascade',
+    }),
     title: text('title'),
     topLang: text('top_lang').notNull(),
     bottomLang: text('bottom_lang').notNull(),
@@ -24,7 +34,14 @@ export const conversationsTable = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index('conversations_owner_idx').on(t.ownerId, t.updatedAt)],
+  (t) => [
+    index('conversations_owner_idx').on(t.ownerId, t.updatedAt),
+    index('conversations_user_idx').on(t.userId, t.updatedAt),
+    check(
+      'conversations_single_owner_ck',
+      sql`${t.ownerId} IS NULL OR ${t.userId} IS NULL`,
+    ),
+  ],
 );
 
 export const messagesTable = pgTable(

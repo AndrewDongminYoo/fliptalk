@@ -20,6 +20,14 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
     await page.route('**/api/**', async (route) => {
       const path = new URL(route.request().url()).pathname;
       const responses = {
+        '/api/auth/session': {
+          authenticated: false,
+          googleConfigured: true,
+          expired: false,
+          user: null,
+          csrfToken: null,
+          guestConversationCount: 0,
+        },
         '/api/translation/status': { configured: true },
         '/api/translation/languages': [
           {

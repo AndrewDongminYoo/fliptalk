@@ -11,6 +11,48 @@ export interface HealthStatus {
 
 export interface ErrorResponse {
   error: string;
+  /** Machine-readable reason, e.g. session_expired, csrf_failed, consent_required */
+  code?: string;
+}
+
+export interface AuthUser {
+  id: number;
+  /** @nullable */
+  email: string | null;
+  /** @nullable */
+  name: string | null;
+  /** @nullable */
+  picture: string | null;
+}
+
+export interface AuthSession {
+  authenticated: boolean;
+  /** Whether Google sign-in is available on this server */
+  googleConfigured: boolean;
+  /** A session cookie was sent but is no longer valid */
+  expired: boolean;
+  user: AuthUser | null;
+  /**
+   * Required in the body of logout and import requests while signed in
+   * @nullable
+   */
+  csrfToken: string | null;
+  /** Number of this browser's guest conversations that could be imported (0 when signed out) */
+  guestConversationCount: number;
+}
+
+export interface CsrfInput {
+  csrfToken: string;
+}
+
+export interface GuestImportInput {
+  csrfToken: string;
+  /** Must be true; the user explicitly agreed to move this browser's guest history into the account */
+  consent: boolean;
+}
+
+export interface GuestImportResult {
+  imported: number;
 }
 
 export interface TranslationStatus {
@@ -117,3 +159,8 @@ export interface ConversationStats {
   totalMessages: number;
   topLanguagePairs: ConversationStatsTopLanguagePairsItem[];
 }
+
+export type StartGoogleSignInParams = {
+  /** Same-origin path to return to; only allowlisted app paths are honoured. */
+  returnTo?: string;
+};

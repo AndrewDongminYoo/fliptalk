@@ -42,10 +42,14 @@ export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem);
 /**
  * @summary Translate a draft utterance via DeepL
  */
+export const translateTextBodyTextMin = 1;
 export const translateTextBodyTextMax = 5000;
 
 export const TranslateTextBody = zod.object({
-  text: zod.string().min(1).max(translateTextBodyTextMax),
+  text: zod
+    .string()
+    .min(translateTextBodyTextMin)
+    .max(translateTextBodyTextMax),
   sourceLang: zod.string(),
   targetLang: zod.string(),
 });
@@ -193,10 +197,14 @@ export const AddMessageParams = zod.object({
   id: zod.coerce.number().int(),
 });
 
+export const addMessageBodyOriginalTextMin = 1;
+
+export const addMessageBodyTranslatedTextMin = 1;
+
 export const AddMessageBody = zod.object({
   speaker: zod.enum(['top', 'bottom']),
-  originalText: zod.string().min(1),
-  translatedText: zod.string().min(1),
+  originalText: zod.string().min(addMessageBodyOriginalTextMin),
+  translatedText: zod.string().min(addMessageBodyTranslatedTextMin),
   sourceLang: zod.string(),
   targetLang: zod.string(),
 });
@@ -210,4 +218,82 @@ export const AddMessageResponse = zod.object({
   sourceLang: zod.string(),
   targetLang: zod.string(),
   createdAt: zod.coerce.date(),
+});
+
+/**
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * @summary Current identity (Google account or anonymous guest)
+ */
+export const GetAuthSessionResponse = zod.object({
+  authenticated: zod.boolean(),
+  googleConfigured: zod
+    .boolean()
+    .describe('Whether Google sign-in is available on this server'),
+  expired: zod
+    .boolean()
+    .describe('A session cookie was sent but is no longer valid'),
+  user: zod.union([
+    zod.object({
+      id: zod.int(),
+      email: zod.string().nullable(),
+      name: zod.string().nullable(),
+      picture: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
+  csrfToken: zod
+    .string()
+    .nullable()
+    .describe(
+      'Required in the body of logout and import requests while signed in',
+    ),
+  guestConversationCount: zod
+    .int()
+    .describe(
+      "Number of this browser's guest conversations that could be imported (0 when signed out)",
+    ),
+});
+
+/**
+ * @summary Begin Google sign-in (top-level browser navigation, not fetch)
+ */
+export const StartGoogleSignInQueryParams = zod.object({
+  returnTo: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      'Same-origin path to return to; only allowlisted app paths are honoured.',
+    ),
+});
+
+export const StartGoogleSignInResponse = zod.void();
+
+/**
+ * @summary Google redirect target; validates state, PKCE and nonce and creates a session
+ */
+export const GoogleSignInCallbackResponse = zod.void();
+
+/**
+ * @summary Revoke the current account session
+ */
+export const LogoutBody = zod.object({
+  csrfToken: zod.string(),
+});
+
+export const LogoutResponse = zod.void();
+
+/**
+ * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
+ */
+export const ImportGuestHistoryBody = zod.object({
+  csrfToken: zod.string(),
+  consent: zod
+    .boolean()
+    .describe(
+      "Must be true; the user explicitly agreed to move this browser's guest history into the account",
+    ),
+});
+
+export const ImportGuestHistoryResponse = zod.object({
+  imported: zod.int(),
 });

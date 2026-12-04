@@ -104,7 +104,10 @@ test('contrast fixes remain applied to the affected rendered states', () => {
 
 test("transcript uses a named modal with the library's focus and dismissal management", () => {
   const page = read('../src/pages/conversation.tsx');
-  assert.match(page, /import \* as Dialog from "@radix-ui\/react-dialog"/);
+  assert.match(
+    page,
+    /import \* as Dialog from ['"]@radix-ui\/react-dialog['"]/,
+  );
   assert.match(page, /<Dialog\.Root open=\{sheet\} onOpenChange=\{setSheet\}>/);
   for (const part of [
     'Trigger',

@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import * as Dialog from '@radix-ui/react-dialog';
-import { History, Plus, ScrollText, X, KeyRound } from 'lucide-react';
+import {
+  History,
+  Plus,
+  ScrollText,
+  X,
+  KeyRound,
+  UserRound,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useGetTranslationStatus,
@@ -17,11 +24,12 @@ import {
 import { HalfPanel } from '@/components/half-panel';
 import { Transcript } from '@/components/transcript';
 import { trackEvent } from '@/lib/analytics';
-
-const KEY = 'maju.activeConversationId';
+import { ACTIVE_CONVERSATION_KEY as KEY, useAuth } from '@/lib/auth';
 
 export default function ConversationPage() {
   const qc = useQueryClient();
+  const auth = useAuth();
+  const isCurrentIdentity = auth.useIsCurrentIdentity();
   const [activeId, setActiveId] = useState<number>(
     () => Number(localStorage.getItem(KEY)) || 0,
   );
@@ -54,6 +62,9 @@ export default function ConversationPage() {
       { data: { topLang, bottomLang } },
       {
         onSuccess: (c) => {
+          // A response that arrives after a sign-out/switch belongs to the
+          // previous identity and must not be remembered.
+          if (!isCurrentIdentity()) return;
           localStorage.setItem(KEY, String(c.id));
           setActiveId(c.id);
           trackEvent('conversation_started', {
@@ -202,6 +213,18 @@ export default function ConversationPage() {
                   <ScrollText className="size-4" />
                 </button>
               </Dialog.Trigger>
+              <Link
+                href="/account"
+                data-testid="link-account"
+                className="size-11 grid place-items-center rounded-full hover:bg-muted"
+                aria-label={
+                  auth.session?.user
+                    ? `계정: ${auth.session.user.name ?? auth.session.user.email ?? 'Google'} 로그인됨`
+                    : '계정: 게스트로 사용 중'
+                }
+              >
+                <UserRound className="size-4" />
+              </Link>
               <Link
                 href="/history"
                 data-testid="link-history"

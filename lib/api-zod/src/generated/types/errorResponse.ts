@@ -8,4 +8,6 @@
 
 export interface ErrorResponse {
   error: string;
+  /** Machine-readable reason, e.g. session_expired, csrf_failed, consent_required */
+  code?: string;
 }

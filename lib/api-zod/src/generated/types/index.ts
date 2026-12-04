@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './authSession';
+export * from './authUser';
 export * from './conversation';
 export * from './conversationDetail';
 export * from './conversationInput';
@@ -13,12 +15,16 @@ export * from './conversationStats';
 export * from './conversationStatsTopLanguagePairsItem';
 export * from './conversationSummary';
 export * from './conversationUpdate';
+export * from './csrfInput';
 export * from './errorResponse';
+export * from './guestImportInput';
+export * from './guestImportResult';
 export * from './healthStatus';
 export * from './language';
 export * from './message';
 export * from './messageInput';
 export * from './speaker';
+export * from './startGoogleSignInParams';
 export * from './translationInput';
 export * from './translationResult';
 export * from './translationStatus';

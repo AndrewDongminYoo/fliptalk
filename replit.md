@@ -29,9 +29,26 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
 
 ## Architecture decisions
 
-- No user accounts: each browser gets an anonymous device session (signed httpOnly `ft_sid` cookie, needs `SESSION_SECRET`). All conversation queries are scoped to that owner id; legacy rows with NULL `owner_id` are unreachable.
+- Optional Google accounts (OIDC via `openid-client`, server-side auth code + PKCE + nonce + state). Signing in is never required: guests translate and keep browser-local history.
+  - Guest owner: anonymous signed httpOnly `ft_sid` cookie (needs `SESSION_SECRET`) → `conversations.owner_id`.
+  - Account owner: DB-backed session (`auth_sessions`, only sha256 of the opaque token stored, 30-day expiry, revocable) in cookie `__Host-ft_auth` → `conversations.user_id`. A row has at most one of the two (check constraint); legacy rows with both NULL are unreachable and never claimed.
+  - Server resolves the account first, then the guest cookie. An expired/forged account cookie makes conversation routes return 401 `session_expired` (no silent guest fallback); only `/api/auth/session` and logout clear it.
+  - Guest → account import happens only via `POST /api/auth/import-guest-history` with `consent: true` + CSRF token; logout and import also require same-origin `Origin`.
+  - Client `AuthProvider` clears React Query cache, mutations, remembered conversation id and remounts pages on any identity change (incl. other tabs via `storage` event).
+- Schema changes are additive; roll out with `pnpm --filter @workspace/db run push` (never reset data).
 - CORS is restricted to the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`).
 - `/api/translate` is rate limited in memory per session, per IP, and by a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`, default 200k). `/api/translation/status` never exposes DeepL usage numbers.
+
+## Google sign-in setup
+
+1. Google Cloud Console → APIs & Services → OAuth consent screen: External, app name "마주보기 번역", scopes `openid`, `email`, `profile` only.
+2. Credentials → Create OAuth client ID → Web application. Authorized redirect URIs (exact):
+   - Development: `https://<REPLIT_DEV_DOMAIN>/api/auth/google/callback`
+   - Deployed: `https://flip-talk-translator.replit.app/api/auth/google/callback` (plus any custom domain)
+3. Add secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` through the workspace Secrets tool.
+4. Optional env `AUTH_PUBLIC_ORIGIN` (e.g. `https://flip-talk-translator.replit.app`) pins the canonical origin used for the redirect URI; otherwise the deployment's first `REPLIT_DOMAINS` entry (production) or `REPLIT_DEV_DOMAIN` (development) is used. Sign-in starts on another host are redirected to it.
+- Without the secrets, `/account` shows "아직 준비 중" and `/api/auth/google/start` redirects back with `auth_error=unconfigured`; translation is unaffected.
+- Tests: `pnpm --filter @workspace/api-server test` (fake OIDC provider), `face-translate`: `test:seo`, `test:a11y`, `test:auth` (Playwright; set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to the system chromium).
 
 ## Product
 

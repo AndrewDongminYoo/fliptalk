@@ -7,6 +7,7 @@ import {
 } from '@workspace/api-client-react';
 import { Transcript } from '@/components/transcript';
 import { trackEvent } from '@/lib/analytics';
+import { ACTIVE_CONVERSATION_KEY } from '@/lib/auth';
 
 export default function HistoryDetailPage() {
   const params = useParams<{ id: string }>();
@@ -66,7 +67,7 @@ export default function HistoryDetailPage() {
                   trackEvent('conversation_resumed', {
                     location: 'history_detail',
                   });
-                  localStorage.setItem('maju.activeConversationId', String(id));
+                  localStorage.setItem(ACTIVE_CONVERSATION_KEY, String(id));
                   navigate('/');
                 }}
                 className="shrink-0 inline-flex items-center gap-1.5 h-12 px-5 rounded-full bg-foreground text-background text-sm font-semibold"

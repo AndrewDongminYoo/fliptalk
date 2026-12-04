@@ -19,15 +19,18 @@ test('built homepage contains Korean product explanation without JavaScript or A
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /<html lang="ko">/);
-  assert.match(html, /<h1[^>]*>마주보기 번역/);
+  assert.match(html, /<h1[^>]*>\s*마주보기 번역/);
   assert.match(html, /180도/);
   assert.match(html, /실시간 번역/);
   assert.match(html, /승인한 메시지만/);
-  assert.match(html, /<ol>[\s\S]*언어를 선택[\s\S]*<\/ol>/);
+  assert.match(html, /<ol>[\s\S]*언어를\s+선택[\s\S]*<\/ol>/);
   assert.doesNotMatch(html, /built on Replit|Update this description/);
-  assert.doesNotMatch(html, /ft_sid|owner_id|maju.activeConversationId/);
+  assert.doesNotMatch(
+    html,
+    /ft_sid|ft_auth|owner_id|maju.activeConversationId/,
+  );
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
-  assert.match(html, /<section id="public-product"/);
+  assert.match(html, /<section\s+id="public-product"/);
   const schema = JSON.parse(
     html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
   );
@@ -41,7 +44,7 @@ test('social tags point to a real branded 1200 × 630 raster image', async () =>
     assert.match(
       html,
       new RegExp(
-        `(?:property|name)="${name}" content="${production}/share-card.png"`,
+        `(?:property|name)="${name}"\\s+content="${production}/share-card.png"`,
       ),
     );
   }
@@ -53,12 +56,12 @@ test('social tags point to a real branded 1200 × 630 raster image', async () =>
   ]) {
     assert.match(
       html,
-      new RegExp(`(?:property|name)="${name}" content="[^"]+"`),
+      new RegExp(`(?:property|name)="${name}"\\s+content="[^"]+"`),
     );
   }
   const descriptions = [
     ...html.matchAll(
-      /<meta (?:name|property)="(?:description|og:description|twitter:description)" content="([^"]+)"/g,
+      /<meta\s+(?:name|property)="(?:description|og:description|twitter:description)"\s+content="([^"]+)"/g,
     ),
   ].map((m) => m[1]);
   assert.equal(descriptions.length, 3);
@@ -72,12 +75,15 @@ test('social tags point to a real branded 1200 × 630 raster image', async () =>
   assert.equal(image.readUInt32BE(20), 630);
 });
 
-test('private history routes work on direct navigation but never expose session data or indexable metadata', async () => {
+test('private history and account routes work on direct navigation but never expose session data or indexable metadata', async () => {
   for (const path of [
     '/history',
     '/history/',
     '/history/123',
     '/history/123?view=all',
+    '/account',
+    '/account/',
+    '/account?auth_error=cancelled',
   ]) {
     const response = await fetch(`${origin}${path}`);
     assert.equal(response.status, 200, path);
@@ -85,14 +91,26 @@ test('private history routes work on direct navigation but never expose session 
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const html = await response.text();
     assert.match(html, /<meta name="robots" content="noindex, nofollow"/);
-    assert.match(html, /<title>비공개 대화 기록/);
+    assert.match(
+      html,
+      path.startsWith('/account')
+        ? /<title>계정 \| 마주보기 번역/
+        : /<title>비공개 대화 기록/,
+    );
+    assert.match(
+      html,
+      /Google 계정 또는 이 브라우저의 게스트 기록|Google 계정 로그인 상태/,
+    );
     assert.match(html, /<div id="root"><\/div>/);
-    assert.match(html, /<section hidden id="public-product"/);
+    assert.match(html, /<section\s+hidden\s+id="public-product"/);
     assert.doesNotMatch(
       html,
       /application\/ld\+json|rel="canonical"|property="og:|name="twitter:/,
     );
-    assert.doesNotMatch(html, /ft_sid|owner_id|maju.activeConversationId/);
+    assert.doesNotMatch(
+      html,
+      /ft_sid|ft_auth|owner_id|csrf|maju.activeConversationId/,
+    );
   }
 });
 
@@ -100,6 +118,7 @@ test('unknown URLs and missing assets return HTTP 404, not the app shell', async
   for (const path of [
     '/not-a-real-page',
     '/history/123/extra',
+    '/account/settings',
     '/assets/missing.js',
     '/index.html',
     '/src/main.tsx',
@@ -121,6 +140,7 @@ test('unknown URLs and missing assets return HTTP 404, not the app shell', async
 test('only the public homepage is listed for indexing', async () => {
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   assert.match(robots, /Disallow: \/history/);
+  assert.match(robots, /Disallow: \/account/);
   assert.match(
     robots,
     /Sitemap: https:\/\/flip-talk-translator\.replit\.app\/sitemap\.xml/,
@@ -142,7 +162,7 @@ test('fonts are deliberately loaded from HTML without blocking text on external 
   assert.equal(fonts.length, 2);
   for (const [font] of fonts) {
     assert.match(font, /media="print"/);
-    assert.match(font, /onload="this.media='all'"/);
+    assert.match(font, /onload="this\.media\s*=\s*'all'"/);
   }
   const css = await readFile(
     new URL('../src/index.css', import.meta.url),

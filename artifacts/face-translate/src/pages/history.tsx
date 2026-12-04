@@ -6,6 +6,7 @@ import { ko } from 'date-fns/locale';
 import { ArrowLeft, Trash2, RotateCw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { trackEvent } from '@/lib/analytics';
+import { ACTIVE_CONVERSATION_KEY, useAuth } from '@/lib/auth';
 import {
   useListConversations,
   getListConversationsQueryKey,
@@ -16,6 +17,8 @@ import {
 
 export default function HistoryPage() {
   const qc = useQueryClient();
+  const { session } = useAuth();
+  const user = session?.user ?? null;
   const [, navigate] = useLocation();
   const list = useListConversations();
   const stats = useGetConversationStats();
@@ -28,8 +31,8 @@ export default function HistoryPage() {
       {
         onSuccess: () => {
           trackEvent('conversation_deleted');
-          if (localStorage.getItem('maju.activeConversationId') === String(id))
-            localStorage.removeItem('maju.activeConversationId');
+          if (localStorage.getItem(ACTIVE_CONVERSATION_KEY) === String(id))
+            localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
           qc.invalidateQueries({ queryKey: getListConversationsQueryKey() });
           qc.invalidateQueries({ queryKey: getGetConversationStatsQueryKey() });
           setConfirm(null);
@@ -40,7 +43,7 @@ export default function HistoryPage() {
 
   const resume = (id: number) => {
     trackEvent('conversation_resumed', { location: 'history_list' });
-    localStorage.setItem('maju.activeConversationId', String(id));
+    localStorage.setItem(ACTIVE_CONVERSATION_KEY, String(id));
     navigate('/');
   };
 
@@ -60,6 +63,25 @@ export default function HistoryPage() {
         </h1>
         <p className="text-muted-foreground mt-1">
           서로 승인한 말만 기록되어 있어요.
+        </p>
+        <p
+          data-testid="text-history-owner"
+          className="mt-3 text-sm rounded-xl bg-muted px-3 py-2"
+        >
+          {user ? (
+            <>
+              {user.email ?? user.name ?? 'Google 계정'} 계정에 저장된
+              기록이에요. 같은 계정으로 로그인한 다른 기기에서도 볼 수 있어요.
+            </>
+          ) : (
+            <>
+              이 브라우저에 게스트로 저장된 기록이에요. 다른 기기에서도 보려면{' '}
+              <Link href="/account" className="underline">
+                Google로 로그인
+              </Link>
+              하세요.
+            </>
+          )}
         </p>
 
         <div className="mt-6 grid grid-cols-[1fr_1fr_1.6fr] rounded-2xl overflow-hidden gap-px">

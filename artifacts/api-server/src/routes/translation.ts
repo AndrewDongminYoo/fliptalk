@@ -12,7 +12,7 @@ import {
   isConfigured,
   translate,
 } from '../lib/deepl';
-import { getOwnerId } from '../middlewares/session';
+import { quotaKey } from '../middlewares/session';
 import { consumeTranslationQuota } from '../middlewares/rateLimit';
 
 const router: IRouter = Router();
@@ -44,7 +44,7 @@ router.post('/translate', async (req, res): Promise<void> => {
     res.status(400).json({ error: 'Text is empty' });
     return;
   }
-  if (!consumeTranslationQuota(req, res, getOwnerId(req), text.length)) {
+  if (!consumeTranslationQuota(req, res, quotaKey(req), text.length)) {
     return;
   }
   try {

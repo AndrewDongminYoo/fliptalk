@@ -1,0 +1,322 @@
+import { Router, type IRouter, type Request, type Response } from 'express';
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import {
+  db,
+  authLoginAttemptsTable,
+  conversationsTable,
+  usersTable,
+} from '@workspace/db';
+import {
+  GetAuthSessionResponse,
+  ImportGuestHistoryBody,
+  ImportGuestHistoryResponse,
+  LogoutBody,
+} from '@workspace/api-zod';
+import {
+  AUTH_COOKIE,
+  createSession,
+  csrfTokenFor,
+  randomToken,
+  revokeSessionByToken,
+  safeEqual,
+  sha256,
+} from '../lib/authSessions';
+import {
+  GOOGLE_SCOPES,
+  GoogleNotConfiguredError,
+  callbackUrl,
+  getGoogleConfig,
+  isGoogleConfigured,
+  oidc,
+  publicOrigin,
+} from '../lib/google';
+import {
+  authCookieOptions,
+  clearAuthCookie,
+  privateNoStore,
+} from '../middlewares/session';
+import { consumeLoginAttempt } from '../middlewares/rateLimit';
+
+const router: IRouter = Router();
+router.use('/auth', privateNoStore);
+
+const BROWSER_COOKIE = 'ft_oauth';
+const BROWSER_COOKIE_PATH = '/api/auth/google';
+const ATTEMPT_TTL_MS = 10 * 60 * 1000;
+
+/** Only these same-origin app paths may be returned to after sign-in. */
+export function safeReturnTo(value: unknown): string {
+  if (typeof value !== 'string') return '/account';
+  if (/^\/(?:history(?:\/\d{1,12})?|account)?$/.test(value)) return value;
+  return '/account';
+}
+
+function authErrorRedirect(res: Response, code: string): void {
+  res.redirect(303, `/account?auth_error=${encodeURIComponent(code)}`);
+}
+
+function csrfOk(req: Request, token: string): boolean {
+  return (
+    !!req.authTokenHash && safeEqual(token, csrfTokenFor(req.authTokenHash))
+  );
+}
+
+async function guestCount(req: Request): Promise<number> {
+  if (req.ownerIsNew || !req.ownerId) return 0;
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(conversationsTable)
+    .where(
+      and(
+        eq(conversationsTable.ownerId, req.ownerId),
+        isNull(conversationsTable.userId),
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+router.get('/auth/session', async (req, res): Promise<void> => {
+  if (req.authExpired) clearAuthCookie(res);
+  const user = req.user;
+  res.json(
+    GetAuthSessionResponse.parse({
+      authenticated: !!user,
+      googleConfigured: isGoogleConfigured(),
+      expired: !!req.authExpired,
+      user: user
+        ? {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            picture: user.picture,
+          }
+        : null,
+      csrfToken: req.authTokenHash ? csrfTokenFor(req.authTokenHash) : null,
+      guestConversationCount: user ? await guestCount(req) : 0,
+    }),
+  );
+});
+
+router.get('/auth/google/start', async (req, res): Promise<void> => {
+  const returnTo = safeReturnTo(req.query['returnTo']);
+  if (!isGoogleConfigured()) return authErrorRedirect(res, 'unconfigured');
+
+  // The browser-binding cookie must be set on the same host Google redirects
+  // back to, so bounce to the canonical origin first if needed.
+  const origin = new URL(publicOrigin()!);
+  if (req.hostname && req.hostname !== origin.hostname) {
+    res.redirect(
+      303,
+      `${origin.origin}/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`,
+    );
+    return;
+  }
+  if (!consumeLoginAttempt(req)) return authErrorRedirect(res, 'rate_limited');
+
+  let config: oidc.Configuration;
+  try {
+    config = await getGoogleConfig();
+  } catch (err) {
+    if (err instanceof GoogleNotConfiguredError)
+      return authErrorRedirect(res, 'unconfigured');
+    req.log.warn(
+      { err: { name: (err as Error).name } },
+      'Google discovery failed',
+    );
+    return authErrorRedirect(res, 'provider');
+  }
+
+  // Reuse the binding value so parallel sign-in tabs don't invalidate each other.
+  const existing: unknown = req.cookies?.[BROWSER_COOKIE];
+  const binding =
+    typeof existing === 'string' && /^[\w-]{43}$/.test(existing)
+      ? existing
+      : randomToken();
+  const state = oidc.randomState();
+  const nonce = oidc.randomNonce();
+  const codeVerifier = oidc.randomPKCECodeVerifier();
+  const codeChallenge = await oidc.calculatePKCECodeChallenge(codeVerifier);
+
+  await db
+    .delete(authLoginAttemptsTable)
+    .where(lt(authLoginAttemptsTable.expiresAt, new Date()));
+  await db.insert(authLoginAttemptsTable).values({
+    stateHash: sha256(state),
+    browserHash: sha256(binding),
+    codeVerifier,
+    nonce,
+    returnTo,
+    expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
+  });
+
+  res.cookie(BROWSER_COOKIE, binding, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: BROWSER_COOKIE_PATH,
+    maxAge: ATTEMPT_TTL_MS,
+  });
+  const url = oidc.buildAuthorizationUrl(config, {
+    redirect_uri: callbackUrl(),
+    scope: GOOGLE_SCOPES,
+    response_type: 'code',
+    state,
+    nonce,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    prompt: 'select_account',
+  });
+  res.redirect(303, url.href);
+});
+
+router.get('/auth/google/callback', async (req, res): Promise<void> => {
+  const state =
+    typeof req.query['state'] === 'string' ? req.query['state'] : '';
+  const providerError =
+    typeof req.query['error'] === 'string' ? req.query['error'] : null;
+
+  // Consume the attempt exactly once, whatever the outcome (replay protection).
+  const [attempt] = state
+    ? await db
+        .delete(authLoginAttemptsTable)
+        .where(eq(authLoginAttemptsTable.stateHash, sha256(state)))
+        .returning()
+    : [];
+
+  if (providerError) {
+    return authErrorRedirect(
+      res,
+      providerError === 'access_denied' ? 'cancelled' : 'provider',
+    );
+  }
+  const binding: unknown = req.cookies?.[BROWSER_COOKIE];
+  if (
+    !attempt ||
+    attempt.expiresAt.getTime() <= Date.now() ||
+    typeof binding !== 'string' ||
+    !safeEqual(sha256(binding), attempt.browserHash)
+  ) {
+    return authErrorRedirect(res, 'invalid');
+  }
+
+  let claims: oidc.IDToken | undefined;
+  try {
+    const config = await getGoogleConfig();
+    const current = new URL(callbackUrl());
+    for (const [k, v] of Object.entries(req.query)) {
+      if (typeof v === 'string') current.searchParams.set(k, v);
+    }
+    const tokens = await oidc.authorizationCodeGrant(config, current, {
+      pkceCodeVerifier: attempt.codeVerifier,
+      expectedNonce: attempt.nonce,
+      expectedState: state,
+      idTokenExpected: true,
+    });
+    claims = tokens.claims();
+  } catch (err) {
+    if (err instanceof GoogleNotConfiguredError)
+      return authErrorRedirect(res, 'unconfigured');
+    // Never log codes, tokens or provider response bodies.
+    const e = err as { name?: string; code?: string };
+    req.log.warn(
+      { err: { name: e.name, code: e.code } },
+      'Google sign-in failed',
+    );
+    const network =
+      e.name === 'TypeError' ||
+      e.name === 'AbortError' ||
+      e.name === 'TimeoutError';
+    return authErrorRedirect(res, network ? 'provider' : 'invalid');
+  }
+  if (!claims?.sub || !claims.iss) return authErrorRedirect(res, 'invalid');
+
+  const str = (v: unknown) =>
+    typeof v === 'string' && v ? v.slice(0, 500) : null;
+  const profile = {
+    email: claims['email_verified'] === true ? str(claims['email']) : null,
+    name: str(claims['name']),
+    picture: str(claims['picture']),
+  };
+  const [user] = await db
+    .insert(usersTable)
+    .values({ issuer: claims.iss, subject: claims.sub, ...profile })
+    .onConflictDoUpdate({
+      target: [usersTable.issuer, usersTable.subject],
+      set: { ...profile, updatedAt: new Date() },
+    })
+    .returning();
+
+  // Rotate: any previous session on this browser is revoked, a fresh token issued.
+  const previous: unknown = req.cookies?.[AUTH_COOKIE];
+  if (typeof previous === 'string' && previous)
+    await revokeSessionByToken(previous);
+  const session = await createSession(user!.id);
+  res.cookie(AUTH_COOKIE, session.token, authCookieOptions(session.expiresAt));
+  res.clearCookie(BROWSER_COOKIE, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: BROWSER_COOKIE_PATH,
+  });
+  res.redirect(303, attempt.returnTo);
+});
+
+router.post('/auth/logout', async (req, res): Promise<void> => {
+  const parsed = LogoutBody.safeParse(req.body);
+  const token: unknown = req.cookies?.[AUTH_COOKIE];
+  if (req.authTokenHash) {
+    if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
+      res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
+      return;
+    }
+    if (typeof token === 'string') await revokeSessionByToken(token);
+  }
+  // No live session: nothing to revoke, just make sure the cookie is gone.
+  clearAuthCookie(res);
+  res.sendStatus(204);
+});
+
+router.post('/auth/import-guest-history', async (req, res): Promise<void> => {
+  if (!req.user || !req.authTokenHash) {
+    res.status(401).json({
+      error: 'Sign in to import guest history',
+      code: req.authExpired ? 'session_expired' : 'not_signed_in',
+    });
+    return;
+  }
+  const parsed = ImportGuestHistoryBody.safeParse(req.body);
+  if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
+    res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
+    return;
+  }
+  if (parsed.data.consent !== true) {
+    res.status(400).json({
+      error: 'Explicit consent is required',
+      code: 'consent_required',
+    });
+    return;
+  }
+  // Only rows owned by this browser's *signed, pre-existing* guest cookie.
+  if (req.ownerIsNew || !req.ownerId) {
+    res.json(ImportGuestHistoryResponse.parse({ imported: 0 }));
+    return;
+  }
+  const guestId = req.ownerId;
+  const userId = req.user.id;
+  const moved = await db.transaction(async (tx) =>
+    tx
+      .update(conversationsTable)
+      .set({ userId, ownerId: null })
+      .where(
+        and(
+          eq(conversationsTable.ownerId, guestId),
+          isNull(conversationsTable.userId),
+        ),
+      )
+      .returning({ id: conversationsTable.id }),
+  );
+  req.log.info({ imported: moved.length }, 'Guest history imported');
+  res.json(ImportGuestHistoryResponse.parse({ imported: moved.length }));
+});
+
+export default router;

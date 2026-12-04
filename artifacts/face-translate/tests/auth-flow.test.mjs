@@ -1,0 +1,442 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { chromium } from '@playwright/test';
+
+/**
+ * Browser coverage for the account lifecycle against a stateful mock API.
+ * The real OAuth exchange, session storage and ownership checks are covered
+ * by the API server's provider-mocked tests; here we verify what the screen
+ * does with identity changes.
+ */
+
+const baseURL =
+  process.env.TEST_BASE_URL ||
+  (process.env.REPLIT_DEV_DOMAIN
+    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+    : 'http://127.0.0.1:80');
+
+const LANGS = [
+  {
+    code: 'EN-US',
+    nativeName: 'English (US)',
+    name: 'English',
+    speechLocale: 'en-US',
+  },
+  { code: 'KO', nativeName: '한국어', name: 'Korean', speechLocale: 'ko-KR' },
+];
+const ALICE = {
+  id: 7,
+  email: 'alice@example.com',
+  name: 'Alice',
+  picture: null,
+};
+
+/** Shared "server": conversations keyed by owner, like the real API. */
+function createServer() {
+  let nextId = 100;
+  const convs = new Map(); // id -> { owner, conv, messages }
+  const now = () => new Date().toISOString();
+  return {
+    convs,
+    add(owner, title, text) {
+      const id = nextId++;
+      convs.set(id, {
+        owner,
+        conv: {
+          id,
+          title,
+          topLang: 'EN-US',
+          bottomLang: 'KO',
+          createdAt: now(),
+          updatedAt: now(),
+        },
+        messages: text
+          ? [
+              {
+                id: id * 10,
+                conversationId: id,
+                speaker: 'bottom',
+                originalText: text,
+                translatedText: text,
+                sourceLang: 'KO',
+                targetLang: 'EN-US',
+                createdAt: now(),
+              },
+            ]
+          : [],
+      });
+      return id;
+    },
+    /** Installs the mock API on a browser context with its own cookie-ish state. */
+    async attach(context, state) {
+      state.calls = [];
+      await context.route('**/api/**', async (route) => {
+        const req = route.request();
+        const url = new URL(req.url());
+        const path = url.pathname;
+        const method = req.method();
+        state.calls.push(`${method} ${path}`);
+        const owner = state.user
+          ? `user:${state.user.id}`
+          : `guest:${state.guestId}`;
+        const json = (body, status = 200) =>
+          route.fulfill({ status, json: body });
+        if (path === '/api/auth/session' && state.sessionDown) {
+          return json({ error: 'Service unavailable' }, 503);
+        }
+        if (path === '/api/auth/session') {
+          // Like the real server, the session endpoint clears the stale cookie.
+          const expired = !!state.expiredOnData;
+          if (expired) {
+            state.expiredOnData = false;
+            state.user = null;
+          }
+          return json({
+            authenticated: !!state.user,
+            googleConfigured: state.googleConfigured ?? true,
+            expired,
+            user: state.user ?? null,
+            csrfToken: state.user ? 'csrf-' + state.user.id : null,
+            guestConversationCount: state.user
+              ? [...convs.values()].filter(
+                  (c) => c.owner === `guest:${state.guestId}`,
+                ).length
+              : 0,
+          });
+        }
+        if (path === '/api/auth/logout') {
+          assert.deepEqual(req.postDataJSON(), {
+            csrfToken: 'csrf-' + state.user.id,
+          });
+          state.user = null;
+          return route.fulfill({ status: 204 });
+        }
+        if (path === '/api/auth/import-guest-history') {
+          const body = req.postDataJSON();
+          assert.equal(body.consent, true);
+          assert.equal(body.csrfToken, 'csrf-' + state.user.id);
+          let imported = 0;
+          for (const c of convs.values())
+            if (c.owner === `guest:${state.guestId}`) {
+              c.owner = owner;
+              imported++;
+            }
+          return json({ imported });
+        }
+        if (path === '/api/translation/status')
+          return json({ configured: true });
+        if (path === '/api/translation/languages') return json(LANGS);
+        if (path.startsWith('/api/conversations') && state.expiredOnData) {
+          return json(
+            {
+              error: 'Your sign-in session has expired',
+              code: 'session_expired',
+            },
+            401,
+          );
+        }
+        const mine = () => [...convs.values()].filter((c) => c.owner === owner);
+        if (path === '/api/conversations' && method === 'GET')
+          return json(
+            mine().map((c) => ({
+              ...c.conv,
+              messageCount: c.messages.length,
+              lastMessage: c.messages.at(-1) ?? null,
+            })),
+          );
+        if (path === '/api/conversations' && method === 'POST') {
+          const id = this.add(owner, null);
+          return json(convs.get(id).conv, 201);
+        }
+        if (path === '/api/conversations/stats')
+          return json({
+            totalConversations: mine().length,
+            totalMessages: 0,
+            topLanguagePairs: [],
+          });
+        const m = path.match(/^\/api\/conversations\/(\d+)$/);
+        if (m) {
+          const c = convs.get(Number(m[1]));
+          if (!c || c.owner !== owner)
+            return json({ error: 'Conversation not found' }, 404);
+          return json({ ...c.conv, messages: c.messages });
+        }
+        return json({ error: `unexpected ${method} ${path}` }, 500);
+      });
+    },
+  };
+}
+
+let browser;
+before(async () => {
+  browser = await chromium.launch({
+    executablePath:
+      process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
+    args: ['--no-sandbox'],
+  });
+});
+after(() => browser?.close());
+
+async function newPage(server, state) {
+  const context = await browser.newContext({
+    viewport: { width: 402, height: 874 },
+  });
+  await server.attach(context, state);
+  const page = await context.newPage();
+  state.errors = [];
+  page.on('pageerror', (e) => state.errors.push(e.message));
+  return { context, page };
+}
+
+test('sign-in errors are explained and guests keep working when Google is unavailable', async () => {
+  const server = createServer();
+  const state = { guestId: 'g1', googleConfigured: false };
+  const { context, page } = await newPage(server, state);
+  try {
+    for (const [code, text] of [
+      ['cancelled', '로그인이 취소되었어요'],
+      ['unconfigured', '아직 준비되지 않았어요'],
+      ['provider', 'Google에 연결하지 못했어요'],
+      ['invalid', '만료되었거나 확인할 수 없어요'],
+    ]) {
+      await page.goto(`${baseURL}/account?auth_error=${code}`);
+      const alert = page.getByTestId('alert-auth-error');
+      await alert.waitFor();
+      assert.match(await alert.innerText(), new RegExp(text));
+      assert.equal(await alert.getAttribute('role'), 'alert');
+      // The error code is removed from the address bar so refresh doesn't repeat it.
+      assert.doesNotMatch(page.url(), /auth_error/);
+    }
+    await page.getByTestId('text-google-unconfigured').waitFor();
+    assert.equal(await page.getByTestId('link-google-sign-in').count(), 0);
+    // The translator still starts as a guest.
+    await page.goto(baseURL);
+    await page.getByTestId('input-draft-bottom').waitFor();
+    assert.equal(
+      await page.getByTestId('link-account').getAttribute('aria-label'),
+      '계정: 게스트로 사용 중',
+    );
+    assert.deepEqual(state.errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('account history follows the account across devices and survives refresh', async () => {
+  const server = createServer();
+  const phone = { guestId: 'phone', user: ALICE };
+  const tablet = { guestId: 'tablet', user: ALICE };
+  const a = await newPage(server, phone);
+  const b = await newPage(server, tablet);
+  try {
+    server.add('user:7', '앨리스의 계정 대화', '안녕하세요');
+    await a.page.goto(`${baseURL}/account`);
+    assert.equal(
+      await a.page.getByTestId('text-account-name').innerText(),
+      'Alice',
+    );
+    await a.page.goto(`${baseURL}/history`);
+    await a.page.getByText('앨리스의 계정 대화').waitFor();
+    assert.match(
+      await a.page.getByTestId('text-history-owner').innerText(),
+      /alice@example.com 계정/,
+    );
+    await a.page.reload();
+    await a.page.getByText('앨리스의 계정 대화').waitFor();
+
+    await b.page.goto(`${baseURL}/history`);
+    await b.page.getByText('앨리스의 계정 대화').waitFor();
+    assert.deepEqual([...phone.errors, ...tablet.errors], []);
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+});
+
+test('signing out clears account screens, cached history, drafts and remembered conversation', async () => {
+  const server = createServer();
+  const state = { guestId: 'shared', user: ALICE };
+  server.add('user:7', '계정 전용 비밀 대화', '비밀');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(baseURL);
+    const draft = page.getByTestId('input-draft-bottom');
+    await draft.waitFor();
+    await draft.fill('계정 사용자의 초안');
+    const accountConv = await page.evaluate(() =>
+      localStorage.getItem('maju.activeConversationId'),
+    );
+    assert.ok(accountConv);
+    await page.getByTestId('link-history').click();
+    await page.getByText('계정 전용 비밀 대화').waitFor();
+    await page.goto(`${baseURL}/account`);
+    await page.getByTestId('button-sign-out').click();
+    await page.getByTestId('text-guest-status').waitFor();
+    assert.ok(state.calls.includes('POST /api/auth/logout'));
+    assert.notEqual(
+      await page.evaluate(() =>
+        localStorage.getItem('maju.activeConversationId'),
+      ),
+      accountConv,
+    );
+    // Client-side navigation: cached account history must not reappear.
+    await page.getByTestId('link-back').click();
+    await page.getByTestId('input-draft-bottom').waitFor();
+    assert.equal(await page.getByTestId('input-draft-bottom').inputValue(), '');
+    await page.getByTestId('link-history').click();
+    await page.getByTestId('text-history-owner').waitFor();
+    await page
+      .getByTestId(/^card-conversation-/)
+      .first()
+      .waitFor();
+    assert.equal(await page.getByText('계정 전용 비밀 대화').count(), 0);
+    assert.match(
+      await page.getByTestId('text-history-owner').innerText(),
+      /게스트/,
+    );
+    assert.deepEqual(state.errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an expired session resets to guest with a notice instead of showing stale account data', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-exp', user: ALICE };
+  server.add('user:7', '만료 전 계정 대화', '내용');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/account`);
+    await page.getByTestId('text-account-name').waitFor();
+    state.expiredOnData = true;
+    await page.getByRole('link', { name: '계정 기록 보기' }).click();
+    await page.getByText('로그인이 만료되었어요').waitFor();
+    await page.getByTestId('text-history-owner').waitFor();
+    assert.match(
+      await page.getByTestId('text-history-owner').innerText(),
+      /게스트/,
+    );
+    assert.equal(await page.getByText('만료 전 계정 대화').count(), 0);
+  } finally {
+    await context.close();
+  }
+});
+
+test('guest history is imported only after explicit consent', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-imp', user: ALICE };
+  server.add('guest:g-imp', '로그인 전 게스트 대화', '게스트');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/account`);
+    const section = page.getByTestId('section-import');
+    await section.waitFor();
+    assert.match(
+      await section.innerText(),
+      /다른 사람의\s*대화가 섞여 있을 수 있어요/,
+    );
+    assert.ok(!state.calls.includes('POST /api/auth/import-guest-history'));
+    const button = page.getByTestId('button-import');
+    assert.equal(await button.isDisabled(), true);
+    await page.getByLabel('이 대화들이 내 대화이며').check();
+    await button.click();
+    await page.getByText('대화 1개를 계정으로 가져왔어요').waitFor();
+    await section.waitFor({ state: 'detached' });
+    await page.goto(`${baseURL}/history`);
+    await page.getByText('로그인 전 게스트 대화').waitFor();
+    assert.deepEqual(state.errors, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test('signing out in one tab resets the other tab', async () => {
+  const server = createServer();
+  const state = { guestId: 'tabs', user: ALICE };
+  server.add('user:7', '탭 공유 계정 대화', '내용');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/history`);
+    await page.getByText('탭 공유 계정 대화').waitFor();
+    const other = await context.newPage();
+    await other.goto(`${baseURL}/account`);
+    await other.getByTestId('button-sign-out').click();
+    await other.getByTestId('text-guest-status').waitFor();
+    await page.getByText('탭 공유 계정 대화').waitFor({ state: 'detached' });
+    assert.match(
+      await page.getByTestId('text-history-owner').innerText(),
+      /게스트/,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('a failed session lookup never shows the browser as a guest or loads owned data', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-down', user: ALICE, sessionDown: true };
+  server.add('user:7', '확인 전 숨겨야 할 계정 대화', '내용');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/history`);
+    await page.getByTestId('alert-identity-unknown').waitFor();
+    assert.equal(
+      await page.getByText('확인 전 숨겨야 할 계정 대화').count(),
+      0,
+    );
+    assert.equal(await page.getByText('게스트').count(), 0);
+    assert.ok(!state.calls.some((c) => c.includes('/api/conversations')));
+    state.sessionDown = false;
+    await page.getByTestId('button-identity-retry').click();
+    await page.getByText('확인 전 숨겨야 할 계정 대화').waitFor();
+    assert.match(
+      await page.getByTestId('text-history-owner').innerText(),
+      /alice@example.com 계정/,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test('a successful sign-out clears account data even if the follow-up session check fails', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-flaky', user: ALICE };
+  server.add('user:7', '로그아웃 후 사라질 계정 대화', '내용');
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/history`);
+    await page.getByText('로그아웃 후 사라질 계정 대화').waitFor();
+    const other = await context.newPage();
+    await other.goto(`${baseURL}/account`);
+    await other.getByTestId('text-account-name').waitFor();
+    // From here on the network is flaky for session checks.
+    await context.route('**/api/auth/logout', async (route) => {
+      state.sessionDown = true;
+      await route.fallback();
+    });
+    await other.getByTestId('button-sign-out').click();
+    await other.getByTestId('text-guest-status').waitFor();
+    assert.equal(state.user, null);
+    // Cached account history is gone in this tab too.
+    await other.getByTestId('link-back').click();
+    await other.getByTestId('link-history').click();
+    await other.getByTestId('text-history-owner').waitFor();
+    assert.equal(
+      await other.getByText('로그아웃 후 사라질 계정 대화').count(),
+      0,
+    );
+    // The other tab drops the account screen rather than keeping stale data.
+    await page
+      .getByText('로그아웃 후 사라질 계정 대화')
+      .waitFor({ state: 'detached' });
+    await page.getByTestId('alert-identity-unknown').waitFor();
+    state.sessionDown = false;
+    await page.getByTestId('button-identity-retry').click();
+    assert.match(
+      await page.getByTestId('text-history-owner').innerText(),
+      /게스트/,
+    );
+  } finally {
+    await context.close();
+  }
+});

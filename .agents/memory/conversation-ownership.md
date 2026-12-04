@@ -1,9 +1,9 @@
 ---
-name: Conversation ownership model
-description: How conversation data is scoped per visitor without user accounts
+name: Conversation ownership pitfalls
+description: Non-obvious rules for guest/account conversation ownership (the model itself is in replit.md)
 ---
 
-Conversations belong to an anonymous device-session id carried in a signed HttpOnly cookie (signed with SESSION_SECRET). Every conversation query must filter by the owner; cross-owner access returns 404. Legacy rows with no owner are intentionally unreachable.
-The cookie is issued ONLY when a conversation is created for a cookie-less visitor; other cookie-less requests get a throwaway id that owns nothing. Never set it from every endpoint: the frontend fires several requests concurrently on first visit, and each would set a different id, orphaning the new conversation.
-**Why:** security fix for unauthenticated global read/write/delete; the app has no login flow and the fix was meant to avoid adding one.
-**How to apply:** any new endpoint that creates owned data must persist the owner cookie; read/modify endpoints must scope by the request's owner id.
+- Issue the guest cookie ONLY when a conversation is created for a cookie-less visitor. The frontend fires several requests concurrently on first visit; setting it everywhere gives each a different id and orphans the new conversation.
+- A bad/expired account cookie must 401 on owned-data routes, never fall back to guest; and on the client a failed session lookup must stay "unknown", never "guest" — the cookie may still be valid, so a guest-labelled screen would show/write account data.
+**Why:** both were real bugs/review findings (orphaned conversations; account/guest confusion on shared devices).
+**How to apply:** any new owned-data endpoint or client code that derives identity.

@@ -1,0 +1,257 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  getGetAuthSessionQueryKey,
+  useGetAuthSession,
+  useLogout,
+  type AuthSession,
+} from '@workspace/api-client-react';
+import { useToast } from '@/hooks/use-toast';
+
+/**
+ * Client-side identity lifecycle.
+ *
+ * The server is authoritative about who owns which conversation; this
+ * provider only makes sure the screen never shows (or writes back) state that
+ * belongs to a previous identity:
+ * - Pages render only after the current identity is known, so automatic
+ *   conversation creation always runs under the right owner.
+ * - When the identity changes (sign-out, expiry, account switch, or a change
+ *   made in another tab), in-flight queries are cancelled, the React Query
+ *   cache and identity-scoped localStorage are cleared, and the page tree is
+ *   remounted so drafts from the previous identity disappear.
+ */
+
+export const ACTIVE_CONVERSATION_KEY = 'maju.activeConversationId';
+const IDENTITY_KEY = 'maju.identity';
+
+type AuthContextValue = {
+  session: AuthSession | null;
+  /** `user:<id>` or `guest`. */
+  identity: string;
+  refresh: () => Promise<unknown>;
+  signOut: () => Promise<void>;
+  signingOut: boolean;
+  /** True while `identity` is still the one this component was mounted under. */
+  useIsCurrentIdentity: () => () => boolean;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+let currentIdentity: string | null = null;
+// Sticky until the next identity change: several requests may race to learn
+// about an expiry, and only the first session response reports `expired`.
+let expiryObserved = false;
+
+function useIsCurrentIdentityImpl(): () => boolean {
+  const mine = useRef(currentIdentity);
+  return useCallback(() => mine.current === currentIdentity, []);
+}
+
+export function signInHref(returnTo: string): string {
+  return `${import.meta.env.BASE_URL}api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`;
+}
+
+/** Treats a 401 `session_expired` API response as an identity change signal. */
+export function isSessionExpiredError(err: unknown): boolean {
+  const e = err as { status?: number; data?: { code?: string } } | null;
+  return e?.status === 401 && e.data?.code === 'session_expired';
+}
+
+/** Records that the server reported an expired session. */
+export function noteSessionExpired(): void {
+  expiryObserved = true;
+}
+
+function readStoredIdentity(): string | null {
+  try {
+    return localStorage.getItem(IDENTITY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const q = useGetAuthSession({
+    query: {
+      queryKey: getGetAuthSessionQueryKey(),
+      retry: 1,
+      staleTime: 30_000,
+    },
+  });
+  const logout = useLogout();
+  const explicitSignOut = useRef(false);
+  const session = q.data ?? null;
+  // Unknown until the server says who we are. A failed lookup is NOT a guest:
+  // the browser may still hold a valid account cookie, so pages that read or
+  // write owned data must wait for an authoritative answer.
+  const identity = session
+    ? session.user
+      ? `user:${session.user.id}`
+      : 'guest'
+    : null;
+  if (session?.expired) expiryObserved = true;
+  const [applied, setApplied] = useState<string | null>(null);
+  const previous = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!identity || identity === applied) return;
+    const prev = previous.current;
+    previous.current = identity;
+    currentIdentity = identity;
+    if (prev !== null) {
+      // Drop everything that belonged to the previous identity, except the
+      // session query that told us about the change.
+      const sessionKey = getGetAuthSessionQueryKey();
+      const notSession = {
+        predicate: (query: { queryKey: readonly unknown[] }) =>
+          query.queryKey[0] !== sessionKey[0],
+      };
+      void qc.cancelQueries(notSession);
+      qc.removeQueries(notSession);
+      qc.getMutationCache().clear();
+      if (prev.startsWith('user:') && !explicitSignOut.current) {
+        toast({
+          title: expiryObserved
+            ? '로그인이 만료되었어요'
+            : '계정 상태가 바뀌었어요',
+          description:
+            '이전 계정의 화면과 기록을 지웠어요. 다시 로그인하면 계정 기록을 볼 수 있어요.',
+        });
+      }
+      explicitSignOut.current = false;
+    }
+    expiryObserved = false;
+    // Identity-scoped browser state: a conversation id remembered under a
+    // different identity must not be reused. Another tab may already have
+    // performed this switch; then the stored identity already matches.
+    try {
+      const stored = readStoredIdentity();
+      if (stored !== identity) {
+        // Browsers from before accounts existed have no stored identity; their
+        // remembered conversation was a guest one, so keep it for guests.
+        const legacyGuest = stored === null && identity === 'guest';
+        if (!legacyGuest) localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
+        localStorage.setItem(IDENTITY_KEY, identity);
+      }
+    } catch {
+      // Storage may be unavailable (private mode); nothing to clear then.
+    }
+    setApplied(identity);
+  }, [identity, applied, qc, toast]);
+
+  // Another tab signed in or out. Cookies are shared, so our old identity is
+  // no longer trustworthy: forget it (unmounting owned-data pages) and wait
+  // for a fresh answer from the server.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === IDENTITY_KEY && e.newValue !== currentIdentity) {
+        void qc.resetQueries({ queryKey: getGetAuthSessionQueryKey() });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [qc]);
+
+  const refresh = useCallback(
+    () => qc.invalidateQueries({ queryKey: getGetAuthSessionQueryKey() }),
+    [qc],
+  );
+
+  const signOut = useCallback(async () => {
+    const csrfToken = session?.csrfToken;
+    explicitSignOut.current = true;
+    try {
+      if (csrfToken) await logout.mutateAsync({ data: { csrfToken } });
+    } catch (err) {
+      explicitSignOut.current = false;
+      await refresh();
+      throw err;
+    }
+    // The server has revoked the session and cleared the cookie: become a
+    // guest right away so account state is purged (and other tabs notified)
+    // even if the follow-up session request fails.
+    qc.setQueryData<AuthSession>(getGetAuthSessionQueryKey(), {
+      authenticated: false,
+      googleConfigured: session?.googleConfigured ?? false,
+      expired: false,
+      user: null,
+      csrfToken: null,
+      guestConversationCount: 0,
+    });
+    void refresh().catch(() => undefined);
+  }, [session?.csrfToken, session?.googleConfigured, logout, refresh, qc]);
+
+  if (!identity && q.isError && !q.isFetching) {
+    return (
+      <div
+        role="alert"
+        data-testid="alert-identity-unknown"
+        className="h-[100dvh] grid place-items-center px-6 text-center"
+      >
+        <div>
+          <p className="font-display text-lg font-bold">
+            로그인 상태를 확인하지 못했어요
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            네트워크 연결을 확인한 뒤 다시 시도해 주세요. 확인되기 전에는 대화
+            기록을 보여 주지 않아요.
+          </p>
+          <button
+            type="button"
+            data-testid="button-identity-retry"
+            onClick={() => void q.refetch()}
+            className="mt-4 h-11 px-5 rounded-full bg-foreground text-background text-sm font-semibold"
+          >
+            다시 시도
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!identity || applied !== identity) {
+    return (
+      <div
+        role="status"
+        className="h-[100dvh] grid place-items-center font-display text-sm text-muted-foreground"
+      >
+        통역 자리를 준비하고 있어요
+      </div>
+    );
+  }
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        identity,
+        refresh,
+        signOut,
+        signingOut: logout.isPending,
+        useIsCurrentIdentity: useIsCurrentIdentityImpl,
+      }}
+    >
+      {/* Remount all pages per identity so no draft or local state survives a switch. */}
+      <div key={identity} className="contents">
+        {children}
+      </div>
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

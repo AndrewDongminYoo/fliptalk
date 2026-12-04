@@ -14,6 +14,8 @@ tags:
     description: DeepL translation
   - name: conversations
     description: Face-to-face conversation sessions and approved messages
+  - name: auth
+    description: Optional Google sign-in, account sessions and guest-history import
 paths:
   /healthz:
     get:
@@ -229,6 +231,101 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /auth/session:
+    get:
+      operationId: getAuthSession
+      tags: [auth]
+      summary: Current identity (Google account or anonymous guest)
+      description: >
+        Always succeeds. Responses are private and never cached. When a session
+        cookie was present but expired or revoked, `expired` is true and the
+        cookie is cleared; the caller continues as a guest.
+      responses:
+        "200":
+          description: Session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSession"
+  /auth/google/start:
+    get:
+      operationId: startGoogleSignIn
+      tags: [auth]
+      summary: Begin Google sign-in (top-level browser navigation, not fetch)
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          description: Same-origin path to return to; only allowlisted app paths are honoured.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect to Google, or back to /account with an auth_error code when sign-in is unavailable
+  /auth/google/callback:
+    get:
+      operationId: googleSignInCallback
+      tags: [auth]
+      summary: Google redirect target; validates state, PKCE and nonce and creates a session
+      responses:
+        "302":
+          description: Redirect to the saved return path, or to /account with an auth_error code
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Revoke the current account session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CsrfInput"
+      responses:
+        "204":
+          description: Signed out (also returned when no session was active)
+        "403":
+          description: CSRF check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/import-guest-history:
+    post:
+      operationId: importGuestHistory
+      tags: [auth]
+      summary: Move this browser's guest conversations into the signed-in account (explicit consent required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GuestImportInput"
+      responses:
+        "200":
+          description: Import result; retrying is safe and imports nothing new
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestImportResult"
+        "400":
+          description: Consent missing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not signed in, or the session expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: CSRF check failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -243,6 +340,64 @@ components:
       required: [error]
       properties:
         error: { type: string }
+        code:
+          type: string
+          description: Machine-readable reason, e.g. session_expired, csrf_failed, consent_required
+    AuthUser:
+      type: object
+      required: [id, email, name, picture]
+      properties:
+        id: { type: integer }
+        email: { type: [string, "null"] }
+        name: { type: [string, "null"] }
+        picture: { type: [string, "null"] }
+    AuthSession:
+      type: object
+      required:
+        [
+          authenticated,
+          googleConfigured,
+          expired,
+          user,
+          csrfToken,
+          guestConversationCount,
+        ]
+      properties:
+        authenticated: { type: boolean }
+        googleConfigured:
+          type: boolean
+          description: Whether Google sign-in is available on this server
+        expired:
+          type: boolean
+          description: A session cookie was sent but is no longer valid
+        user:
+          oneOf:
+            - $ref: "#/components/schemas/AuthUser"
+            - type: "null"
+        csrfToken:
+          type: [string, "null"]
+          description: Required in the body of logout and import requests while signed in
+        guestConversationCount:
+          type: integer
+          description: Number of this browser's guest conversations that could be imported (0 when signed out)
+    CsrfInput:
+      type: object
+      required: [csrfToken]
+      properties:
+        csrfToken: { type: string }
+    GuestImportInput:
+      type: object
+      required: [csrfToken, consent]
+      properties:
+        csrfToken: { type: string }
+        consent:
+          type: boolean
+          description: Must be true; the user explicitly agreed to move this browser's guest history into the account
+    GuestImportResult:
+      type: object
+      required: [imported]
+      properties:
+        imported: { type: integer }
     TranslationStatus:
       type: object
       required: [configured]

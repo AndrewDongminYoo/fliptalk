@@ -48,6 +48,12 @@ const translateCharsGlobal = new WindowCounter(
 // General API request limit.
 const apiReqPerIp = new WindowCounter(MINUTE, 600);
 
+// Google sign-in starts (each creates a short-lived pending attempt row).
+const loginStartsPerIp = new WindowCounter(
+  10 * MINUTE,
+  Number(process.env['AUTH_LOGIN_STARTS_PER_10_MIN']) || 30,
+);
+
 function tooMany(res: Response, message: string): void {
   res.setHeader('Retry-After', '60');
   res.status(429).json({ error: message });
@@ -69,26 +75,32 @@ export function apiRateLimit(
   next();
 }
 
+/** Returns false when this IP started too many sign-in attempts recently. */
+export function consumeLoginAttempt(req: Request): boolean {
+  return loginStartsPerIp.tryConsume(clientIp(req), 1);
+}
+
 /**
- * Checks and records translation usage. Returns false (after sending a 429)
+ * Checks and records translation usage. `quotaKey` identifies the account
+ * (signed in) or the guest browser; IP and global caps always apply. Returns false (after sending a 429)
  * when the caller exceeded a per-session, per-IP or global cap.
  */
 export function consumeTranslationQuota(
   req: Request,
   res: Response,
-  ownerId: string,
+  quotaKey: string,
   chars: number,
 ): boolean {
   const ip = clientIp(req);
   if (
-    !translateReqPerSession.tryConsume(ownerId, 1) ||
+    !translateReqPerSession.tryConsume(quotaKey, 1) ||
     !translateReqPerIp.tryConsume(ip, 1)
   ) {
     tooMany(res, 'Too many translation requests, please slow down');
     return false;
   }
   if (
-    !translateCharsPerSession.tryConsume(ownerId, chars) ||
+    !translateCharsPerSession.tryConsume(quotaKey, chars) ||
     !translateCharsPerIp.tryConsume(ip, chars)
   ) {
     tooMany(res, 'Translation limit reached, please try again later');

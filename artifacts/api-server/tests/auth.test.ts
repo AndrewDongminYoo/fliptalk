@@ -1,0 +1,673 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { eq, inArray } from 'drizzle-orm';
+import { FakeGoogle } from './fake-google';
+
+process.env['NODE_ENV'] = 'test';
+process.env['LOG_LEVEL'] = process.env['LOG_LEVEL'] ?? 'silent';
+process.env['AUTH_LOGIN_STARTS_PER_10_MIN'] = '1000';
+
+const google = new FakeGoogle();
+let origin = '';
+let server: Server;
+let app: typeof import('../src/app').default;
+let dbm: typeof import('@workspace/db');
+let googleLib: typeof import('../src/lib/google');
+const createdUsers = new Set<number>();
+const createdConvs = new Set<number>();
+const runId = Math.random().toString(36).slice(2);
+
+/** Minimal browser: a cookie jar plus fetch without automatic redirects. */
+class Browser {
+  jar = new Map<string, string>();
+  async req(path: string, init: RequestInit = {}): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (this.jar.size)
+      headers.set(
+        'cookie',
+        [...this.jar].map(([k, v]) => `${k}=${v}`).join('; '),
+      );
+    if (init.body && !headers.has('content-type'))
+      headers.set('content-type', 'application/json');
+    const res = await fetch(`${origin}${path}`, {
+      ...init,
+      headers,
+      redirect: 'manual',
+    });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const i = pair!.indexOf('=');
+      const name = pair!.slice(0, i);
+      const value = pair!.slice(i + 1);
+      if (!value || /expires=Thu, 01 Jan 1970/i.test(c)) this.jar.delete(name);
+      else this.jar.set(name, value);
+    }
+    return res;
+  }
+  async json<T = any>(
+    path: string,
+    init: RequestInit = {},
+  ): Promise<{ status: number; body: T; res: Response }> {
+    const res = await this.req(path, init);
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null, res };
+  }
+  post(path: string, body: unknown) {
+    return this.json(path, { method: 'POST', body: JSON.stringify(body) });
+  }
+  session() {
+    return this.json('/api/auth/session');
+  }
+  async createConversation(): Promise<number> {
+    const r = await this.post('/api/conversations', {
+      topLang: 'EN-US',
+      bottomLang: 'KO',
+    });
+    assert.equal(r.status, 201);
+    createdConvs.add(r.body.id);
+    return r.body.id;
+  }
+  /** Runs start → (fake) consent → callback; returns the final callback response. */
+  async signIn(
+    opts: Parameters<FakeGoogle['issueCode']>[1] = {},
+    returnTo = '/history',
+  ) {
+    const start = await this.req(
+      `/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`,
+    );
+    assert.equal(start.status, 303);
+    const authorizeUrl = start.headers.get('location')!;
+    const { code, state } = google.issueCode(authorizeUrl, opts);
+    const callbackPath = `/api/auth/google/callback?code=${code}&state=${encodeURIComponent(state)}`;
+    const res = await this.req(callbackPath);
+    const s = await this.session();
+    if (s.body.user) createdUsers.add(s.body.user.id);
+    return { res, authorizeUrl, callbackPath, code, state };
+  }
+}
+
+before(async () => {
+  await google.start();
+  process.env['GOOGLE_CLIENT_ID'] = google.clientId;
+  process.env['GOOGLE_CLIENT_SECRET'] = google.clientSecret;
+  process.env['GOOGLE_ISSUER_URL'] = google.issuer;
+  dbm = await import('@workspace/db');
+  googleLib = await import('../src/lib/google');
+  app = (await import('../src/app')).default;
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.once('listening', r));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  process.env['AUTH_PUBLIC_ORIGIN'] = origin;
+});
+
+after(async () => {
+  const { db, usersTable, conversationsTable } = dbm;
+  if (createdConvs.size)
+    await db
+      .delete(conversationsTable)
+      .where(inArray(conversationsTable.id, [...createdConvs]));
+  if (createdUsers.size)
+    await db
+      .delete(usersTable)
+      .where(inArray(usersTable.id, [...createdUsers]));
+  await new Promise((r) => server.close(r));
+  await google.stop();
+  await dbm.pool.end();
+});
+
+describe('Google sign-in', () => {
+  test('authorization request uses PKCE, nonce, state, basic scopes and the fixed callback', async () => {
+    const b = new Browser();
+    const res = await b.req('/api/auth/google/start?returnTo=/history/12');
+    assert.equal(res.status, 303);
+    assert.match(res.headers.get('cache-control') ?? '', /no-store/);
+    const u = new URL(res.headers.get('location')!);
+    assert.equal(u.origin + u.pathname, `${google.issuer}/o/oauth2/v2/auth`);
+    assert.equal(
+      u.searchParams.get('redirect_uri'),
+      `${origin}/api/auth/google/callback`,
+    );
+    assert.equal(u.searchParams.get('scope'), 'openid email profile');
+    assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
+    assert.ok(u.searchParams.get('code_challenge'));
+    assert.ok(u.searchParams.get('nonce'));
+    assert.ok(u.searchParams.get('state'));
+    assert.equal(u.searchParams.get('access_type'), null);
+    const setCookie = res.headers.getSetCookie().join('\n');
+    assert.match(setCookie, /ft_oauth=.*HttpOnly/);
+    assert.match(setCookie, /ft_oauth=.*Secure/);
+    assert.match(setCookie, /ft_oauth=.*SameSite=Lax/);
+    // Nothing secret leaks into the authorize URL.
+    assert.doesNotMatch(u.href, /client_secret|code_verifier/);
+  });
+
+  test('successful sign-in rotates in a secure, expiring, HttpOnly session cookie and returns to an allowlisted path', async () => {
+    const b = new Browser();
+    b.jar.set('__Host-ft_auth', 'forged-token-value');
+    const { res } = await b.signIn({ sub: `sub-ok-${runId}` }, '/history/12');
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/history/12');
+    const cookie = res.headers
+      .getSetCookie()
+      .find((c) => c.startsWith('__Host-ft_auth='))!;
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /Secure/);
+    assert.match(cookie, /SameSite=Lax/);
+    assert.match(cookie, /Path=\//);
+    assert.match(cookie, /Expires=/);
+    assert.notEqual(b.jar.get('__Host-ft_auth'), 'forged-token-value');
+    const s = await b.session();
+    assert.equal(s.body.authenticated, true);
+    assert.equal(s.body.user.email, 'tester@example.com');
+    assert.ok(s.body.csrfToken);
+    assert.equal(s.res.headers.get('cache-control'), 'private, no-store');
+    // Only a hash of the token is stored.
+    const rows = await dbm.db
+      .select()
+      .from(dbm.authSessionsTable)
+      .where(eq(dbm.authSessionsTable.userId, s.body.user.id));
+    assert.ok(rows.length >= 1);
+    for (const r of rows)
+      assert.notEqual(r.tokenHash, b.jar.get('__Host-ft_auth'));
+  });
+
+  test('untrusted returnTo values fall back to /account', async () => {
+    for (const bad of [
+      'https://evil.example/',
+      '//evil.example',
+      '/\\evil',
+      '/history/1/../../x',
+      'javascript:alert(1)',
+    ]) {
+      const b = new Browser();
+      const { res } = await b.signIn({ sub: `sub-rt-${runId}` }, bad);
+      assert.equal(res.headers.get('location'), '/account', bad);
+    }
+  });
+
+  test('a replayed callback cannot establish a second session', async () => {
+    const b = new Browser();
+    const { callbackPath, res } = await b.signIn({
+      sub: `sub-replay-${runId}`,
+    });
+    assert.equal(res.status, 303);
+    const attacker = new Browser();
+    attacker.jar.set('ft_oauth', b.jar.get('ft_oauth') ?? 'x');
+    const replay = await attacker.req(callbackPath);
+    assert.equal(replay.headers.get('location'), '/account?auth_error=invalid');
+    assert.equal(attacker.jar.has('__Host-ft_auth'), false);
+  });
+
+  test('callbacks from another browser, with forged state, or after expiry are rejected', async () => {
+    // Different browser (no binding cookie).
+    const a = new Browser();
+    const start = await a.req('/api/auth/google/start');
+    const { code, state } = google.issueCode(start.headers.get('location')!);
+    const other = new Browser();
+    const r1 = await other.req(
+      `/api/auth/google/callback?code=${code}&state=${state}`,
+    );
+    assert.equal(r1.headers.get('location'), '/account?auth_error=invalid');
+    assert.equal(other.jar.has('__Host-ft_auth'), false);
+    // The attempt was consumed, so the legitimate browser can't use it either.
+    const r1b = await a.req(
+      `/api/auth/google/callback?code=${code}&state=${state}`,
+    );
+    assert.equal(r1b.headers.get('location'), '/account?auth_error=invalid');
+
+    // Forged state.
+    const b = new Browser();
+    const s2 = await b.req('/api/auth/google/start');
+    const c2 = google.issueCode(s2.headers.get('location')!);
+    const r2 = await b.req(
+      `/api/auth/google/callback?code=${c2.code}&state=forged`,
+    );
+    assert.equal(r2.headers.get('location'), '/account?auth_error=invalid');
+    // Missing state entirely.
+    const r2b = await b.req(`/api/auth/google/callback?code=${c2.code}`);
+    assert.equal(r2b.headers.get('location'), '/account?auth_error=invalid');
+
+    // Expired attempt.
+    const c = new Browser();
+    const s3 = await c.req('/api/auth/google/start');
+    const c3 = google.issueCode(s3.headers.get('location')!);
+    await dbm.db
+      .update(dbm.authLoginAttemptsTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(
+        eq(
+          dbm.authLoginAttemptsTable.stateHash,
+          (await import('../src/lib/authSessions')).sha256(c3.state),
+        ),
+      );
+    const r3 = await c.req(
+      `/api/auth/google/callback?code=${c3.code}&state=${c3.state}`,
+    );
+    assert.equal(r3.headers.get('location'), '/account?auth_error=invalid');
+    assert.equal(c.jar.has('__Host-ft_auth'), false);
+  });
+
+  for (const [name, overrides] of [
+    ['wrong nonce', { nonce: 'not-the-nonce' }],
+    ['wrong audience', { aud: 'someone-else.apps.googleusercontent.com' }],
+    ['wrong issuer', { iss: 'https://evil.example' }],
+    ['expired ID token', { expSecondsFromNow: -600 }],
+  ] as const) {
+    test(`ID token with ${name} is rejected`, async () => {
+      const b = new Browser();
+      const { res } = await b.signIn(overrides);
+      assert.equal(res.headers.get('location'), '/account?auth_error=invalid');
+      assert.equal(b.jar.has('__Host-ft_auth'), false);
+      assert.equal((await b.session()).body.authenticated, false);
+    });
+  }
+
+  test('a forged authorization code (PKCE/code mismatch) is rejected', async () => {
+    const b = new Browser();
+    const start = await b.req('/api/auth/google/start');
+    const state = new URL(start.headers.get('location')!).searchParams.get(
+      'state',
+    )!;
+    const r = await b.req(
+      `/api/auth/google/callback?code=made-up&state=${state}`,
+    );
+    assert.equal(r.headers.get('location'), '/account?auth_error=invalid');
+    assert.equal(b.jar.has('__Host-ft_auth'), false);
+  });
+
+  test('Google cancellation returns a recoverable error', async () => {
+    const b = new Browser();
+    const start = await b.req('/api/auth/google/start');
+    const state = new URL(start.headers.get('location')!).searchParams.get(
+      'state',
+    )!;
+    const r = await b.req(
+      `/api/auth/google/callback?error=access_denied&state=${state}`,
+    );
+    assert.equal(r.headers.get('location'), '/account?auth_error=cancelled');
+    const r2 = await b.req(`/api/auth/google/callback?error=server_error`);
+    assert.equal(r2.headers.get('location'), '/account?auth_error=provider');
+  });
+
+  test('provider outages and missing configuration fail clearly without affecting guests', async () => {
+    const saved = process.env['GOOGLE_ISSUER_URL'];
+    process.env['GOOGLE_ISSUER_URL'] = 'http://127.0.0.1:9/';
+    googleLib.resetGoogleConfig();
+    const b = new Browser();
+    const r = await b.req('/api/auth/google/start');
+    assert.equal(r.headers.get('location'), '/account?auth_error=provider');
+    process.env['GOOGLE_ISSUER_URL'] = saved;
+    googleLib.resetGoogleConfig();
+
+    const savedId = process.env['GOOGLE_CLIENT_ID'];
+    delete process.env['GOOGLE_CLIENT_ID'];
+    try {
+      const s = await b.session();
+      assert.equal(s.body.googleConfigured, false);
+      const r2 = await b.req('/api/auth/google/start');
+      assert.equal(
+        r2.headers.get('location'),
+        '/account?auth_error=unconfigured',
+      );
+      // Guest use keeps working.
+      await b.createConversation();
+      assert.equal((await b.json('/api/conversations')).status, 200);
+    } finally {
+      process.env['GOOGLE_CLIENT_ID'] = savedId;
+    }
+  });
+
+  test('sign-in survives a provider-config reset between start and callback (state is persisted, not in memory)', async () => {
+    const b = new Browser();
+    const start = await b.req('/api/auth/google/start');
+    googleLib.resetGoogleConfig();
+    const { code, state } = google.issueCode(start.headers.get('location')!, {
+      sub: `sub-restart-${runId}`,
+    });
+    const r = await b.req(
+      `/api/auth/google/callback?code=${code}&state=${state}`,
+    );
+    assert.equal(r.headers.get('location'), '/account');
+    const s = await b.session();
+    createdUsers.add(s.body.user.id);
+    assert.equal(s.body.authenticated, true);
+  });
+});
+
+describe('sessions', () => {
+  test('sessions persist across server instances because they are database-backed', async () => {
+    const b = new Browser();
+    await b.signIn({ sub: `sub-persist-${runId}` });
+    const second = app.listen(0, '127.0.0.1');
+    await new Promise((r) => second.once('listening', r));
+    const port = (second.address() as AddressInfo).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
+      headers: { cookie: `__Host-ft_auth=${b.jar.get('__Host-ft_auth')}` },
+    });
+    assert.equal((await res.json()).authenticated, true);
+    await new Promise((r) => second.close(r));
+  });
+
+  test('logout requires the session CSRF token, revokes the session and clears the cookie', async () => {
+    const b = new Browser();
+    await b.signIn({ sub: `sub-logout-${runId}` });
+    const token = b.jar.get('__Host-ft_auth')!;
+    const s = await b.session();
+    assert.equal((await b.post('/api/auth/logout', {})).status, 403);
+    assert.equal(
+      (await b.post('/api/auth/logout', { csrfToken: 'nope' })).status,
+      403,
+    );
+    // Another account's token does not work either.
+    const other = new Browser();
+    await other.signIn({ sub: `sub-logout-other-${runId}` });
+    const otherCsrf = (await other.session()).body.csrfToken;
+    assert.equal(
+      (await b.post('/api/auth/logout', { csrfToken: otherCsrf })).status,
+      403,
+    );
+    // Foreign Origin is rejected before reaching the handler.
+    const cross = await b.json('/api/auth/logout', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+      body: JSON.stringify({ csrfToken: s.body.csrfToken }),
+    });
+    assert.equal(cross.status, 403);
+    assert.equal((await b.session()).body.authenticated, true);
+
+    const ok = await b.post('/api/auth/logout', {
+      csrfToken: s.body.csrfToken,
+    });
+    assert.equal(ok.status, 204);
+    assert.equal(b.jar.has('__Host-ft_auth'), false);
+    // The old token is dead even if replayed.
+    const stale = new Browser();
+    stale.jar.set('__Host-ft_auth', token);
+    const ss = await stale.session();
+    assert.equal(ss.body.authenticated, false);
+    assert.equal(ss.body.expired, true);
+  });
+
+  test('expired, revoked and forged sessions get 401 on account data but guests still translate-able', async () => {
+    const b = new Browser();
+    await b.signIn({ sub: `sub-expire-${runId}` });
+    const s = await b.session();
+    await dbm.db
+      .update(dbm.authSessionsTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(dbm.authSessionsTable.userId, s.body.user.id));
+    const list = await b.json('/api/conversations');
+    assert.equal(list.status, 401);
+    assert.equal(list.body.code, 'session_expired');
+    for (const [method, path] of [
+      ['GET', '/api/conversations/stats'],
+      ['POST', '/api/conversations'],
+      ['GET', '/api/conversations/1'],
+      ['DELETE', '/api/conversations/1'],
+    ]) {
+      const r = await b.json(path, {
+        method,
+        body:
+          method === 'POST' ? '{"topLang":"KO","bottomLang":"JA"}' : undefined,
+      });
+      assert.equal(r.status, 401, `${method} ${path}`);
+    }
+    // The public translator does not depend on account state.
+    assert.equal((await b.json('/api/translation/languages')).status, 200);
+    const after = await b.session();
+    assert.equal(after.body.expired, true);
+    assert.equal(after.body.authenticated, false);
+    assert.equal(b.jar.has('__Host-ft_auth'), false);
+    assert.equal((await b.json('/api/conversations')).status, 200);
+
+    const forged = new Browser();
+    forged.jar.set('__Host-ft_auth', 'x'.repeat(43));
+    assert.equal((await forged.json('/api/conversations')).status, 401);
+  });
+
+  test('signing in again on the same browser revokes the previous session', async () => {
+    const b = new Browser();
+    await b.signIn({ sub: `sub-rot-a-${runId}` });
+    const first = b.jar.get('__Host-ft_auth')!;
+    await b.signIn({ sub: `sub-rot-b-${runId}` });
+    assert.notEqual(b.jar.get('__Host-ft_auth'), first);
+    const stale = new Browser();
+    stale.jar.set('__Host-ft_auth', first);
+    assert.equal((await stale.session()).body.authenticated, false);
+  });
+});
+
+describe('ownership', () => {
+  test('every conversation operation is isolated between accounts and guests', async () => {
+    const alice = new Browser();
+    await alice.signIn({ sub: `sub-alice-${runId}` });
+    const bob = new Browser();
+    await bob.signIn({ sub: `sub-bob-${runId}` });
+    const guest = new Browser();
+    await guest.createConversation();
+    const id = await alice.createConversation();
+    assert.equal(
+      alice.jar.has('ft_sid'),
+      false,
+      'account creation must not mint a guest cookie',
+    );
+    assert.equal(
+      (
+        await alice.post(`/api/conversations/${id}/messages`, {
+          speaker: 'top',
+          originalText: 'secret',
+          translatedText: '비밀',
+          sourceLang: 'EN-US',
+          targetLang: 'KO',
+        })
+      ).status,
+      201,
+    );
+
+    const unknown = await bob.json('/api/conversations/2147483000');
+    for (const intruder of [bob, guest, new Browser()]) {
+      const get = await intruder.json(`/api/conversations/${id}`);
+      assert.equal(get.status, 404);
+      assert.deepEqual(
+        get.body,
+        unknown.body,
+        'foreign and unknown ids are indistinguishable',
+      );
+      assert.equal(
+        (
+          await intruder.json(`/api/conversations/${id}`, {
+            method: 'PATCH',
+            body: '{"title":"x"}',
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (
+          await intruder.post(`/api/conversations/${id}/messages`, {
+            speaker: 'top',
+            originalText: 'x',
+            translatedText: 'y',
+            sourceLang: 'EN-US',
+            targetLang: 'KO',
+          })
+        ).status,
+        404,
+      );
+      assert.equal(
+        (await intruder.json(`/api/conversations/${id}`, { method: 'DELETE' }))
+          .status,
+        404,
+      );
+      const list = await intruder.json('/api/conversations');
+      assert.ok(!list.body.some((c: { id: number }) => c.id === id));
+      assert.doesNotMatch(JSON.stringify(list.body), /secret/);
+    }
+    const detail = await alice.json(`/api/conversations/${id}`);
+    assert.equal(detail.body.messages.length, 1);
+    assert.equal(detail.body.ownerId, undefined);
+    assert.equal(detail.body.userId, undefined);
+    const stats = await alice.json('/api/conversations/stats');
+    assert.equal(stats.body.totalConversations, 1);
+    // Another device signed into the same account sees the same history.
+    const aliceTablet = new Browser();
+    await aliceTablet.signIn({ sub: `sub-alice-${runId}` });
+    const list = await aliceTablet.json('/api/conversations');
+    assert.deepEqual(
+      list.body.map((c: { id: number }) => c.id),
+      [id],
+    );
+  });
+
+  test('after logout the same browser is a guest that cannot see account data', async () => {
+    const b = new Browser();
+    const guestConv = await b.createConversation();
+    await b.signIn({ sub: `sub-shared-${runId}` });
+    const accountConv = await b.createConversation();
+    const accountList = await b.json('/api/conversations');
+    assert.deepEqual(
+      accountList.body.map((c: { id: number }) => c.id),
+      [accountConv],
+    );
+    const csrf = (await b.session()).body.csrfToken;
+    await b.post('/api/auth/logout', { csrfToken: csrf });
+    const guestList = await b.json('/api/conversations');
+    assert.deepEqual(
+      guestList.body.map((c: { id: number }) => c.id),
+      [guestConv],
+    );
+    assert.equal(
+      (await b.json(`/api/conversations/${accountConv}`)).status,
+      404,
+    );
+  });
+});
+
+describe('guest history import', () => {
+  test("imports only this browser's guest rows, only with consent and CSRF, and is retry-safe", async () => {
+    const { db, conversationsTable } = dbm;
+    const b = new Browser();
+    const g1 = await b.createConversation();
+    const g2 = await b.createConversation();
+    const otherGuest = new Browser();
+    const foreign = await otherGuest.createConversation();
+    const [legacy] = await db
+      .insert(conversationsTable)
+      .values({ topLang: 'KO', bottomLang: 'JA' })
+      .returning();
+    createdConvs.add(legacy!.id);
+
+    // Not signed in.
+    assert.equal(
+      (
+        await b.post('/api/auth/import-guest-history', {
+          csrfToken: 'x',
+          consent: true,
+        })
+      ).status,
+      401,
+    );
+
+    await b.signIn({ sub: `sub-import-${runId}` });
+    const s = await b.session();
+    assert.equal(s.body.guestConversationCount, 2);
+    // Visiting / signing in imported nothing.
+    assert.equal((await b.json('/api/conversations')).body.length, 0);
+
+    assert.equal(
+      (await b.post('/api/auth/import-guest-history', { consent: true }))
+        .status,
+      403,
+    );
+    assert.equal(
+      (
+        await b.post('/api/auth/import-guest-history', {
+          csrfToken: 'bad',
+          consent: true,
+        })
+      ).status,
+      403,
+    );
+    const noConsent = await b.post('/api/auth/import-guest-history', {
+      csrfToken: s.body.csrfToken,
+      consent: false,
+    });
+    assert.equal(noConsent.status, 400);
+    assert.equal(noConsent.body.code, 'consent_required');
+
+    const [r1, r2] = await Promise.all([
+      b.post('/api/auth/import-guest-history', {
+        csrfToken: s.body.csrfToken,
+        consent: true,
+      }),
+      b.post('/api/auth/import-guest-history', {
+        csrfToken: s.body.csrfToken,
+        consent: true,
+      }),
+    ]);
+    assert.equal(
+      r1.body.imported + r2.body.imported,
+      2,
+      'concurrent retries never double-import',
+    );
+    const again = await b.post('/api/auth/import-guest-history', {
+      csrfToken: s.body.csrfToken,
+      consent: true,
+    });
+    assert.equal(again.body.imported, 0);
+
+    const ids = (await b.json('/api/conversations')).body
+      .map((c: { id: number }) => c.id)
+      .sort();
+    assert.deepEqual(ids, [g1, g2].sort());
+    const [legacyNow] = await db
+      .select()
+      .from(conversationsTable)
+      .where(eq(conversationsTable.id, legacy!.id));
+    assert.equal(legacyNow!.userId, null, 'NULL-owner rows are never claimed');
+    assert.equal(
+      (await otherGuest.json(`/api/conversations/${foreign}`)).status,
+      200,
+    );
+
+    // After logout the guest identity remains but no longer reaches imported rows.
+    await b.post('/api/auth/logout', { csrfToken: s.body.csrfToken });
+    assert.ok(b.jar.has('ft_sid'));
+    assert.equal((await b.json('/api/conversations')).body.length, 0);
+    assert.equal((await b.json(`/api/conversations/${g1}`)).status, 404);
+  });
+
+  test('a browser without a valid signed guest cookie imports nothing', async () => {
+    const b = new Browser();
+    await b.signIn({ sub: `sub-import-none-${runId}` });
+    b.jar.set('ft_sid', 's%3Aforged.signature');
+    const csrf = (await b.session()).body.csrfToken;
+    const r = await b.post('/api/auth/import-guest-history', {
+      csrfToken: csrf,
+      consent: true,
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.imported, 0);
+  });
+});
+
+describe('guest compatibility', () => {
+  test('concurrent first-visit requests leave one durable guest owner', async () => {
+    const b = new Browser();
+    const [, , created] = await Promise.all([
+      b.session(),
+      b.json('/api/conversations'),
+      b.post('/api/conversations', { topLang: 'EN-US', bottomLang: 'KO' }),
+    ]);
+    createdConvs.add(created.body.id);
+    assert.ok(b.jar.has('ft_sid'));
+    const list = await b.json('/api/conversations');
+    assert.deepEqual(
+      list.body.map((c: { id: number }) => c.id),
+      [created.body.id],
+    );
+    assert.equal(list.res.headers.get('cache-control'), 'private, no-store');
+  });
+});
