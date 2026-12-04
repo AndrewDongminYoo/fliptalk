@@ -106,7 +106,7 @@ function baseUrl(key: string): string {
 }
 
 /** DeepL source languages have no regional variant (EN-US -> EN, ZH-HANS -> ZH). */
-export function toSourceLang(code: string): string {
+function toSourceLang(code: string): string {
   return code.toUpperCase().split('-')[0]!;
 }
 

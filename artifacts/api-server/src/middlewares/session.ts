@@ -16,7 +16,7 @@ import type { NextFunction, Request, Response } from 'express';
  * other's cookie and orphan a freshly created conversation.
  */
 
-export const SESSION_COOKIE = 'ft_sid';
+const SESSION_COOKIE = 'ft_sid';
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
