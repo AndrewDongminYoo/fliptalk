@@ -297,7 +297,14 @@ export default function AccountPage() {
             )}
             <p className="mt-3 text-xs text-muted-foreground">
               이름, 이메일, 프로필 사진만 확인하며 Google 드라이브나 Gmail에는
-              접근하지 않아요.
+              접근하지 않아요.{' '}
+              <a
+                href="/privacy"
+                data-testid="link-privacy"
+                className="underline underline-offset-2"
+              >
+                개인정보처리방침
+              </a>
             </p>
           </section>
         )}

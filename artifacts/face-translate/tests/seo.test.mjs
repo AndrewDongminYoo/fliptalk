@@ -137,7 +137,7 @@ test('unknown URLs and missing assets return HTTP 404, not the app shell', async
   }
 });
 
-test('only the public homepage is listed for indexing', async () => {
+test('only the public homepage and privacy policy are listed for indexing', async () => {
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   assert.match(robots, /Disallow: \/history/);
   assert.match(robots, /Disallow: \/account/);
@@ -146,11 +146,37 @@ test('only the public homepage is listed for indexing', async () => {
     /Sitemap: https:\/\/flip-talk-translator\.replit\.app\/sitemap\.xml/,
   );
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
-  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 1);
+  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 2);
   assert.match(
     sitemap,
     /<loc>https:\/\/flip-talk-translator\.replit\.app\/<\/loc>/,
   );
+  assert.match(
+    sitemap,
+    /<loc>https:\/\/flip-talk-translator\.replit\.app\/privacy<\/loc>/,
+  );
+});
+
+test('privacy policy is a standalone public page for the Google consent screen', async () => {
+  const response = await fetch(`${origin}/privacy`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /text\/html/);
+  assert.equal(response.headers.get('x-robots-tag'), null);
+  const html = await response.text();
+  assert.match(html, /<h1>개인정보처리방침<\/h1>/);
+  assert.match(html, /openid/);
+  assert.match(html, /DeepL/);
+  assert.match(html, /Limited Use/);
+  assert.match(
+    html,
+    /rel="canonical"\s+href="https:\/\/flip-talk-translator\.replit\.app\/privacy"/,
+  );
+  assert.doesNotMatch(html, /<script/);
+  // Only the clean URL is public; the file itself is not an alias.
+  assert.equal((await fetch(`${origin}/privacy.html`)).status, 404);
+  assert.equal((await fetch(`${origin}/privacy/extra`)).status, 404);
+  const home = await (await fetch(`${origin}/`)).text();
+  assert.match(home, /<a href="\/privacy">개인정보처리방침<\/a>/);
 });
 
 test('fonts are deliberately loaded from HTML without blocking text on external stylesheets', async () => {

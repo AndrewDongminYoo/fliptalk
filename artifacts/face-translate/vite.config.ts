@@ -1,7 +1,8 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { readFile } from 'fs/promises';
+import { defineConfig, type Plugin } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
@@ -27,9 +28,31 @@ if (!basePath) {
   );
 }
 
+// Mirrors server.mjs in development: `/privacy` is a standalone static page.
+const privacyPage = (): Plugin => ({
+  name: 'privacy-page',
+  configureServer(server) {
+    server.middlewares.use(async (req, res, next) => {
+      const pathname = (req.url ?? '').split('?')[0];
+      if (pathname !== `${basePath.replace(/\/$/, '')}/privacy`) return next();
+      try {
+        const html = await readFile(
+          path.resolve(import.meta.dirname, 'public/privacy.html'),
+          'utf8',
+        );
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end(html);
+      } catch (error) {
+        next(error);
+      }
+    });
+  },
+});
+
 export default defineConfig({
   base: basePath,
   plugins: [
+    privacyPage(),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),

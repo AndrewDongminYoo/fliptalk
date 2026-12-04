@@ -86,6 +86,14 @@ export function createAppServer({ directory = publicDir } = {}) {
     const isHome = pathname === '/';
     res.setHeader('Cache-Control', 'no-cache');
     try {
+      // Standalone public document (linked from the Google consent screen);
+      // readable without JavaScript or the API.
+      if (pathname === '/privacy') {
+        return send(
+          200,
+          await readFile(resolve(directory, 'privacy.html'), 'utf8'),
+        );
+      }
       if (isHome || privatePage) {
         const html = await readFile(resolve(directory, 'index.html'), 'utf8');
         if (privatePage) {
