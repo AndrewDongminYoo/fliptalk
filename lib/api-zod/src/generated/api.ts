@@ -7,37 +7,37 @@
  */
 import * as zod from 'zod';
 
-
 /**
  * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
-  "status": zod.string()
-})
-
+  status: zod.string(),
+});
 
 /**
  * @summary Whether the DeepL key is configured and remaining usage
  */
 export const GetTranslationStatusResponse = zod.object({
-  "configured": zod.boolean(),
-  "characterCount": zod.int().nullish(),
-  "characterLimit": zod.int().nullish()
-})
-
+  configured: zod.boolean(),
+  characterCount: zod.int().nullish(),
+  characterLimit: zod.int().nullish(),
+});
 
 /**
  * @summary Languages supported for the conversation
  */
 export const ListLanguagesResponseItem = zod.object({
-  "code": zod.string().describe('DeepL target language code (e.g. KO, EN-US, JA)'),
-  "name": zod.string().describe('English name'),
-  "nativeName": zod.string().describe('Name in its own language'),
-  "speechLocale": zod.string().describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)')
-})
-export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem)
-
+  code: zod
+    .string()
+    .describe('DeepL target language code (e.g. KO, EN-US, JA)'),
+  name: zod.string().describe('English name'),
+  nativeName: zod.string().describe('Name in its own language'),
+  speechLocale: zod
+    .string()
+    .describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)'),
+});
+export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem);
 
 /**
  * @summary Translate a draft utterance via DeepL
@@ -45,280 +45,317 @@ export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem)
 export const translateTextBodyTextMin = 1;
 export const translateTextBodyTextMax = 5000;
 
-
-
 export const TranslateTextBody = zod.object({
-  "text": zod.string().min(translateTextBodyTextMin).max(translateTextBodyTextMax),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string()
-})
+  text: zod
+    .string()
+    .min(translateTextBodyTextMin)
+    .max(translateTextBodyTextMax),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+});
 
 export const TranslateTextResponse = zod.object({
-  "translatedText": zod.string(),
-  "detectedSourceLang": zod.string()
-})
-
+  translatedText: zod.string(),
+  detectedSourceLang: zod.string(),
+});
 
 /**
  * @summary List past conversations, newest first
  */
-export const ListConversationsResponseItem = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-}).and(zod.object({
-  "messageCount": zod.int(),
-  "lastMessage": zod.union([zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-}),zod.null()])
-}))
-export const ListConversationsResponse = zod.array(ListConversationsResponseItem)
-
+export const ListConversationsResponseItem = zod
+  .object({
+    id: zod.int(),
+    title: zod.string().nullable(),
+    topLang: zod.string(),
+    bottomLang: zod.string(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      messageCount: zod.int(),
+      lastMessage: zod.union([
+        zod.object({
+          id: zod.int(),
+          conversationId: zod.int(),
+          speaker: zod.enum(['top', 'bottom']),
+          originalText: zod.string(),
+          translatedText: zod.string(),
+          sourceLang: zod.string(),
+          targetLang: zod.string(),
+          createdAt: zod.coerce.date(),
+        }),
+        zod.null(),
+      ]),
+    }),
+  );
+export const ListConversationsResponse = zod.array(
+  ListConversationsResponseItem,
+);
 
 /**
  * @summary Start a new conversation
  */
 export const CreateConversationBody = zod.object({
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "title": zod.string().optional()
-})
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  title: zod.string().optional(),
+});
 
 export const CreateConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-})
-
+  id: zod.int(),
+  title: zod.string().nullable(),
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Overall usage stats
  */
 export const GetConversationStatsResponse = zod.object({
-  "totalConversations": zod.int(),
-  "totalMessages": zod.int(),
-  "topLanguagePairs": zod.array(zod.object({
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "count": zod.int()
-}))
-})
-
+  totalConversations: zod.int(),
+  totalMessages: zod.int(),
+  topLanguagePairs: zod.array(
+    zod.object({
+      topLang: zod.string(),
+      bottomLang: zod.string(),
+      count: zod.int(),
+    }),
+  ),
+});
 
 /**
  * @summary Get a conversation with its approved messages in chronological order
  */
 export const GetConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
-export const GetConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-}).and(zod.object({
-  "messages": zod.array(zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-}))
-}))
-
+export const GetConversationResponse = zod
+  .object({
+    id: zod.int(),
+    title: zod.string().nullable(),
+    topLang: zod.string(),
+    bottomLang: zod.string(),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  })
+  .and(
+    zod.object({
+      messages: zod.array(
+        zod.object({
+          id: zod.int(),
+          conversationId: zod.int(),
+          speaker: zod.enum(['top', 'bottom']),
+          originalText: zod.string(),
+          translatedText: zod.string(),
+          sourceLang: zod.string(),
+          targetLang: zod.string(),
+          createdAt: zod.coerce.date(),
+        }),
+      ),
+    }),
+  );
 
 /**
  * @summary Change languages or title of a conversation
  */
 export const UpdateConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
 export const UpdateConversationBody = zod.object({
-  "topLang": zod.string().optional(),
-  "bottomLang": zod.string().optional(),
-  "title": zod.string().optional()
-})
+  topLang: zod.string().optional(),
+  bottomLang: zod.string().optional(),
+  title: zod.string().optional(),
+});
 
 export const UpdateConversationResponse = zod.object({
-  "id": zod.int(),
-  "title": zod.string().nullable(),
-  "topLang": zod.string(),
-  "bottomLang": zod.string(),
-  "createdAt": zod.coerce.date(),
-  "updatedAt": zod.coerce.date()
-})
-
+  id: zod.int(),
+  title: zod.string().nullable(),
+  topLang: zod.string(),
+  bottomLang: zod.string(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
 
 /**
  * @summary Delete a conversation and its messages
  */
 export const DeleteConversationParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
-export const DeleteConversationResponse = zod.void()
-
+export const DeleteConversationResponse = zod.void();
 
 /**
  * @summary Record a speaker-approved message (passes it to the other side)
  */
 export const AddMessageParams = zod.object({
-  "id": zod.coerce.number().int()
-})
+  id: zod.coerce.number().int(),
+});
 
 export const addMessageBodyOriginalTextMin = 1;
 
 export const addMessageBodyTranslatedTextMin = 1;
 
-
-
 export const AddMessageBody = zod.object({
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string().min(addMessageBodyOriginalTextMin),
-  "translatedText": zod.string().min(addMessageBodyTranslatedTextMin),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string()
-})
+  speaker: zod.enum(['top', 'bottom']),
+  originalText: zod.string().min(addMessageBodyOriginalTextMin),
+  translatedText: zod.string().min(addMessageBodyTranslatedTextMin),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+});
 
 export const AddMessageResponse = zod.object({
-  "id": zod.int(),
-  "conversationId": zod.int(),
-  "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string(),
-  "translatedText": zod.string(),
-  "sourceLang": zod.string(),
-  "targetLang": zod.string(),
-  "createdAt": zod.coerce.date()
-})
-
+  id: zod.int(),
+  conversationId: zod.int(),
+  speaker: zod.enum(['top', 'bottom']),
+  originalText: zod.string(),
+  translatedText: zod.string(),
+  sourceLang: zod.string(),
+  targetLang: zod.string(),
+  createdAt: zod.coerce.date(),
+});
 
 /**
  * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
  * @summary Current identity (Google account or anonymous guest)
  */
 export const GetAuthSessionResponse = zod.object({
-  "authenticated": zod.boolean(),
-  "googleConfigured": zod.boolean().describe('Whether Google sign-in is available on this server'),
-  "expired": zod.boolean().describe('A session cookie was sent but is no longer valid'),
-  "user": zod.union([zod.object({
-  "id": zod.int(),
-  "email": zod.string().nullable(),
-  "name": zod.string().nullable(),
-  "picture": zod.string().nullable()
-}),zod.null()]),
-  "csrfToken": zod.string().nullable().describe('Required in the body of logout and import requests while signed in'),
-  "guestConversationCount": zod.int().describe('Number of this browser\'s guest conversations that could be imported (0 when signed out)')
-})
-
+  authenticated: zod.boolean(),
+  googleConfigured: zod
+    .boolean()
+    .describe('Whether Google sign-in is available on this server'),
+  expired: zod
+    .boolean()
+    .describe('A session cookie was sent but is no longer valid'),
+  user: zod.union([
+    zod.object({
+      id: zod.int(),
+      email: zod.string().nullable(),
+      name: zod.string().nullable(),
+      picture: zod.string().nullable(),
+    }),
+    zod.null(),
+  ]),
+  csrfToken: zod
+    .string()
+    .nullable()
+    .describe(
+      'Required in the body of logout and import requests while signed in',
+    ),
+  guestConversationCount: zod
+    .int()
+    .describe(
+      "Number of this browser's guest conversations that could be imported (0 when signed out)",
+    ),
+});
 
 /**
  * @summary Begin Google sign-in (top-level browser navigation, not fetch)
  */
 export const StartGoogleSignInQueryParams = zod.object({
-  "returnTo": zod.coerce.string().optional().describe('Same-origin path to return to; only allowlisted app paths are honoured.')
-})
+  returnTo: zod.coerce
+    .string()
+    .optional()
+    .describe(
+      'Same-origin path to return to; only allowlisted app paths are honoured.',
+    ),
+});
 
-export const StartGoogleSignInResponse = zod.void()
-
+export const StartGoogleSignInResponse = zod.void();
 
 /**
  * @summary Google redirect target; validates state, PKCE and nonce and creates a session
  */
-export const GoogleSignInCallbackResponse = zod.void()
-
+export const GoogleSignInCallbackResponse = zod.void();
 
 /**
  * @summary Revoke the current account session
  */
 export const LogoutBody = zod.object({
-  "csrfToken": zod.string()
-})
+  csrfToken: zod.string(),
+});
 
-export const LogoutResponse = zod.void()
-
+export const LogoutResponse = zod.void();
 
 /**
  * @summary Revoke every session of the signed-in account on all devices (including this one)
  */
 export const LogoutAllDevicesBody = zod.object({
-  "csrfToken": zod.string()
-})
+  csrfToken: zod.string(),
+});
 
 export const LogoutAllDevicesResponse = zod.object({
-  "revoked": zod.int().describe('Number of sessions that were revoked')
-})
-
+  revoked: zod.int().describe('Number of sessions that were revoked'),
+});
 
 /**
  * @summary List the signed-in account's active sessions (devices)
  */
 export const ListAuthSessionsResponse = zod.object({
-  "sessions": zod.array(zod.object({
-  "id": zod.int(),
-  "createdAt": zod.coerce.date(),
-  "lastSeenAt": zod.coerce.date().nullable(),
-  "browser": zod.string().nullable().describe('Approximate browser name parsed from the User-Agent'),
-  "os": zod.string().nullable().describe('Approximate operating system / device parsed from the User-Agent'),
-  "current": zod.boolean().describe('True for the session of the requesting browser')
-}))
-})
-
+  sessions: zod.array(
+    zod.object({
+      id: zod.int(),
+      createdAt: zod.coerce.date(),
+      lastSeenAt: zod.coerce.date().nullable(),
+      browser: zod
+        .string()
+        .nullable()
+        .describe('Approximate browser name parsed from the User-Agent'),
+      os: zod
+        .string()
+        .nullable()
+        .describe(
+          'Approximate operating system / device parsed from the User-Agent',
+        ),
+      current: zod
+        .boolean()
+        .describe('True for the session of the requesting browser'),
+    }),
+  ),
+});
 
 /**
  * @summary Sign out one other device of the signed-in account
  */
 export const RevokeAuthSessionParams = zod.object({
-  "sessionId": zod.coerce.number().int()
-})
+  sessionId: zod.coerce.number().int(),
+});
 
 export const RevokeAuthSessionBody = zod.object({
-  "csrfToken": zod.string()
-})
+  csrfToken: zod.string(),
+});
 
-export const RevokeAuthSessionResponse = zod.void()
-
+export const RevokeAuthSessionResponse = zod.void();
 
 /**
  * @summary Permanently delete the signed-in account, all its sessions and all its conversations
  */
 export const DeleteAccountBody = zod.object({
-  "csrfToken": zod.string(),
-  "confirm": zod.boolean().describe('Must be true; the user explicitly confirmed permanent deletion')
-})
+  csrfToken: zod.string(),
+  confirm: zod
+    .boolean()
+    .describe('Must be true; the user explicitly confirmed permanent deletion'),
+});
 
-export const DeleteAccountResponse = zod.void()
-
+export const DeleteAccountResponse = zod.void();
 
 /**
  * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
  */
 export const ImportGuestHistoryBody = zod.object({
-  "csrfToken": zod.string(),
-  "consent": zod.boolean().describe('Must be true; the user explicitly agreed to move this browser\'s guest history into the account')
-})
+  csrfToken: zod.string(),
+  consent: zod
+    .boolean()
+    .describe(
+      "Must be true; the user explicitly agreed to move this browser's guest history into the account",
+    ),
+});
 
 export const ImportGuestHistoryResponse = zod.object({
-  "imported": zod.int()
-})
-
-
+  imported: zod.int(),
+});

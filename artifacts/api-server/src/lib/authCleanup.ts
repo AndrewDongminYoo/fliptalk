@@ -1,9 +1,5 @@
 import { isNotNull, lte, or } from 'drizzle-orm';
-import {
-  db,
-  authLoginAttemptsTable,
-  authSessionsTable,
-} from '@workspace/db';
+import { db, authLoginAttemptsTable, authSessionsTable } from '@workspace/db';
 import { logger } from './logger';
 
 export const AUTH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;

@@ -35,7 +35,9 @@ let dbm: typeof import('@workspace/db');
 let googleLib: typeof import('../src/lib/google');
 const savedEnv = Object.fromEntries(DOMAIN_ENV.map((k) => [k, process.env[k]]));
 
-function setDomainEnv(env: Partial<Record<(typeof DOMAIN_ENV)[number], string>>) {
+function setDomainEnv(
+  env: Partial<Record<(typeof DOMAIN_ENV)[number], string>>,
+) {
   for (const k of DOMAIN_ENV) {
     if (env[k] === undefined) delete process.env[k];
     else process.env[k] = env[k];

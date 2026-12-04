@@ -5,5 +5,6 @@ description: Non-obvious rules for guest/account conversation ownership (the mod
 
 - Issue the guest cookie ONLY when a conversation is created for a cookie-less visitor. The frontend fires several requests concurrently on first visit; setting it everywhere gives each a different id and orphans the new conversation.
 - A bad/expired account cookie must 401 on owned-data routes, never fall back to guest; and on the client a failed session lookup must stay "unknown", never "guest" — the cookie may still be valid, so a guest-labelled screen would show/write account data.
+
 **Why:** both were real bugs/review findings (orphaned conversations; account/guest confusion on shared devices).
 **How to apply:** any new owned-data endpoint or client code that derives identity.

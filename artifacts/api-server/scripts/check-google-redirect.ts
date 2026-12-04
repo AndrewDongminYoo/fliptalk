@@ -43,8 +43,7 @@ async function check(clientId: string, origin: string): Promise<boolean> {
   const res = await fetch(url, { redirect: 'manual' });
   const location = res.headers.get('location') ?? '';
   const error =
-    googleError(location) ??
-    (res.status >= 400 ? `HTTP ${res.status}` : null);
+    googleError(location) ?? (res.status >= 400 ? `HTTP ${res.status}` : null);
   if (!error) {
     console.log(`OK    ${redirectUri} is accepted by Google`);
     return true;
@@ -67,7 +66,9 @@ if (!clientId) {
 }
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const fallback = publicOrigin();
-const origins = (args.length ? args : fallback ? [fallback] : []).map(normalize);
+const origins = (args.length ? args : fallback ? [fallback] : []).map(
+  normalize,
+);
 if (!origins.length) {
   console.error('No origin given and none configured in the environment.');
   process.exit(2);
