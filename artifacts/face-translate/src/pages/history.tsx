@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { motion } from 'framer-motion';
 import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
-import { ArrowLeft, Trash2, RotateCw } from 'lucide-react';
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, Trash2, RotateCw, Search, X } from 'lucide-react';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY, useAuth } from '@/lib/auth';
 import {
@@ -19,19 +23,61 @@ import {
 
 /** Page size of GET /conversations (maxItems in the OpenAPI spec). */
 const PAGE_SIZE = 100;
+/** maxLength of the `q` search parameter in the OpenAPI spec. */
+const MAX_SEARCH_LENGTH = 100;
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Wraps case-insensitive occurrences of `term` in <mark>. */
+function highlight(text: string, term: string): ReactNode {
+  if (!term) return text;
+  const lower = text.toLowerCase();
+  const needle = term.toLowerCase();
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (
+    let at = lower.indexOf(needle);
+    at !== -1;
+    at = lower.indexOf(needle, from)
+  ) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push(
+      <mark
+        key={at}
+        className="bg-[hsl(var(--bottom-soft))] text-inherit rounded-sm px-0.5"
+      >
+        {text.slice(at, at + needle.length)}
+      </mark>,
+    );
+    from = at + needle.length;
+  }
+  if (from < text.length) parts.push(text.slice(from));
+  return parts;
+}
 
 export default function HistoryPage() {
   const qc = useQueryClient();
   const { session } = useAuth();
   const user = session?.user ?? null;
   const [, navigate] = useLocation();
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const next = searchInput.trim();
+    const t = setTimeout(() => setSearch(next), next ? SEARCH_DEBOUNCE_MS : 0);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+  const searching = search !== '';
   const list = useInfiniteQuery({
     // Under the list key so existing invalidations refresh every loaded page.
-    queryKey: [...getListConversationsQueryKey(), 'pages'],
+    queryKey: [...getListConversationsQueryKey(), 'pages', search],
     initialPageParam: undefined as ListConversationsParams | undefined,
     queryFn: ({ pageParam, signal }) =>
-      listConversations(pageParam, { signal }),
-    getNextPageParam: (lastPage: ConversationSummary[]) => {
+      listConversations(searching ? { ...pageParam, q: search } : pageParam, {
+        signal,
+      }),
+    getNextPageParam: (
+      lastPage: ConversationSummary[],
+    ): ListConversationsParams | undefined => {
       const last = lastPage.at(-1);
       if (!last || lastPage.length < PAGE_SIZE) return undefined;
       return {
@@ -39,7 +85,10 @@ export default function HistoryPage() {
         beforeId: last.id,
       };
     },
+    // Keep showing the previous results while a new search loads.
+    placeholderData: keepPreviousData,
   });
+  const shownSearch = list.isPlaceholderData ? null : search;
   const conversations = list.data?.pages.flat();
   const stats = useGetConversationStats();
   const del = useDeleteConversation();
@@ -145,7 +194,33 @@ export default function HistoryPage() {
           </div>
         </div>
 
-        <div className="mt-8 flex flex-col gap-3">
+        <div className="mt-8 relative">
+          <Search className="size-4 absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+          <input
+            type="search"
+            data-testid="input-search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            maxLength={MAX_SEARCH_LENGTH}
+            placeholder="제목이나 주고받은 말로 찾기"
+            aria-label="지난 대화 검색"
+            className="w-full h-12 rounded-full bg-card border pl-11 pr-11 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+          />
+          {searchInput && (
+            <button
+              data-testid="button-clear-search"
+              onClick={() => setSearchInput('')}
+              aria-label="검색어 지우기"
+              className="absolute right-1 top-1/2 -translate-y-1/2 size-10 grid place-items-center rounded-full text-muted-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`mt-4 flex flex-col gap-3 transition-opacity ${list.isPlaceholderData ? 'opacity-60' : ''}`}
+        >
           {list.isLoading &&
             [0, 1, 2].map((i) => (
               <div
@@ -166,7 +241,23 @@ export default function HistoryPage() {
               </button>
             </div>
           )}
-          {conversations && !conversations.length && (
+          {conversations && !conversations.length && shownSearch && (
+            <div
+              data-testid="text-search-empty"
+              className="rounded-2xl border border-dashed p-10 text-center"
+            >
+              <p className="font-display text-xl">
+                ‘{shownSearch}’이(가) 들어간 대화가 없어요
+              </p>
+              <button
+                onClick={() => setSearchInput('')}
+                className="mt-3 inline-block text-sm text-[hsl(var(--bottom))] underline"
+              >
+                검색어 지우기
+              </button>
+            </div>
+          )}
+          {conversations && !conversations.length && shownSearch === '' && (
             <div className="rounded-2xl border border-dashed p-10 text-center">
               <p className="font-display text-xl">
                 아직 마주 앉은 기록이 없어요
@@ -203,11 +294,28 @@ export default function HistoryPage() {
                 className="flex-1 min-w-0"
               >
                 <div className="font-display text-lg font-bold truncate">
-                  {c.title ?? c.lastMessage?.originalText ?? '빈 대화'}
+                  {highlight(
+                    c.title ?? c.lastMessage?.originalText ?? '빈 대화',
+                    shownSearch ?? '',
+                  )}
                 </div>
-                <div className="text-sm text-muted-foreground truncate">
-                  {c.lastMessage?.translatedText ?? '전달된 말 없음'}
-                </div>
+                {shownSearch && c.matchedMessage ? (
+                  <div
+                    data-testid={`text-match-${c.id}`}
+                    className="text-sm text-muted-foreground"
+                  >
+                    <div className="truncate">
+                      {highlight(c.matchedMessage.originalText, shownSearch)}
+                    </div>
+                    <div className="truncate">
+                      {highlight(c.matchedMessage.translatedText, shownSearch)}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-sm text-muted-foreground truncate">
+                    {c.lastMessage?.translatedText ?? '전달된 말 없음'}
+                  </div>
+                )}
                 <div className="text-xs text-muted-foreground mt-1 font-mono">
                   {c.messageCount}개 ·{' '}
                   {formatDistanceToNow(new Date(c.updatedAt), {

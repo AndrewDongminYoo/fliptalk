@@ -11,4 +11,6 @@ import type { Message } from './message';
 export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
+  /** Only set when listing with q: the most recent message whose original or translated text contains q (null when only the title matched). */
+  matchedMessage?: Message | null;
 });

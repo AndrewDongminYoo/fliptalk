@@ -113,8 +113,18 @@ paths:
         precision) then id, both descending. To fetch the next page, pass the
         updatedAt and id of the last conversation from the previous page as
         beforeUpdatedAt and beforeId. A page shorter than the maximum means
-        there are no older conversations.
+        there are no older conversations. With q, only conversations whose
+        title or any message (original or translated text) contains q,
+        case-insensitively, are returned, each with the most recent matching
+        message as matchedMessage; paging works the same way.
       parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text. Blank (after trimming) means no filter.
+          schema:
+            type: string
+            maxLength: 100
         - name: beforeUpdatedAt
           in: query
           required: false
@@ -130,7 +140,7 @@ paths:
             type: integer
       responses:
         "400":
-          description: Invalid cursor
+          description: Invalid cursor or search text
           content:
             application/json:
               schema:
@@ -713,6 +723,14 @@ components:
           properties:
             messageCount: { type: integer }
             lastMessage:
+              oneOf:
+                - $ref: "#/components/schemas/Message"
+                - type: "null"
+            matchedMessage:
+              description: >-
+                Only set when listing with q: the most recent message whose
+                original or translated text contains q (null when only the
+                title matched).
               oneOf:
                 - $ref: "#/components/schemas/Message"
                 - type: "null"

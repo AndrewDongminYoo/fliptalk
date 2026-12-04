@@ -1,5 +1,17 @@
 import { Router, type IRouter } from 'express';
-import { and, asc, desc, eq, sql, inArray, isNull } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { db, conversationsTable, messagesTable } from '@workspace/db';
 import {
   AddMessageBody,
@@ -28,6 +40,8 @@ import {
 /** Bounds declared as `maxItems` in lib/api-spec/openapi.yaml; keep in sync. */
 export const MAX_LISTED_CONVERSATIONS = 100;
 export const MAX_MESSAGES_PER_CONVERSATION = 500;
+/** maxLength of the `q` search parameter in the OpenAPI spec; keep in sync. */
+export const MAX_SEARCH_LENGTH = 100;
 
 const router: IRouter = Router();
 router.use('/conversations', privateNoStore, rejectExpiredSession);
@@ -82,25 +96,72 @@ function parseListCursor(
   return { ok: true, cursor: { updatedAt, id } };
 }
 
+function parseSearch(
+  query: Record<string, unknown>,
+): { ok: true; q: string | null } | { ok: false; error: string } {
+  const raw = query['q'];
+  if (raw === undefined) return { ok: true, q: null };
+  if (typeof raw !== 'string')
+    return { ok: false, error: 'q must be sent at most once' };
+  if (raw.length > MAX_SEARCH_LENGTH)
+    return {
+      ok: false,
+      error: `q must be at most ${MAX_SEARCH_LENGTH} characters`,
+    };
+  const q = raw.trim();
+  return { ok: true, q: q || null };
+}
+
+/** ILIKE pattern matching `q` literally anywhere (escapes %, _ and backslash). */
+const containsPattern = (q: string) =>
+  `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+
+const messageMatches = (pattern: string) =>
+  or(
+    ilike(messagesTable.originalText, pattern),
+    ilike(messagesTable.translatedText, pattern),
+  );
+
 router.get('/conversations', async (req, res): Promise<void> => {
   const parsedCursor = parseListCursor(req.query);
   if (!parsedCursor.ok) {
     res.status(400).json({ error: parsedCursor.error });
     return;
   }
+  const parsedSearch = parseSearch(req.query);
+  if (!parsedSearch.ok) {
+    res.status(400).json({ error: parsedSearch.error });
+    return;
+  }
   const { cursor } = parsedCursor;
+  const pattern = parsedSearch.q ? containsPattern(parsedSearch.q) : null;
   const owner = getOwner(req);
+  const filters: (SQL | undefined)[] = [ownedBy(owner)];
+  if (cursor)
+    filters.push(
+      sql`(${updatedAtMs}, ${conversationsTable.id}) < (${cursor.updatedAt.toISOString()}::timestamptz, ${cursor.id})`,
+    );
+  if (pattern)
+    filters.push(
+      or(
+        ilike(conversationsTable.title, pattern),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(messagesTable)
+            .where(
+              and(
+                eq(messagesTable.conversationId, conversationsTable.id),
+                messageMatches(pattern),
+              ),
+            ),
+        ),
+      ),
+    );
   const convs = await db
     .select()
     .from(conversationsTable)
-    .where(
-      cursor
-        ? and(
-            ownedBy(owner),
-            sql`(${updatedAtMs}, ${conversationsTable.id}) < (${cursor.updatedAt.toISOString()}::timestamptz, ${cursor.id})`,
-          )
-        : ownedBy(owner),
-    )
+    .where(and(...filters))
     .orderBy(desc(updatedAtMs), desc(conversationsTable.id))
     .limit(MAX_LISTED_CONVERSATIONS);
   const ids = convs.map((c) => c.id);
@@ -125,14 +186,33 @@ router.get('/conversations', async (req, res): Promise<void> => {
           desc(messagesTable.id),
         )
     : [];
+  const matches =
+    pattern && ids.length
+      ? await db
+          .selectDistinctOn([messagesTable.conversationId])
+          .from(messagesTable)
+          .where(
+            and(
+              inArray(messagesTable.conversationId, ids),
+              messageMatches(pattern),
+            ),
+          )
+          .orderBy(
+            messagesTable.conversationId,
+            desc(messagesTable.createdAt),
+            desc(messagesTable.id),
+          )
+      : [];
   const countMap = new Map(counts.map((c) => [c.conversationId, c.count]));
   const lastMap = new Map(lasts.map((m) => [m.conversationId, m]));
+  const matchMap = new Map(matches.map((m) => [m.conversationId, m]));
   res.json(
     ListConversationsResponse.parse(
       convs.map((c) => ({
         ...c,
         messageCount: countMap.get(c.id) ?? 0,
         lastMessage: lastMap.get(c.id) ?? null,
+        ...(pattern ? { matchedMessage: matchMap.get(c.id) ?? null } : {}),
       })),
     ),
   );

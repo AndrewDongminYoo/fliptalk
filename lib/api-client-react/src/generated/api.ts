@@ -501,7 +501,7 @@ export const getListConversationsUrl = (params?: ListConversationsParams,) => {
 }
 
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
 export const listConversations = async (params?: ListConversationsParams, options?: Parameters<typeof customFetch>[1]): Promise<ConversationSummary[]> => {
@@ -549,7 +549,7 @@ export type ListConversationsQueryError = ErrorType<ErrorResponse>
 
 
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
@@ -563,7 +563,7 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
@@ -577,7 +577,7 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(
@@ -585,7 +585,7 @@ export function useListConversations<TData = Awaited<ReturnType<typeof listConve
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
 export function useListConversations<TData = Awaited<ReturnType<typeof listConversations>>, TError = ErrorType<ErrorResponse>>(

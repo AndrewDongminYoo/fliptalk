@@ -1184,6 +1184,113 @@ describe('list bounds declared in the OpenAPI spec', () => {
       assert.equal((await b.json(`/api/conversations${bad}`)).status, 400, bad);
   });
 
+  test('search matches titles and message text, stays owner-scoped and pages with the cursor', async () => {
+    const { db, conversationsTable, messagesTable } = dbm;
+    const { MAX_LISTED_CONVERSATIONS, MAX_SEARCH_LENGTH } =
+      await import('../src/routes/conversations');
+    const b = new Browser();
+    await b.signIn({ sub: `sub-search-${runId}` });
+    const userId: number = (await b.session()).body.user.id;
+    const word = `zebra${runId}`;
+    const base = Date.now() - 3_000_000;
+    const conv = (title: string | null, i: number) => ({
+      userId,
+      title,
+      topLang: 'EN-US',
+      bottomLang: 'KO',
+      updatedAt: new Date(base + i * 1000),
+    });
+    const [byTitle, byOriginal, byTranslated, none, wildcard] = await db
+      .insert(conversationsTable)
+      .values([
+        conv(`Trip with ${word.toUpperCase()}`, 0),
+        conv(null, 1),
+        conv(null, 2),
+        conv(null, 3),
+        conv(null, 4),
+      ])
+      .returning({ id: conversationsTable.id });
+    for (const r of [byTitle, byOriginal, byTranslated, none, wildcard])
+      createdConvs.add(r!.id);
+    const msg = (conversationId: number, originalText: string, translatedText: string) => ({
+      conversationId,
+      speaker: 'top' as const,
+      originalText,
+      translatedText,
+      sourceLang: 'EN',
+      targetLang: 'KO',
+    });
+    await db.insert(messagesTable).values([
+      msg(byOriginal!.id, 'unrelated', '무관'),
+      msg(byOriginal!.id, `I saw a ${word}`, '얼룩말을 봤어요'),
+      msg(byTranslated!.id, 'hello', `안녕 ${word}`),
+      msg(none!.id, 'nothing here', '없음'),
+      msg(wildcard!.id, '100%_done', '완료'),
+    ]);
+
+    const res = await b.json(`/api/conversations?q=${encodeURIComponent(`  ${word}  `)}`);
+    assert.equal(res.status, 200);
+    const ids = res.body.map((c: { id: number }) => c.id);
+    assert.deepEqual(ids, [byTranslated!.id, byOriginal!.id, byTitle!.id]);
+    const byId = new Map(res.body.map((c: any) => [c.id, c]));
+    assert.equal((byId.get(byTitle!.id) as any).matchedMessage, null);
+    assert.equal(
+      (byId.get(byOriginal!.id) as any).matchedMessage.originalText,
+      `I saw a ${word}`,
+    );
+    assert.equal(
+      (byId.get(byTranslated!.id) as any).matchedMessage.translatedText,
+      `안녕 ${word}`,
+    );
+    // Plain listing does not carry matchedMessage.
+    const plain = await b.json('/api/conversations');
+    assert.ok(!('matchedMessage' in plain.body[0]));
+
+    // LIKE wildcards are matched literally.
+    const pct = await b.json(`/api/conversations?q=${encodeURIComponent('0%_d')}`);
+    assert.deepEqual(pct.body.map((c: { id: number }) => c.id), [wildcard!.id]);
+    const under = await b.json('/api/conversations?q=_');
+    assert.deepEqual(under.body.map((c: { id: number }) => c.id), [wildcard!.id]);
+
+    // Blank search is the plain list.
+    const blank = await b.json('/api/conversations?q=%20%20');
+    assert.deepEqual(blank.body, plain.body);
+
+    // Another owner never sees these rows.
+    const other = new Browser();
+    await other.createConversation();
+    assert.deepEqual((await other.json(`/api/conversations?q=${word}`)).body, []);
+
+    // Results page with the same cursor as the list.
+    const many = await db
+      .insert(conversationsTable)
+      .values(
+        Array.from({ length: MAX_LISTED_CONVERSATIONS + 2 }, (_, i) =>
+          conv(`${word} page`, 10 + i),
+        ),
+      )
+      .returning({ id: conversationsTable.id });
+    many.forEach((r) => createdConvs.add(r.id));
+    const q = encodeURIComponent(`${word} PAGE`);
+    const first = await b.json(`/api/conversations?q=${q}`);
+    assert.equal(first.body.length, MAX_LISTED_CONVERSATIONS);
+    const last = first.body.at(-1);
+    const second = await b.json(
+      `/api/conversations?q=${q}&beforeUpdatedAt=${encodeURIComponent(last.updatedAt)}&beforeId=${last.id}`,
+    );
+    assert.equal(second.body.length, 2);
+    assert.deepEqual(
+      new Set([...first.body, ...second.body].map((c: { id: number }) => c.id)),
+      new Set(many.map((r) => r.id)),
+    );
+
+    for (const bad of [
+      `?q=${'a'.repeat(MAX_SEARCH_LENGTH + 1)}`,
+      '?q=a&q=b',
+    ])
+      assert.equal((await b.json(`/api/conversations${bad}`)).status, 400, bad);
+  });
+
   test('signing in on a new device revokes the least recently used sessions beyond the cap', async () => {
     const { db, authSessionsTable } = dbm;
     const { MAX_ACTIVE_SESSIONS, listActiveSessionsForUser } =

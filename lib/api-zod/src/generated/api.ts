@@ -60,10 +60,15 @@ export const TranslateTextResponse = zod.object({
 
 
 /**
- * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations.
+ * Returns one page of conversations ordered by updatedAt (millisecond precision) then id, both descending. To fetch the next page, pass the updatedAt and id of the last conversation from the previous page as beforeUpdatedAt and beforeId. A page shorter than the maximum means there are no older conversations. With q, only conversations whose title or any message (original or translated text) contains q, case-insensitively, are returned, each with the most recent matching message as matchedMessage; paging works the same way.
  * @summary List past conversations, newest first
  */
+export const listConversationsQueryQMax = 100;
+
+
+
 export const ListConversationsQueryParams = zod.object({
+  "q": zod.coerce.string().max(listConversationsQueryQMax).optional().describe('Search text. Blank (after trimming) means no filter.'),
   "beforeUpdatedAt": zod.date().optional().describe('Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId.'),
   "beforeId": zod.coerce.number().int().optional().describe('Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt.')
 })
@@ -86,7 +91,17 @@ export const ListConversationsResponseItem = zod.object({
   "sourceLang": zod.string(),
   "targetLang": zod.string(),
   "createdAt": zod.coerce.date()
-}),zod.null()])
+}),zod.null()]),
+  "matchedMessage": zod.union([zod.object({
+  "id": zod.int(),
+  "conversationId": zod.int(),
+  "speaker": zod.enum(['top', 'bottom']),
+  "originalText": zod.string(),
+  "translatedText": zod.string(),
+  "sourceLang": zod.string(),
+  "targetLang": zod.string(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]).optional().describe('Only set when listing with q: the most recent message whose original or translated text contains q (null when only the title matched).')
 }))
 export const ListConversationsResponse = zod.array(ListConversationsResponseItem).max(100)
 

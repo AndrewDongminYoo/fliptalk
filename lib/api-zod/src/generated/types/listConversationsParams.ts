@@ -7,6 +7,11 @@
  */
 
 export type ListConversationsParams = {
+  /**
+   * Search text. Blank (after trimming) means no filter.
+   * @maxLength 100
+   */
+  q?: string;
   /** Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId. */
   beforeUpdatedAt?: Date;
   /** Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt. */

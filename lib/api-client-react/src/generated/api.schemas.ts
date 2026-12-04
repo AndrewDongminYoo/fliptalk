@@ -168,6 +168,8 @@ export interface Message {
 export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
+  /** Only set when listing with q: the most recent message whose original or translated text contains q (null when only the title matched). */
+  matchedMessage?: Message | null;
 });
 
 export type ConversationDetail = Conversation & {
@@ -199,6 +201,11 @@ export interface ConversationStats {
 }
 
 export type ListConversationsParams = {
+  /**
+   * Search text. Blank (after trimming) means no filter.
+   * @maxLength 100
+   */
+  q?: string;
   /** Cursor; updatedAt of the last conversation already shown. Must be sent together with beforeId. */
   beforeUpdatedAt?: string;
   /** Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt. */
