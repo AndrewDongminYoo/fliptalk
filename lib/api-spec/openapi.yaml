@@ -7,6 +7,11 @@ info:
 servers:
   - url: /api
     description: Base API path
+# Operations accept an account session, a guest session or no session unless they declare their own security.
+security:
+  - accountSession: []
+  - guestSession: []
+  - {}
 tags:
   - name: health
     description: Health operations
@@ -21,6 +26,7 @@ paths:
     get:
       operationId: healthCheck
       tags: [health]
+      security: []
       summary: Health check
       description: Returns server health status
       responses:
@@ -34,6 +40,7 @@ paths:
     get:
       operationId: getTranslationStatus
       tags: [translation]
+      security: []
       summary: Whether the DeepL key is configured and remaining usage
       responses:
         "200":
@@ -46,6 +53,7 @@ paths:
     get:
       operationId: listLanguages
       tags: [translation]
+      security: []
       summary: Languages supported for the conversation
       responses:
         "200":
@@ -251,6 +259,7 @@ paths:
     get:
       operationId: startGoogleSignIn
       tags: [auth]
+      security: []
       summary: Begin Google sign-in (top-level browser navigation, not fetch)
       parameters:
         - name: returnTo
@@ -266,6 +275,7 @@ paths:
     get:
       operationId: googleSignInCallback
       tags: [auth]
+      security: []
       summary: Google redirect target; validates state, PKCE and nonce and creates a session
       responses:
         "302":
@@ -294,6 +304,8 @@ paths:
     post:
       operationId: logoutAllDevices
       tags: [auth]
+      security:
+        - accountSession: []
       summary: Revoke every session of the signed-in account on all devices (including this one)
       requestBody:
         required: true
@@ -324,6 +336,8 @@ paths:
     get:
       operationId: listAuthSessions
       tags: [auth]
+      security:
+        - accountSession: []
       summary: List the signed-in account's active sessions (devices)
       responses:
         "200":
@@ -342,6 +356,8 @@ paths:
     delete:
       operationId: revokeAuthSession
       tags: [auth]
+      security:
+        - accountSession: []
       summary: Sign out one other device of the signed-in account
       parameters:
         - name: sessionId
@@ -386,6 +402,8 @@ paths:
     delete:
       operationId: deleteAccount
       tags: [auth]
+      security:
+        - accountSession: []
       summary: Permanently delete the signed-in account, all its sessions and all its conversations
       requestBody:
         required: true
@@ -418,6 +436,10 @@ paths:
     post:
       operationId: importGuestHistory
       tags: [auth]
+      security:
+        - accountSession: []
+          guestSession: []
+        - accountSession: []
       summary: Move this browser's guest conversations into the signed-in account (explicit consent required)
       requestBody:
         required: true
@@ -451,6 +473,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    accountSession:
+      type: apiKey
+      in: cookie
+      name: __Host-ft_auth
+      description: >
+        Opaque account session token, issued by the Google sign-in callback
+        (OIDC authorization code flow with PKCE). Expires after 30 days and
+        can be revoked. State-changing account operations also need the
+        `csrfToken` from `GET /auth/session` in the request body.
+    guestSession:
+      type: apiKey
+      in: cookie
+      name: ft_sid
+      description: >
+        Signed anonymous guest id. Issued when a guest creates a conversation;
+        it owns the guest conversations of that browser.
   schemas:
     HealthStatus:
       type: object
