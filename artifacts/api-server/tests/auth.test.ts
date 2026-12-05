@@ -1090,6 +1090,52 @@ describe('list bounds declared in the OpenAPI spec', () => {
     assert.equal(detail.body.messages.length, MAX_MESSAGES_PER_CONVERSATION);
   });
 
+  test('message text is accepted at the length limit and rejected with 400 one character over', async () => {
+    const { addMessageBodyOriginalTextMax, addMessageBodyTranslatedTextMax } =
+      await import('@workspace/api-zod');
+    assert.equal(addMessageBodyOriginalTextMax, 5000);
+    assert.equal(addMessageBodyTranslatedTextMax, 20000);
+    const b = new Browser();
+    const id = await b.createConversation();
+    const msg = (originalText: string, translatedText: string) => ({
+      speaker: 'top' as const,
+      originalText,
+      translatedText,
+      sourceLang: 'KO',
+      targetLang: 'EN-US',
+    });
+    // Hangul is 3 bytes in UTF-8: the largest valid message still fits the
+    // 100 KB body limit.
+    const atLimit = await b.post(
+      `/api/conversations/${id}/messages`,
+      msg(
+        '가'.repeat(addMessageBodyOriginalTextMax),
+        '나'.repeat(addMessageBodyTranslatedTextMax),
+      ),
+    );
+    assert.equal(atLimit.status, 201);
+    assert.equal(
+      atLimit.body.originalText.length,
+      addMessageBodyOriginalTextMax,
+    );
+    assert.equal(
+      atLimit.body.translatedText.length,
+      addMessageBodyTranslatedTextMax,
+    );
+    for (const [name, body] of [
+      ['originalText', msg('a'.repeat(addMessageBodyOriginalTextMax + 1), 'b')],
+      [
+        'translatedText',
+        msg('a', 'b'.repeat(addMessageBodyTranslatedTextMax + 1)),
+      ],
+    ] as const) {
+      const over = await b.post(`/api/conversations/${id}/messages`, body);
+      assert.equal(over.status, 400, name);
+    }
+    const detail = await b.json(`/api/conversations/${id}`);
+    assert.equal(detail.body.messages.length, 1);
+  });
+
   test('the conversation list returns only the most recently updated ones', async () => {
     const { db, conversationsTable } = dbm;
     const { MAX_LISTED_CONVERSATIONS } =
@@ -1212,7 +1258,11 @@ describe('list bounds declared in the OpenAPI spec', () => {
       .returning({ id: conversationsTable.id });
     for (const r of [byTitle, byOriginal, byTranslated, none, wildcard])
       createdConvs.add(r!.id);
-    const msg = (conversationId: number, originalText: string, translatedText: string) => ({
+    const msg = (
+      conversationId: number,
+      originalText: string,
+      translatedText: string,
+    ) => ({
       conversationId,
       speaker: 'top' as const,
       originalText,
@@ -1220,15 +1270,19 @@ describe('list bounds declared in the OpenAPI spec', () => {
       sourceLang: 'EN',
       targetLang: 'KO',
     });
-    await db.insert(messagesTable).values([
-      msg(byOriginal!.id, 'unrelated', '무관'),
-      msg(byOriginal!.id, `I saw a ${word}`, '얼룩말을 봤어요'),
-      msg(byTranslated!.id, 'hello', `안녕 ${word}`),
-      msg(none!.id, 'nothing here', '없음'),
-      msg(wildcard!.id, '100%_done', '완료'),
-    ]);
+    await db
+      .insert(messagesTable)
+      .values([
+        msg(byOriginal!.id, 'unrelated', '무관'),
+        msg(byOriginal!.id, `I saw a ${word}`, '얼룩말을 봤어요'),
+        msg(byTranslated!.id, 'hello', `안녕 ${word}`),
+        msg(none!.id, 'nothing here', '없음'),
+        msg(wildcard!.id, '100%_done', '완료'),
+      ]);
 
-    const res = await b.json(`/api/conversations?q=${encodeURIComponent(`  ${word}  `)}`);
+    const res = await b.json(
+      `/api/conversations?q=${encodeURIComponent(`  ${word}  `)}`,
+    );
     assert.equal(res.status, 200);
     const ids = res.body.map((c: { id: number }) => c.id);
     assert.deepEqual(ids, [byTranslated!.id, byOriginal!.id, byTitle!.id]);
@@ -1247,10 +1301,18 @@ describe('list bounds declared in the OpenAPI spec', () => {
     assert.ok(!('matchedMessage' in plain.body[0]));
 
     // LIKE wildcards are matched literally.
-    const pct = await b.json(`/api/conversations?q=${encodeURIComponent('0%_d')}`);
-    assert.deepEqual(pct.body.map((c: { id: number }) => c.id), [wildcard!.id]);
+    const pct = await b.json(
+      `/api/conversations?q=${encodeURIComponent('0%_d')}`,
+    );
+    assert.deepEqual(
+      pct.body.map((c: { id: number }) => c.id),
+      [wildcard!.id],
+    );
     const under = await b.json('/api/conversations?q=_');
-    assert.deepEqual(under.body.map((c: { id: number }) => c.id), [wildcard!.id]);
+    assert.deepEqual(
+      under.body.map((c: { id: number }) => c.id),
+      [wildcard!.id],
+    );
 
     // Blank search is the plain list.
     const blank = await b.json('/api/conversations?q=%20%20');
@@ -1259,7 +1321,10 @@ describe('list bounds declared in the OpenAPI spec', () => {
     // Another owner never sees these rows.
     const other = new Browser();
     await other.createConversation();
-    assert.deepEqual((await other.json(`/api/conversations?q=${word}`)).body, []);
+    assert.deepEqual(
+      (await other.json(`/api/conversations?q=${word}`)).body,
+      [],
+    );
 
     // Results page with the same cursor as the list.
     const many = await db
@@ -1284,10 +1349,7 @@ describe('list bounds declared in the OpenAPI spec', () => {
       new Set(many.map((r) => r.id)),
     );
 
-    for (const bad of [
-      `?q=${'a'.repeat(MAX_SEARCH_LENGTH + 1)}`,
-      '?q=a&q=b',
-    ])
+    for (const bad of [`?q=${'a'.repeat(MAX_SEARCH_LENGTH + 1)}`, '?q=a&q=b'])
       assert.equal((await b.json(`/api/conversations${bad}`)).status, 400, bad);
   });
 

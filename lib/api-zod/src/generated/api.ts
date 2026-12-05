@@ -218,15 +218,17 @@ export const AddMessageParams = zod.object({
 })
 
 export const addMessageBodyOriginalTextMin = 1;
+export const addMessageBodyOriginalTextMax = 5000;
 
 export const addMessageBodyTranslatedTextMin = 1;
+export const addMessageBodyTranslatedTextMax = 20000;
 
 
 
 export const AddMessageBody = zod.object({
   "speaker": zod.enum(['top', 'bottom']),
-  "originalText": zod.string().min(addMessageBodyOriginalTextMin),
-  "translatedText": zod.string().min(addMessageBodyTranslatedTextMin),
+  "originalText": zod.string().min(addMessageBodyOriginalTextMin).max(addMessageBodyOriginalTextMax),
+  "translatedText": zod.string().min(addMessageBodyTranslatedTextMin).max(addMessageBodyTranslatedTextMax),
   "sourceLang": zod.string(),
   "targetLang": zod.string()
 })

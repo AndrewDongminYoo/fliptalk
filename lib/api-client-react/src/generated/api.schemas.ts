@@ -182,9 +182,15 @@ export type ConversationDetail = Conversation & {
 
 export interface MessageInput {
   speaker: Speaker;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 5000
+     */
   originalText: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 20000
+     */
   translatedText: string;
   sourceLang: string;
   targetLang: string;

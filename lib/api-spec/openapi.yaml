@@ -283,6 +283,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Message"
+        "400":
+          description: >
+            Invalid body, including originalText over 5000 characters or
+            translatedText over 20000 characters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Not found
           content:
@@ -766,8 +774,11 @@ components:
       properties:
         speaker:
           $ref: "#/components/schemas/Speaker"
-        originalText: { type: string, minLength: 1 }
-        translatedText: { type: string, minLength: 1 }
+        # Same bound as the /translate input (TranslateRequest.text).
+        originalText: { type: string, minLength: 1, maxLength: 5000 }
+        # Translations can be longer than their source (e.g. Korean to
+        # English), so this allows 4x the source bound.
+        translatedText: { type: string, minLength: 1, maxLength: 20000 }
         sourceLang: { type: string }
         targetLang: { type: string }
     Message:
