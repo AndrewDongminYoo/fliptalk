@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { motion } from 'framer-motion';
 import { formatDistanceToNow } from 'date-fns';
@@ -26,6 +32,22 @@ const PAGE_SIZE = 100;
 /** maxLength of the `q` search parameter in the OpenAPI spec. */
 const MAX_SEARCH_LENGTH = 100;
 const SEARCH_DEBOUNCE_MS = 300;
+/**
+ * How long loaded list pages stay cached after leaving the page, so coming
+ * back from an opened conversation still shows everything loaded with "더 보기".
+ */
+const LIST_CACHE_MS = 30 * 60_000;
+
+/**
+ * Scroll position of the list when a conversation was opened from it, keyed by
+ * search term. Consumed once when the list for that term is shown again.
+ */
+const savedScroll = new Map<string, number>();
+
+/** Forget the saved list position (e.g. when leaving history altogether). */
+export function forgetHistoryScroll() {
+  savedScroll.clear();
+}
 
 /** Reads the search term kept in the `q` query parameter. */
 function searchFromQuery(query: string): string {
@@ -105,9 +127,22 @@ export default function HistoryPage() {
     },
     // Keep showing the previous results while a new search loads.
     placeholderData: keepPreviousData,
+    gcTime: LIST_CACHE_MS,
   });
   const shownSearch = list.isPlaceholderData ? null : search;
   const conversations = list.data?.pages.flat();
+  // Returning from an opened conversation: jump back to where the list was,
+  // without replaying the card entrance animation.
+  const [restoring] = useState(() => savedScroll.has(search));
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    if (restored.current || !restoring || !conversations) return;
+    if (list.isPlaceholderData) return;
+    restored.current = true;
+    const y = savedScroll.get(search);
+    savedScroll.clear();
+    if (y !== undefined) window.scrollTo(0, y);
+  }, [restoring, conversations, list.isPlaceholderData, search]);
   const stats = useGetConversationStats();
   const del = useDeleteConversation();
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -292,7 +327,7 @@ export default function HistoryPage() {
             <motion.div
               key={c.id}
               data-testid={`card-conversation-${c.id}`}
-              initial={{ opacity: 0, y: 14 }}
+              initial={restoring ? false : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: (i % PAGE_SIZE) * 0.05 }}
               className="group rounded-2xl bg-card shadow-[0_1px_2px_hsl(215_25%_15%/0.05)] p-4 flex gap-4 items-start"
@@ -309,6 +344,7 @@ export default function HistoryPage() {
               <Link
                 href={`/history/${c.id}${historySearchQuery(shownSearch ?? '')}`}
                 data-testid={`link-conversation-${c.id}`}
+                onClick={() => savedScroll.set(shownSearch ?? '', window.scrollY)}
                 className="flex-1 min-w-0"
               >
                 <div className="font-display text-lg font-bold truncate">

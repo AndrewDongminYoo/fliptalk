@@ -8,6 +8,7 @@ import {
 import { Transcript } from '@/components/transcript';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY } from '@/lib/auth';
+import { forgetHistoryScroll } from './history';
 
 export default function HistoryDetailPage() {
   const params = useParams<{ id: string }>();
@@ -70,6 +71,7 @@ export default function HistoryDetailPage() {
                     location: 'history_detail',
                   });
                   localStorage.setItem(ACTIVE_CONVERSATION_KEY, String(id));
+                  forgetHistoryScroll();
                   navigate('/');
                 }}
                 className="shrink-0 inline-flex items-center gap-1.5 h-12 px-5 rounded-full bg-foreground text-background text-sm font-semibold"
