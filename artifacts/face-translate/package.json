@@ -10,7 +10,8 @@
     "test:seo": "node --test tests/seo.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:a11y": "node --experimental-strip-types --test tests/accessibility.test.mjs tests/modal.test.mjs",
-    "test:auth": "node --test --test-concurrency=1 tests/auth-flow.test.mjs"
+    "test:auth": "node --test --test-concurrency=1 tests/auth-flow.test.mjs",
+    "test:history-search": "node --test tests/history-search.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
@@ -33,6 +34,7 @@
     "date-fns": "^3.6.0",
     "framer-motion": "catalog:",
     "lucide-react": "catalog:",
+    "pg": "^8.23.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwind-merge": "catalog:",
