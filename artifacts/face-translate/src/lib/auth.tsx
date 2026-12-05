@@ -159,10 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // it against supported languages and falls back to the default.
         // Only on the conversation screen: other pages (history, account)
         // must never create a conversation just by being opened.
-        firstLookupStarted =
-          first &&
-          isConversationScreen() &&
-          !conversationId;
+        firstLookupStarted = first && isConversationScreen() && !conversationId;
         if (firstLookupStarted)
           return startAuthSession(
             readStoredLanguagePair() ?? { ...DEFAULT_LANGUAGE_PAIR },

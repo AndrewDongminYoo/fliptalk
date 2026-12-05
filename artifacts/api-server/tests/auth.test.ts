@@ -961,7 +961,8 @@ describe('ownership', () => {
       assert.equal(r.status, 200);
       const c = r.body.conversation;
       createdConvs.add(c.id);
-      const supported = (code: string) => LANGUAGES.some((l) => l.code === code);
+      const supported = (code: string) =>
+        LANGUAGES.some((l) => l.code === code);
       const expected =
         supported(pair.topLang) && supported(pair.bottomLang)
           ? pair
