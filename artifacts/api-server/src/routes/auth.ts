@@ -19,6 +19,7 @@ import {
   ListAuthSessionsResponse,
   RevokeAuthSessionBody,
   RevokeAuthSessionParams,
+  StartAuthSessionBody,
 } from '@workspace/api-zod';
 import {
   AUTH_COOKIE,
@@ -48,7 +49,10 @@ import {
   getOwner,
   privateNoStore,
 } from '../middlewares/session';
-import { loadOwnedConversation } from './conversations';
+import {
+  createOwnedConversation,
+  loadOwnedConversation,
+} from './conversations';
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
 import { requireSameOrigin } from '../lib/origins';
 import { describeUserAgent } from '../lib/userAgent';
@@ -91,9 +95,36 @@ async function guestCount(req: Request): Promise<number> {
   return row?.n ?? 0;
 }
 
+/** The session answer, reported for exactly the identity of `req`. */
+async function sessionBody(
+  req: Request,
+  conversation?: ConversationDetail | null,
+) {
+  const user = req.user;
+  return GetAuthSessionResponse.parse({
+    authenticated: !!user,
+    googleConfigured: isGoogleConfigured(),
+    expired: !!req.authExpired,
+    user: user
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          picture: user.picture,
+        }
+      : null,
+    csrfToken: req.authTokenHash ? csrfTokenFor(req.authTokenHash) : null,
+    guestConversationCount: user ? await guestCount(req) : 0,
+    ...(conversation !== undefined && { conversation }),
+  });
+}
+
+type ConversationDetail = NonNullable<
+  Awaited<ReturnType<typeof loadOwnedConversation>>
+>;
+
 router.get('/auth/session', async (req, res): Promise<void> => {
   if (req.authExpired) clearAuthCookie(res);
-  const user = req.user;
   // The remembered conversation is resolved under exactly the identity this
   // response reports, so the client can show it without a second round trip.
   // An expired account cookie never falls back to guest data here, and a
@@ -101,32 +132,34 @@ router.get('/auth/session', async (req, res): Promise<void> => {
   // this endpoint always succeeds.
   const query = GetAuthSessionQueryParams.safeParse(req.query);
   const conversationId = query.success ? query.data.conversationId : undefined;
-  let conversation:
-    Awaited<ReturnType<typeof loadOwnedConversation>> | undefined;
+  let conversation: ConversationDetail | null | undefined;
   if (conversationId !== undefined) {
     conversation =
-      req.authExpired || (!user && req.ownerIsNew)
+      req.authExpired || (!req.user && req.ownerIsNew)
         ? null
         : await loadOwnedConversation(getOwner(req), conversationId);
   }
-  res.json(
-    GetAuthSessionResponse.parse({
-      authenticated: !!user,
-      googleConfigured: isGoogleConfigured(),
-      expired: !!req.authExpired,
-      user: user
-        ? {
-            id: user.id,
-            email: user.email,
-            name: user.name,
-            picture: user.picture,
-          }
-        : null,
-      csrfToken: req.authTokenHash ? csrfTokenFor(req.authTokenHash) : null,
-      guestConversationCount: user ? await guestCount(req) : 0,
-      ...(conversation !== undefined && { conversation }),
-    }),
-  );
+  res.json(await sessionBody(req, conversation));
+});
+
+// First screen without a remembered conversation: report the identity and
+// start its conversation in the same request (GitHub #3). The conversation is
+// created under exactly the identity reported, and an expired account cookie
+// never falls back to creating guest data.
+router.post('/auth/session', async (req, res): Promise<void> => {
+  const parsed = StartAuthSessionBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  let conversation: ConversationDetail | null = null;
+  if (req.authExpired) {
+    clearAuthCookie(res);
+  } else {
+    const conv = await createOwnedConversation(req, res, parsed.data);
+    conversation = { ...conv, messages: [] };
+  }
+  res.json(await sessionBody(req, conversation));
 });
 
 router.get('/auth/google/start', async (req, res): Promise<void> => {

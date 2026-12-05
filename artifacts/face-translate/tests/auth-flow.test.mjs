@@ -110,7 +110,15 @@ function createServer() {
           // when the identity this answer reports owns it.
           const askedId = url.searchParams.get('conversationId');
           let conversation;
-          if (askedId !== null) {
+          if (method === 'POST') {
+            // Starts the first conversation under the identity reported.
+            conversation = expired
+              ? null
+              : {
+                  ...convs.get(this.add(sessionOwner, null)).conv,
+                  messages: [],
+                };
+          } else if (askedId !== null) {
             const c = convs.get(Number(askedId));
             conversation =
               !expired && c && c.owner === sessionOwner
@@ -310,6 +318,59 @@ test('account history follows the account across devices and survives refresh', 
   } finally {
     await a.context.close();
     await b.context.close();
+  }
+});
+
+test("a new visitor's first conversation comes with the session answer, and other pages create nothing", async () => {
+  const server = createServer();
+  for (const path of ['/history', '/account']) {
+    const state = { guestId: `fresh${path.replace('/', '-')}` };
+    const { context, page } = await newPage(server, state);
+    try {
+      await page.goto(`${baseURL}${path}`);
+      await page.waitForFunction(
+        () => !document.querySelector('[role="status"]'),
+      );
+      await page.waitForLoadState('networkidle');
+      assert.ok(!state.calls.includes('POST /api/auth/session'), path);
+      assert.ok(!state.calls.includes('POST /api/conversations'), path);
+      assert.deepEqual(state.errors, []);
+    } finally {
+      await context.close();
+    }
+  }
+
+  const state = { guestId: 'fresh' };
+  const { context, page } = await newPage(server, state);
+  let release = () => {};
+  try {
+    // Hold every separate conversation request: the screen must still
+    // appear, so the conversation came with the session answer.
+    state.holdConversation = new Promise((r) => (release = r));
+    await page.goto(baseURL);
+    await page.getByTestId('input-draft-bottom').waitFor({ timeout: 5_000 });
+    assert.deepEqual(
+      state.calls.filter((c) => c.includes('/api/auth/session')),
+      ['POST /api/auth/session'],
+    );
+    assert.ok(!state.calls.includes('POST /api/conversations'));
+    const remembered = await page.evaluate(() =>
+      localStorage.getItem('maju.activeConversationId'),
+    );
+    assert.ok(Number(remembered) > 0);
+    // A reload reuses it through the ordinary lookup.
+    release();
+    state.calls.length = 0;
+    state.sessionUrls.length = 0;
+    await page.reload();
+    await page.getByTestId('input-draft-bottom').waitFor();
+    assert.deepEqual(state.sessionUrls, [`?conversationId=${remembered}`]);
+    assert.ok(!state.calls.includes('POST /api/auth/session'));
+    assert.ok(!state.calls.includes('POST /api/conversations'));
+    assert.deepEqual(state.errors, []);
+  } finally {
+    release();
+    await context.close();
   }
 });
 

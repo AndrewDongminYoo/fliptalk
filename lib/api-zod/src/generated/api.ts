@@ -291,7 +291,55 @@ export const GetAuthSessionResponse = zod.object({
   "targetLang": zod.string(),
   "createdAt": zod.coerce.date()
 })).max(getAuthSessionResponseConversationOneTwoMessagesMax)
-})),zod.null()]).optional().describe('The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested.\n')
+})),zod.null()]).optional().describe('The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. For POST, the newly started conversation (null for an expired session).\n')
+})
+
+
+/**
+ * For a first screen with no remembered conversation. Reports the same identity as the GET lookup and, in the same request, starts a new conversation owned by exactly that identity (issuing the guest cookie to a cookie-less visitor), so the screen needs one round trip instead of two. For an expired or revoked account cookie nothing is created: `expired` is true, the cookie is cleared and `conversation` is null.
+ * @summary Current identity plus a new conversation owned by it
+ */
+export const StartAuthSessionBody = zod.object({
+  "topLang": zod.string(),
+  "bottomLang": zod.string(),
+  "title": zod.string().optional()
+})
+
+export const startAuthSessionResponseConversationOneTwoMessagesMax = 500;
+
+
+
+export const StartAuthSessionResponse = zod.object({
+  "authenticated": zod.boolean(),
+  "googleConfigured": zod.boolean().describe('Whether Google sign-in is available on this server'),
+  "expired": zod.boolean().describe('A session cookie was sent but is no longer valid'),
+  "user": zod.union([zod.object({
+  "id": zod.int(),
+  "email": zod.string().nullable(),
+  "name": zod.string().nullable(),
+  "picture": zod.string().nullable()
+}),zod.null()]),
+  "csrfToken": zod.string().nullable().describe('Required in the body of logout and import requests while signed in'),
+  "guestConversationCount": zod.int().describe('Number of this browser\'s guest conversations that could be imported (0 when signed out)'),
+  "conversation": zod.union([zod.object({
+  "id": zod.int(),
+  "title": zod.string().nullable(),
+  "topLang": zod.string(),
+  "bottomLang": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}).and(zod.object({
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "conversationId": zod.int(),
+  "speaker": zod.enum(['top', 'bottom']),
+  "originalText": zod.string(),
+  "translatedText": zod.string(),
+  "sourceLang": zod.string(),
+  "targetLang": zod.string(),
+  "createdAt": zod.coerce.date()
+})).max(startAuthSessionResponseConversationOneTwoMessagesMax)
+})),zod.null()]).optional().describe('The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. For POST, the newly started conversation (null for an expired session).\n')
 })
 
 

@@ -1,4 +1,4 @@
-import { Router, type IRouter } from 'express';
+import { Router, type IRouter, type Request, type Response } from 'express';
 import {
   and,
   asc,
@@ -238,24 +238,39 @@ router.get('/conversations', async (req, res): Promise<void> => {
   );
 });
 
-router.post('/conversations', async (req, res): Promise<void> => {
-  const parsed = CreateConversationBody.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
+/**
+ * Inserts a conversation owned by the request's identity and, for a guest
+ * without a cookie yet, issues the guest cookie in `res`. Also used by the
+ * first session lookup, which starts the conversation together with the
+ * identity it reports.
+ */
+export async function createOwnedConversation(
+  req: Request,
+  res: Response,
+  input: { topLang: string; bottomLang: string; title?: string },
+) {
   const owner = getOwner(req);
   const [conv] = await db
     .insert(conversationsTable)
     .values({
       ownerId: owner.kind === 'guest' ? owner.ownerId : null,
       userId: owner.kind === 'user' ? owner.userId : null,
-      topLang: parsed.data.topLang,
-      bottomLang: parsed.data.bottomLang,
-      title: parsed.data.title ?? null,
+      topLang: input.topLang,
+      bottomLang: input.bottomLang,
+      title: input.title ?? null,
     })
     .returning();
   if (owner.kind === 'guest') persistOwnerCookie(req, res);
+  return conv!;
+}
+
+router.post('/conversations', async (req, res): Promise<void> => {
+  const parsed = CreateConversationBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  const conv = await createOwnedConversation(req, res, parsed.data);
   res.status(201).json(CreateConversationResponse.parse(conv));
 });
 

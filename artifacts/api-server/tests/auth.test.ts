@@ -878,6 +878,70 @@ describe('ownership', () => {
     assert.equal((await at(b, guestConv)).body.conversation.id, guestConv);
     assert.equal((await at(b, accountConv)).body.conversation, null);
   });
+
+  test('starting a session creates the first conversation under the identity it reports', async () => {
+    const pair = { topLang: 'EN-US', bottomLang: 'KO' };
+    const start = async (b: Browser) => {
+      const r = await b.post('/api/auth/session', pair);
+      assert.equal(r.status, 200);
+      if (r.body.conversation) createdConvs.add(r.body.conversation.id);
+      return r;
+    };
+
+    // A cookie-less visitor becomes a guest that owns the new conversation.
+    const b = new Browser();
+    const first = await start(b);
+    assert.equal(first.body.user, null);
+    assert.equal(first.body.conversation.topLang, 'EN-US');
+    assert.deepEqual(first.body.conversation.messages, []);
+    assert.ok(b.jar.has('ft_sid'), 'guest cookie issued');
+    const guestConv = first.body.conversation.id;
+    assert.equal((await b.json(`/api/conversations/${guestConv}`)).status, 200);
+    assert.equal(
+      (await new Browser().json(`/api/conversations/${guestConv}`)).status,
+      404,
+    );
+    // An existing guest keeps its cookie and owns both conversations.
+    const cookie = b.jar.get('ft_sid');
+    const second = await start(b);
+    assert.equal(b.jar.get('ft_sid'), cookie);
+    const list = await b.json('/api/conversations');
+    const ids = list.body.map((c: { id: number }) => c.id);
+    assert.ok(
+      ids.includes(guestConv) && ids.includes(second.body.conversation.id),
+    );
+
+    // Invalid input creates nothing.
+    const bad = new Browser();
+    assert.equal(
+      (await bad.post('/api/auth/session', { topLang: 'KO' })).status,
+      400,
+    );
+    assert.equal(bad.jar.has('ft_sid'), false);
+
+    // Signed in, it belongs to the account, not to this browser's guest.
+    await b.signIn({ sub: `sub-session-start-${runId}` });
+    const signedIn = await start(b);
+    assert.ok(signedIn.body.user);
+    const accountConv = signedIn.body.conversation.id;
+    const [row] = await dbm.db
+      .select()
+      .from(dbm.conversationsTable)
+      .where(eq(dbm.conversationsTable.id, accountConv));
+    assert.equal(row!.userId, signedIn.body.user.id);
+    assert.equal(row!.ownerId, null);
+
+    // An expired account cookie creates nothing and never falls back to guest.
+    await dbm.db
+      .update(dbm.authSessionsTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(dbm.authSessionsTable.userId, signedIn.body.user.id));
+    const expired = await start(b);
+    assert.equal(expired.body.expired, true);
+    assert.equal(expired.body.user, null);
+    assert.equal(expired.body.conversation, null);
+    assert.equal(b.jar.has('__Host-ft_auth'), false);
+  });
 });
 
 describe('guest history import', () => {

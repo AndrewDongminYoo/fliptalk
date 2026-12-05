@@ -334,6 +334,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthSession"
+    post:
+      operationId: startAuthSession
+      tags: [auth]
+      summary: Current identity plus a new conversation owned by it
+      description: >
+        For a first screen with no remembered conversation. Reports the same
+        identity as the GET lookup and, in the same request, starts a new
+        conversation owned by exactly that identity (issuing the guest cookie
+        to a cookie-less visitor), so the screen needs one round trip instead
+        of two. For an expired or revoked account cookie nothing is created:
+        `expired` is true, the cookie is cleared and `conversation` is null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationInput"
+      responses:
+        "200":
+          description: Session, with the new conversation in `conversation`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSession"
+        "400":
+          description: Invalid language pair
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /auth/google/start:
     get:
       operationId: startGoogleSignIn
@@ -626,6 +656,7 @@ components:
           description: >
             The requested `conversationId` with its messages, when the identity
             in this response owns it; otherwise null. Absent when not requested.
+            For POST, the newly started conversation (null for an expired session).
           oneOf:
             - $ref: "#/components/schemas/ConversationDetail"
             - type: "null"

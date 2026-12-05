@@ -73,7 +73,7 @@ export interface AuthSession {
   csrfToken: string | null;
   /** Number of this browser's guest conversations that could be imported (0 when signed out) */
   guestConversationCount: number;
-  /** The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. */
+  /** The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. For POST, the newly started conversation (null for an expired session). */
   conversation?: ConversationDetail | null;
 }
 

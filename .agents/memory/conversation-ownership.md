@@ -10,3 +10,4 @@ description: Non-obvious rules for guest/account conversation ownership (the mod
 **How to apply:** any new owned-data endpoint or client code that derives identity.
 
 - The first session lookup carries the remembered conversation (resolved server-side under the same identity it reports). The client still discards it unless the identity stored in the browser matches the confirmed one — don't replace this with a separate parallel GET, which could resolve under a different cookie than the session answer.
+- Any first-load shortcut that creates a conversation must run only on the conversation screen: the session lookup also runs on history/account, and creating there pollutes history, stats and the seeded history test totals. Never create on an expired account cookie.

@@ -1224,6 +1224,82 @@ export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSessi
 
 
 
+export const getStartAuthSessionUrl = () => {
+
+
+
+
+  return `/api/auth/session`
+}
+
+/**
+ * For a first screen with no remembered conversation. Reports the same identity as the GET lookup and, in the same request, starts a new conversation owned by exactly that identity (issuing the guest cookie to a cookie-less visitor), so the screen needs one round trip instead of two. For an expired or revoked account cookie nothing is created: `expired` is true, the cookie is cleared and `conversation` is null.
+ * @summary Current identity plus a new conversation owned by it
+ */
+export const startAuthSession = async (conversationInput: ConversationInput, options?: Parameters<typeof customFetch>[1]): Promise<AuthSession> => {
+
+  return customFetch<AuthSession>(getStartAuthSessionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(conversationInput)
+  }
+);}
+
+
+
+
+
+export const getStartAuthSessionMutationKey = () => ['startAuthSession'] as const;
+
+export const getStartAuthSessionMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAuthSession>>, TError,StartAuthSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof startAuthSession>>, TError,StartAuthSessionMutationVariables, TContext> => {
+
+const mutationKey = getStartAuthSessionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startAuthSession>>, StartAuthSessionMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  startAuthSession(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartAuthSessionMutationResult = NonNullable<Awaited<ReturnType<typeof startAuthSession>>>
+    export type StartAuthSessionMutationBody = BodyType<ConversationInput>
+    export type StartAuthSessionMutationError = ErrorType<ErrorResponse>
+    export type StartAuthSessionMutationVariables = {data: BodyType<ConversationInput>}
+
+    /**
+ * For a first screen with no remembered conversation. Reports the same identity as the GET lookup and, in the same request, starts a new conversation owned by exactly that identity (issuing the guest cookie to a cookie-less visitor), so the screen needs one round trip instead of two. For an expired or revoked account cookie nothing is created: `expired` is true, the cookie is cleared and `conversation` is null.
+ * @summary Current identity plus a new conversation owned by it
+ */
+export const useStartAuthSession = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startAuthSession>>, TError,StartAuthSessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startAuthSession>>,
+        TError,
+        StartAuthSessionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartAuthSessionMutationOptions(options), queryClient);
+    }
+
 export const getStartGoogleSignInUrl = (params?: StartGoogleSignInParams,) => {
   const normalizedParams = new URLSearchParams();
 

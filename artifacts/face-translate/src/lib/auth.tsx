@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getAuthSession,
   getGetAuthSessionQueryKey,
+  startAuthSession,
   getGetConversationQueryKey,
   useGetAuthSession,
   useDeleteAccount,
@@ -20,6 +21,10 @@ import {
 } from '@workspace/api-client-react';
 import { useToast } from '@/hooks/use-toast';
 import { trackEvent } from '@/lib/analytics';
+import {
+  DEFAULT_LANGUAGE_PAIR,
+  readStoredLanguagePair,
+} from '@/lib/language-pair';
 
 /**
  * Client-side identity lifecycle.
@@ -37,6 +42,10 @@ import { trackEvent } from '@/lib/analytics';
  *   server answers for exactly the identity it reports, and the client only
  *   keeps the answer when that identity is the one the conversation was
  *   remembered under, so a returning visitor's screen needs one round trip.
+ * - With nothing remembered, the first lookup instead starts the visitor's
+ *   first conversation in the same request. The server creates it under
+ *   exactly the identity it reports, so a new visitor's screen also needs
+ *   only one round trip.
  */
 
 export const ACTIVE_CONVERSATION_KEY = 'maju.activeConversationId';
@@ -65,6 +74,9 @@ let currentIdentity: string | null = null;
 // Sticky until the next identity change: several requests may race to learn
 // about an expiry, and only the first session response reports `expired`.
 let expiryObserved = false;
+// Whether the latest first lookup (before any identity was applied) asked the
+// server to start a conversation, so its `conversation` is a new one.
+let firstLookupStarted = false;
 
 function useIsCurrentIdentityImpl(): () => boolean {
   const mine = useRef(currentIdentity);
@@ -93,6 +105,12 @@ function readRememberedConversationId(): number | null {
   } catch {
     return null;
   }
+}
+
+/** The conversation screen is the app's root path. */
+function isConversationScreen(): boolean {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+  return window.location.pathname.replace(/\/$/, '') === base;
 }
 
 function readStoredIdentity(): string | null {
@@ -134,8 +152,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Until an identity has been applied, also fetch the remembered
       // conversation in the same request (see the identity effect below).
       queryFn: ({ signal }) => {
-        const conversationId =
-          currentIdentity === null ? readRememberedConversationId() : null;
+        const first = currentIdentity === null;
+        const conversationId = first ? readRememberedConversationId() : null;
+        // Nothing remembered: start the first conversation in this same
+        // request. A stored language pair can only be trusted once the
+        // language list is known, so then the page starts it as before.
+        // Only on the conversation screen: other pages (history, account)
+        // must never create a conversation just by being opened.
+        firstLookupStarted =
+          first &&
+          isConversationScreen() &&
+          !conversationId &&
+          !readStoredLanguagePair();
+        if (firstLookupStarted)
+          return startAuthSession({ ...DEFAULT_LANGUAGE_PAIR }, { signal });
         return getAuthSession(conversationId ? { conversationId } : undefined, {
           signal,
         });
@@ -207,7 +237,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // it only when it was remembered under this same identity and is still
       // the remembered one; otherwise discard it and let the page start over.
       const remembered = session?.conversation;
-      if (
+      if (prev === null && remembered && firstLookupStarted) {
+        // Started by this lookup under the identity just applied.
+        localStorage.setItem(ACTIVE_CONVERSATION_KEY, String(remembered.id));
+        qc.setQueryData(getGetConversationQueryKey(remembered.id), remembered);
+        trackEvent('conversation_started', {
+          trigger: 'auto',
+          top_lang: remembered.topLang,
+          bottom_lang: remembered.bottomLang,
+        });
+      } else if (
         prev === null &&
         remembered &&
         keepRemembered &&
