@@ -598,8 +598,8 @@ test('the newest translation stays in view when earlier messages overflow (issue
     `earlier message ${n} ` +
     'that is long enough to wrap many lines '.repeat(5);
   const { browser, page, errors } = await openApp({
-    // A tablet leaves room for the output area; at 375x667 it has no height
-    // at all, which is tracked separately.
+    // A tablet makes long earlier messages overflow while the newest still
+    // fits; phone sizes are covered by the issue #17 tests below.
     viewport: { width: 768, height: 1024 },
     messages: [
       fromTop(1, long(1)),
@@ -666,6 +666,174 @@ test('the newest translation stays in view when earlier messages overflow (issue
       (await outputGeometry(page, 'top')).latestInView,
       'top newest in view after new messages',
     );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+/** Two lines of the newest translation at phone width (about 38 px each). */
+const TWO_LINES = 76;
+
+/** How far `testId` sticks out of its half, in px (0 when fully inside). */
+function overflowOutOfHalf(page, side, testId) {
+  return page.evaluate(
+    ([s, id]) => {
+      const half = document
+        .querySelector(`[data-testid="half-${s}"]`)
+        .getBoundingClientRect();
+      const r = document
+        .querySelector(`[data-testid="${id}"]`)
+        .getBoundingClientRect();
+      return Math.max(
+        0,
+        half.top - r.top,
+        r.bottom - half.bottom,
+        half.left - r.left,
+        r.right - half.right,
+      );
+    },
+    [side, testId],
+  );
+}
+
+/**
+ * On-screen height of `testId` that is not clipped by its scrolling
+ * ancestors or its half.
+ */
+function visibleHeight(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    let { top, bottom } = el.getBoundingClientRect();
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const style = getComputedStyle(a);
+      if (
+        style.overflowY === 'visible' &&
+        !a.dataset.testid?.startsWith('half-')
+      )
+        continue;
+      const r = a.getBoundingClientRect();
+      top = Math.max(top, r.top);
+      bottom = Math.min(bottom, r.bottom);
+    }
+    return Math.max(0, bottom - top);
+  }, testId);
+}
+
+/** Height of the output area of `side`, and whether its content fits. */
+function outputArea(page, side) {
+  return page.evaluate((s) => {
+    const box = document
+      .querySelector(`[data-testid="half-${s}"]`)
+      .querySelector('.overflow-y-auto');
+    return {
+      height: box.clientHeight,
+      fits: box.scrollHeight <= box.clientHeight + 1,
+    };
+  }, side);
+}
+
+for (const viewport of [
+  { width: 375, height: 667 },
+  { width: 390, height: 664 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test(`at ${size} both halves have room for the partner's translation (issue #17)`, async () => {
+    const { browser, page, errors } = await openApp({ viewport });
+    try {
+      await page.waitForTimeout(300);
+      for (const side of ['top', 'bottom']) {
+        const area = await outputArea(page, side);
+        assert.ok(
+          area.height >= TWO_LINES,
+          `${side} output area is ${area.height} px`,
+        );
+        assert.ok(area.fits, `${side} waiting text is not clipped`);
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`at ${size} the newest translation is in view on both halves (issue #17)`, async () => {
+    const { browser, page, errors } = await openApp({
+      viewport,
+      messages: [
+        fromTop(1, 'Where is the station?'),
+        fromBottom(2, '두 블록 직진하세요'),
+      ],
+    });
+    try {
+      await page.getByTestId('text-output-top').waitFor();
+      await page.waitForTimeout(700);
+      for (const side of ['top', 'bottom']) {
+        assert.ok(
+          (await outputGeometry(page, side)).latestInView,
+          `${side} newest in view`,
+        );
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`at ${size} the approve button stays inside its half with the check panel open (issue #17)`, async () => {
+    const { browser, page, errors } = await openApp({ viewport });
+    try {
+      // Long enough that the back-translation and preview wrap.
+      for (const [side, text] of [
+        [
+          'bottom',
+          '지하철역까지 걸어서 얼마나 걸리는지, 그리고 가는 길에 편의점이 있는지 알려 주세요',
+        ],
+        [
+          'top',
+          'How long does it take to walk to the subway station, and is there a convenience store on the way?',
+        ],
+      ]) {
+        await page.getByTestId(`input-draft-${side}`).fill(text);
+        await page.getByTestId(`button-check-${side}`).click();
+        await page.getByTestId(`button-approve-${side}`).waitFor();
+        await page.waitForTimeout(300);
+        assert.equal(
+          await overflowOutOfHalf(page, side, `button-approve-${side}`),
+          0,
+          `${side} approve button is inside its half`,
+        );
+        assert.ok(
+          (await visibleHeight(page, `text-back-translation-${side}`)) >= 24,
+          `${side} back-translation shows at least one line`,
+        );
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+test('at phone width a long dictation keeps its newest words in the one-line field (issue #17)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 390, height: 664 },
+  });
+  try {
+    await page.getByTestId('button-mic-bottom').click();
+    const text =
+      '지하철역까지 걸어서 얼마나 걸리는지 그리고 가는 길에 편의점이 있는지 알려 주세요';
+    await page.evaluate((t) => window.__speak(t), text);
+    await waitForDraft(page, 'bottom', text);
+    await page.waitForTimeout(100);
+    const field = await page
+      .getByTestId('input-draft-bottom')
+      .evaluate((el) => ({
+        wraps: el.scrollHeight > el.clientHeight,
+        atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
+      }));
+    assert.ok(field.wraps, 'the dictated text wraps past one line');
+    assert.ok(field.atEnd, 'the field shows the newest words');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

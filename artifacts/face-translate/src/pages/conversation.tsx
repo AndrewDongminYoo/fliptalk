@@ -358,7 +358,7 @@ export default function ConversationPage() {
               번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
             </div>
           )}
-          <div className="flex items-center justify-between px-4 h-14">
+          <div className="flex items-center justify-between px-4 h-14 max-sm:h-12">
             <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
               <span className="flex -space-x-1">
                 <span className="size-2.5 rounded-full bg-[hsl(var(--top))]" />

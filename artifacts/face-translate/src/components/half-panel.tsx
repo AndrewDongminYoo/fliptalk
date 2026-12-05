@@ -191,6 +191,13 @@ export function HalfPanel(props: {
   runCheckRef.current = runCheck;
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // On phones the field is one line tall; while dictating, keep the newest
+  // recognised words in view instead of the first line.
+  const draftFieldRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const field = draftFieldRef.current;
+    if (listening && field) field.scrollTop = field.scrollHeight;
+  }, [draft, listening]);
   const checkedForRef = useRef<string | null>(null);
   checkedForRef.current = checked?.forText ?? null;
 
@@ -407,19 +414,22 @@ export function HalfPanel(props: {
         ['--acc-active' as string]: `var(${acc}-active)`,
       }}
       className={cn(
-        'relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 overflow-hidden bg-background text-foreground',
+        'relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 max-sm:px-4 max-sm:pt-2 max-sm:pb-2 max-sm:gap-2 overflow-hidden bg-background text-foreground',
         isTop && 'rotate-180',
       )}
     >
-      <header lang={uiLang} className="flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground">
+      <header
+        lang={uiLang}
+        className="shrink-0 flex items-center justify-between gap-3"
+      >
+        <span className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground max-sm:hidden">
           <span className="size-2 rounded-full bg-[hsl(var(--acc))]" />
           {L.theySaid}
         </span>
         <div className="flex flex-col items-end gap-1">
           <label
             htmlFor={`language-${side}`}
-            className="text-xs font-medium text-muted-foreground"
+            className="text-xs font-medium text-muted-foreground max-sm:sr-only"
           >
             {L.language} · {isTop ? '1' : '2'}
           </label>
@@ -498,19 +508,21 @@ export function HalfPanel(props: {
         </div>
       </div>
 
-      {/* INPUT */}
+      {/* INPUT: when the half is short, only the check result shrinks (and
+          scrolls inside), so the text field and the buttons stay on screen. */}
       <div
         lang={uiLang}
-        className="rounded-3xl bg-card p-4 flex flex-col gap-3 shadow-[0_1px_3px_hsl(215_25%_15%/0.06)]"
+        className="min-h-0 rounded-3xl bg-card p-4 flex flex-col gap-3 max-sm:p-3 max-sm:gap-2 shadow-[0_1px_3px_hsl(215_25%_15%/0.06)]"
       >
         {!SR && <p className="text-sm text-muted-foreground">{L.noSpeech}</p>}
         <label
           htmlFor={`draft-${side}`}
-          className="text-sm font-medium text-muted-foreground"
+          className="text-sm font-medium text-muted-foreground max-sm:sr-only"
         >
           {L.message} · {isTop ? '1' : '2'}
         </label>
         <textarea
+          ref={draftFieldRef}
           id={`draft-${side}`}
           lang={languageTag(lang?.code)}
           data-testid={`input-draft-${side}`}
@@ -518,7 +530,7 @@ export function HalfPanel(props: {
           onChange={(e) => onDraftChange(e.target.value)}
           placeholder={listening ? L.listening + '...' : L.placeholder}
           rows={2}
-          className="w-full resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
+          className="shrink-0 w-full max-sm:h-7 resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
         />
         {micIssue && !listening && (
           <p
@@ -540,7 +552,7 @@ export function HalfPanel(props: {
           </p>
         )}
         {trimmed && (checking || upToDate || err) && (
-          <div className="rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3">
+          <div className="min-h-0 overflow-y-auto rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3 max-sm:px-3 max-sm:py-2">
             {err === 'full' ? (
               <div
                 lang={uiLang}
@@ -603,7 +615,7 @@ export function HalfPanel(props: {
                 >
                   {checked.back}
                 </p>
-                <div className="mt-3 text-xs font-medium text-muted-foreground">
+                <div className="mt-3 max-sm:mt-1.5 text-xs font-medium text-muted-foreground">
                   {L.preview}
                 </div>
                 <p
@@ -625,7 +637,7 @@ export function HalfPanel(props: {
             )}
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="shrink-0 flex items-center gap-2">
           {SR && (
             <button
               data-testid={`button-mic-${side}`}
@@ -634,7 +646,7 @@ export function HalfPanel(props: {
               }
               aria-label={listening ? L.stop : L.speak}
               className={cn(
-                'relative shrink-0 whitespace-nowrap h-14 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95',
+                'relative shrink-0 whitespace-nowrap h-14 max-sm:h-12 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95',
                 listening
                   ? 'bg-[hsl(var(--acc-active))] text-white'
                   : 'bg-[hsl(var(--acc-soft))] text-foreground',
@@ -662,7 +674,7 @@ export function HalfPanel(props: {
             onClick={clear}
             disabled={!draft}
             aria-label={L.clear}
-            className="h-12 min-w-12 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30"
+            className="h-12 min-w-12 max-sm:h-11 max-sm:min-w-11 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30"
           >
             <X className="size-4" />{' '}
             <span className="hidden min-[400px]:inline">{L.clear}</span>
@@ -672,7 +684,7 @@ export function HalfPanel(props: {
               data-testid={`button-approve-${side}`}
               onClick={primary}
               disabled={!canSend}
-              className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+              className="h-14 max-sm:h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
             >
               <Check className="size-5" /> {L.approve}
             </button>
@@ -681,7 +693,7 @@ export function HalfPanel(props: {
               data-testid={`button-check-${side}`}
               onClick={primary}
               disabled={!canCheck}
-              className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+              className="h-14 max-sm:h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
             >
               <Languages className="size-5" /> {L.check}
             </button>
