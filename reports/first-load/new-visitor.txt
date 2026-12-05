@@ -1,0 +1,52 @@
+
+run 1 (none, first visit): usable after 5277 ms | html ttfb 537 end 923 | DCL 2470 | FCP 1508 | screen shown at 5188 (page clock)
+    933 →  2411 ms  ttfb  986   162919 B wire /  592060 B  assets/index-ClqZA7OL.js
+    935 →  1463 ms  ttfb  515     7245 B wire /   39848 B  assets/index-9afWNjcl.css
+   2467 →  3804 ms  ttfb 1336     2018 B wire /    1718 B  /api/translation/languages
+   2468 →  3758 ms  ttfb 1290      363 B wire /      63 B  /api/translation/status
+   2472 →  2514 ms  ttfb    0        0 B wire /       0 B  /api/send
+   2489 →  3812 ms  ttfb 1322      419 B wire /     119 B  /api/auth/session
+   3818 →  5169 ms  ttfb 1350      436 B wire /     136 B  /api/conversations
+   5172 →  5197 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 2 (none, first visit): usable after 3273 ms | html ttfb 426 end 443 | DCL 1626 | FCP 1516 | screen shown at 2965 (page clock)
+    449 →  1580 ms  ttfb  431   162919 B wire /  592060 B  assets/index-ClqZA7OL.js
+    449 →  1476 ms  ttfb 1019     7245 B wire /   39848 B  assets/index-9afWNjcl.css
+   1623 →  1989 ms  ttfb  364     2018 B wire /    1718 B  /api/translation/languages
+   1624 →  2938 ms  ttfb 1313      363 B wire /      63 B  /api/translation/status
+   1626 →  1667 ms  ttfb    0        0 B wire /       0 B  /api/send
+   1643 →  1914 ms  ttfb  270      419 B wire /     119 B  /api/auth/session
+   1922 →  2951 ms  ttfb 1028      436 B wire /     136 B  /api/conversations
+   2952 →  2977 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 3 (none, first visit): usable after 3577 ms | html ttfb 233 end 246 | DCL 2051 | FCP 1360 | screen shown at 3533 (page clock)
+    253 →  2002 ms  ttfb 1256   162919 B wire /  592060 B  assets/index-ClqZA7OL.js
+    253 →  1310 ms  ttfb 1049     7245 B wire /   39848 B  assets/index-9afWNjcl.css
+   2049 →  2481 ms  ttfb  432     2018 B wire /    1718 B  /api/translation/languages
+   2049 →  2478 ms  ttfb  428      363 B wire /      63 B  /api/translation/status
+   2052 →  2091 ms  ttfb    0        0 B wire /       0 B  /api/send
+   2071 →  2497 ms  ttfb  425      419 B wire /     119 B  /api/auth/session
+   2504 →  3517 ms  ttfb 1012      436 B wire /     136 B  /api/conversations
+   3519 →  3548 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 4 (none, first visit): usable after 3667 ms | html ttfb 325 end 342 | DCL 1939 | FCP 628 | screen shown at 3243 (page clock)
+    349 →  1894 ms  ttfb 1040   162919 B wire /  592060 B  assets/index-ClqZA7OL.js
+    349 →   577 ms  ttfb  222     7245 B wire /   39848 B  assets/index-9afWNjcl.css
+   1937 →  2163 ms  ttfb  226     2018 B wire /    1718 B  /api/translation/languages
+   1937 →  2254 ms  ttfb  316      363 B wire /      63 B  /api/translation/status
+   1940 →  1980 ms  ttfb    0        0 B wire /       0 B  /api/send
+   1962 →  2192 ms  ttfb  229      419 B wire /     119 B  /api/auth/session
+   2198 →  3228 ms  ttfb 1029      436 B wire /     136 B  /api/conversations
+   3230 →  3254 ms  ttfb    0        0 B wire /       0 B  /api/send
+   3242 →  3477 ms  ttfb  234      450 B wire /     150 B  /api/conversations/29
+
+run 5 (none, first visit): usable after 3767 ms | html ttfb 424 end 439 | DCL 2052 | FCP 2092 | screen shown at 3358 (page clock)
+    446 →  1628 ms  ttfb  667   162919 B wire /  592060 B  assets/index-ClqZA7OL.js
+    447 →  2008 ms  ttfb 1556     7245 B wire /   39848 B  assets/index-9afWNjcl.css
+   2050 →  2277 ms  ttfb  227     2018 B wire /    1718 B  /api/translation/languages
+   2050 →  2305 ms  ttfb  254      363 B wire /      63 B  /api/translation/status
+   2094 →  2439 ms  ttfb  344      419 B wire /     119 B  /api/auth/session
+   2111 →  2149 ms  ttfb    0        0 B wire /       0 B  /api/send
+   2445 →  3342 ms  ttfb  896      436 B wire /     136 B  /api/conversations
+   3344 →  3368 ms  ttfb    0        0 B wire /       0 B  /api/send
+   3358 →  3686 ms  ttfb  328      450 B wire /     150 B  /api/conversations/30

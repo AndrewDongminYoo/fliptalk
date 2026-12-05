@@ -1,0 +1,60 @@
+{
+  "mode": "first visit",
+  "screenShownAt": 3285,
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/translation/languages"
+    },
+    {
+      "method": "GET",
+      "path": "/api/translation/status"
+    },
+    {
+      "method": "POST",
+      "path": "/api/send"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/conversations"
+    },
+    {
+      "method": "POST",
+      "path": "/api/send"
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/36"
+    }
+  ]
+}
+{
+  "mode": "returning",
+  "screenShownAt": 2656,
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/api/translation/languages"
+    },
+    {
+      "method": "GET",
+      "path": "/api/translation/status"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/session"
+    },
+    {
+      "method": "POST",
+      "path": "/api/send"
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/36"
+    }
+  ]
+}

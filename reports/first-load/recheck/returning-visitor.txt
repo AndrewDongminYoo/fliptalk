@@ -1,0 +1,38 @@
+
+run 1 (none, returning): usable after 1182 ms | html ttfb 311 end 314 | DCL 333 | FCP 376 | screen shown at 969 (page clock)
+    322 →   322 ms  ttfb    0        0 B wire /  592532 B  assets/index-BweILkbp.js
+    322 →   322 ms  ttfb    0        0 B wire /   39848 B  assets/index-9afWNjcl.css
+    332 →   963 ms  ttfb  630      300 B wire /    1718 B  /api/translation/languages
+    391 →   887 ms  ttfb  495      585 B wire /     285 B  /api/auth/session
+    393 →   422 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 2 (none, returning): usable after 1553 ms | html ttfb 673 end 681 | DCL 719 | FCP 752 | screen shown at 1202 (page clock)
+    702 →   702 ms  ttfb    0        0 B wire /  592532 B  assets/index-BweILkbp.js
+    702 →   702 ms  ttfb    0        0 B wire /   39848 B  assets/index-9afWNjcl.css
+    718 →  1036 ms  ttfb  316      300 B wire /    1718 B  /api/translation/languages
+    719 →  1489 ms  ttfb  769      300 B wire /      63 B  /api/translation/status
+    742 →  1195 ms  ttfb  452      585 B wire /     285 B  /api/auth/session
+    744 →   768 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 3 (none, returning): usable after 1198 ms | html ttfb 334 end 336 | DCL 358 | FCP 396 | screen shown at 984 (page clock)
+    348 →   348 ms  ttfb    0        0 B wire /  592532 B  assets/index-BweILkbp.js
+    348 →   348 ms  ttfb    0        0 B wire /   39848 B  assets/index-9afWNjcl.css
+    357 →   887 ms  ttfb  528      300 B wire /    1718 B  /api/translation/languages
+    410 →   977 ms  ttfb  566      585 B wire /     285 B  /api/auth/session
+    414 →   437 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 4 (none, returning): usable after 1571 ms | html ttfb 230 end 232 | DCL 248 | FCP 276 | screen shown at 1307 (page clock)
+    238 →   238 ms  ttfb    0        0 B wire /  592532 B  assets/index-BweILkbp.js
+    238 →   238 ms  ttfb    0        0 B wire /   39848 B  assets/index-9afWNjcl.css
+    247 →  1239 ms  ttfb  990      300 B wire /    1718 B  /api/translation/languages
+    248 →   578 ms  ttfb  329      300 B wire /      63 B  /api/translation/status
+    282 →  1300 ms  ttfb 1017      585 B wire /     285 B  /api/auth/session
+    284 →   309 ms  ttfb    0        0 B wire /       0 B  /api/send
+
+run 5 (none, returning): usable after 1589 ms | html ttfb 231 end 233 | DCL 254 | FCP 284 | screen shown at 1570 (page clock)
+    245 →   245 ms  ttfb    0        0 B wire /  592532 B  assets/index-BweILkbp.js
+    245 →   245 ms  ttfb    0        0 B wire /   39848 B  assets/index-9afWNjcl.css
+    253 →  1277 ms  ttfb 1023      300 B wire /    1718 B  /api/translation/languages
+    254 →   486 ms  ttfb  231      300 B wire /      63 B  /api/translation/status
+    287 →  1562 ms  ttfb 1274      585 B wire /     285 B  /api/auth/session
+    289 →   312 ms  ttfb    0        0 B wire /       0 B  /api/send
