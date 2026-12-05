@@ -326,6 +326,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   if (!identity && q.isError && !q.isFetching) {
+    // A browser that never got a session answer has no history or account to
+    // hold back, so it only hears that the app could not connect (#15).
+    const firstVisit = readStoredIdentity() === null;
     return (
       <div
         role="alert"
@@ -334,11 +337,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       >
         <div>
           <p className="font-display text-lg font-bold">
-            로그인 상태를 확인하지 못했어요
+            {firstVisit
+              ? '연결하지 못했어요'
+              : '로그인 상태를 확인하지 못했어요'}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            네트워크 연결을 확인한 뒤 다시 시도해 주세요. 확인되기 전에는 대화
-            기록을 보여 주지 않아요.
+            {firstVisit
+              ? '인터넷 연결을 확인한 뒤 다시 시도해 주세요.'
+              : '네트워크 연결을 확인한 뒤 다시 시도해 주세요. 확인되기 전에는 대화 기록을 보여 주지 않아요.'}
           </p>
           <button
             type="button"

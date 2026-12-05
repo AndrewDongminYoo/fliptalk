@@ -593,6 +593,45 @@ test('a failed session lookup never shows the browser as a guest or loads owned 
   }
 });
 
+test('an offline first-time visitor is told the app could not connect, not about sign-in (issue #15)', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-first-offline', sessionDown: true };
+  const { context, page } = await newPage(server, state);
+  try {
+    await page.goto(`${baseURL}/`);
+    const alert = page.getByTestId('alert-identity-unknown');
+    await alert.waitFor();
+    const text = await alert.innerText();
+    assert.match(text, /연결하지 못했어요/);
+    assert.match(text, /인터넷 연결을 확인한 뒤 다시 시도해 주세요/);
+    assert.doesNotMatch(text, /로그인|대화 기록/);
+    state.sessionDown = false;
+    await page.getByTestId('button-identity-retry').click();
+    await page.getByTestId('input-draft-bottom').waitFor();
+  } finally {
+    await context.close();
+  }
+});
+
+test('a visitor whose identity is known still hears why history is held back (issue #15)', async () => {
+  const server = createServer();
+  const state = { guestId: 'g-known-offline', sessionDown: true };
+  const { context, page } = await newPage(server, state);
+  try {
+    await context.addInitScript(() =>
+      localStorage.setItem('maju.identity', 'user:7'),
+    );
+    await page.goto(`${baseURL}/history`);
+    const alert = page.getByTestId('alert-identity-unknown');
+    await alert.waitFor();
+    const text = await alert.innerText();
+    assert.match(text, /로그인 상태를 확인하지 못했어요/);
+    assert.match(text, /확인되기 전에는 대화 기록을 보여 주지 않아요/);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a successful sign-out clears account data even if the follow-up session check fails', async () => {
   const server = createServer();
   const state = { guestId: 'g-flaky', user: ALICE };
