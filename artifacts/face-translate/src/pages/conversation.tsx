@@ -112,6 +112,21 @@ export default function ConversationPage() {
     startNew(pair.topLang, pair.bottomLang);
   };
 
+  // The split screen fills the viewport. Lock page scrolling so a swipe on
+  // either half does not pull up the public guide below the app (#12). The
+  // guide is also made inert: focusing one of its links would scroll the
+  // page even with overflow hidden, and the user could not scroll back.
+  useEffect(() => {
+    const root = document.documentElement;
+    const guide = document.getElementById('public-product');
+    root.classList.add('conversation-screen');
+    if (guide) guide.inert = true;
+    return () => {
+      root.classList.remove('conversation-screen');
+      if (guide) guide.inert = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!activeId || conv.isError) startWithDefaultPair();
     // eslint-disable-next-line react-hooks/exhaustive-deps

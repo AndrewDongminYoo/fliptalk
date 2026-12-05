@@ -371,3 +371,61 @@ test('retry after a failed save saves again instead of translating again', async
     await browser.close();
   }
 });
+
+test('the conversation screen does not scroll the page to the product guide (issue #12)', async () => {
+  const { browser, page, errors } = await openApp();
+  try {
+    // The public guide stays in the document below the app, so the page
+    // would be taller than the viewport without the lock.
+    assert.equal(await page.locator('#public-product').count(), 1);
+    await page.mouse.move(200, 700);
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    // Also catches a scrolling body or #root, which window.scrollY misses.
+    const guideOutOfView = () =>
+      page.evaluate(
+        () =>
+          document.getElementById('public-product').getBoundingClientRect()
+            .top >= window.innerHeight,
+      );
+    assert.equal(await guideOutOfView(), true);
+    // Focusing a guide link would scroll the page despite overflow hidden.
+    await page.evaluate(() =>
+      document.querySelector('#public-product a').focus(),
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        document.activeElement?.closest('#public-product'),
+      ),
+      null,
+    );
+    assert.equal(await guideOutOfView(), true);
+    assert.equal(
+      await page.evaluate(
+        () => getComputedStyle(document.body).overscrollBehaviorY,
+      ),
+      'none',
+    );
+
+    // Other pages scroll normally again after leaving the conversation.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/no-such-page');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await page.getByText('404 Page Not Found').waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => document.getElementById('public-product').inert,
+      ),
+      false,
+    );
+    assert.notEqual(
+      await page.evaluate(() => getComputedStyle(document.body).overflowY),
+      'hidden',
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

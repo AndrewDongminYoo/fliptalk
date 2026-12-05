@@ -448,6 +448,11 @@ body,
 #root {
   height: 100%;
 }
+html.conversation-screen,
+html.conversation-screen body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .font-display {
   font-family: 'Pretendard Variable', Pretendard, sans-serif;
   letter-spacing: -0.02em;
