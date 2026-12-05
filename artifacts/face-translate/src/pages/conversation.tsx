@@ -32,6 +32,9 @@ import {
   storeLanguagePair,
 } from '@/lib/language-pair';
 
+/** How many of the partner's messages each half shows. */
+const RECENT_MESSAGES = 3;
+
 export default function ConversationPage() {
   const qc = useQueryClient();
   const auth = useAuth();
@@ -144,8 +147,10 @@ export default function ConversationPage() {
     if (c?.topLang && c?.bottomLang)
       storeLanguagePair({ topLang: c.topLang, bottomLang: c.bottomLang });
   }, [c?.topLang, c?.bottomLang]);
-  const lastFrom = (s: 'top' | 'bottom') =>
-    [...messages].reverse().find((m) => m.speaker === s) ?? null;
+  // The partner's recent messages, oldest first, so a second message sent in
+  // a row does not replace the first one on the other half (#13).
+  const recentFrom = (s: 'top' | 'bottom') =>
+    messages.filter((m) => m.speaker === s).slice(-RECENT_MESSAGES);
 
   const changeLang = (side: 'top' | 'bottom', code: string) => {
     if (!c) return;
@@ -334,7 +339,7 @@ export default function ConversationPage() {
           lang={topLang}
           otherLang={bottomLang}
           languages={languages}
-          incoming={lastFrom('bottom')}
+          incoming={recentFrom('bottom')}
           listeningSide={listeningSide}
           setListeningSide={setListeningSide}
           onLangChange={(code) => changeLang('top', code)}
@@ -415,7 +420,7 @@ export default function ConversationPage() {
           lang={bottomLang}
           otherLang={topLang}
           languages={languages}
-          incoming={lastFrom('top')}
+          incoming={recentFrom('top')}
           listeningSide={listeningSide}
           setListeningSide={setListeningSide}
           onLangChange={(code) => changeLang('bottom', code)}

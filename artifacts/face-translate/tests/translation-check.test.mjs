@@ -28,9 +28,15 @@ const languages = [
  * `failures` lists HTTP statuses returned, in order, before the API answers
  * normally: `check` for /api/translate/check, `save` for saving a message.
  * `micError` makes the fake recognizer fail with that error code on start;
- * `'throw'` makes start() itself throw.
+ * `'throw'` makes start() itself throw. `messages` are already in the
+ * conversation; saved messages are added to it.
  */
-async function openApp({ failures = {}, micError = null } = {}) {
+async function openApp({
+  failures = {},
+  micError = null,
+  messages = [],
+  viewport = { width: 402, height: 874 },
+} = {}) {
   const pending = {
     check: [...(failures.check ?? [])],
     save: [...(failures.save ?? [])],
@@ -40,7 +46,7 @@ async function openApp({ failures = {}, micError = null } = {}) {
       process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined,
     args: ['--no-sandbox'],
   });
-  const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
+  const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const state = { checks: [], sent: [] };
@@ -145,7 +151,15 @@ async function openApp({ failures = {}, micError = null } = {}) {
         bottomLang: 'KO',
         createdAt: '2026-12-05T09:00:00Z',
         updatedAt: '2026-12-05T09:00:00Z',
-        messages: [],
+        messages: [
+          ...messages,
+          ...state.sent.map((m, i) => ({
+            id: 101 + i,
+            conversationId: 123,
+            ...m,
+            createdAt: '2026-12-05T10:00:00Z',
+          })),
+        ],
       },
     };
     assert.ok(path in responses, `unexpected API call: ${method} ${path}`);
@@ -484,6 +498,173 @@ test('the conversation screen does not scroll the page to the product guide (iss
     assert.notEqual(
       await page.evaluate(() => getComputedStyle(document.body).overflowY),
       'hidden',
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+/** A message said on the top (English) side, already in the conversation. */
+function fromTop(id, text) {
+  return {
+    id,
+    conversationId: 123,
+    speaker: 'top',
+    originalText: text,
+    translatedText: `KO(${text})`,
+    sourceLang: 'EN-US',
+    targetLang: 'KO',
+    createdAt: '2026-12-05T09:30:00Z',
+  };
+}
+
+test("each half shows the partner's recent messages, newest last (issue #13)", async () => {
+  const { browser, page, errors } = await openApp({
+    messages: [
+      fromTop(1, 'one'),
+      fromTop(2, 'two'),
+      fromTop(3, 'three'),
+      fromTop(4, 'four'),
+    ],
+  });
+  try {
+    const latest = page.getByTestId('text-output-bottom');
+    await latest.waitFor();
+    assert.equal(await latest.textContent(), 'KO(four)');
+    assert.deepEqual(
+      await page.getByTestId('text-earlier-bottom').allTextContents(),
+      ['KO(two)', 'KO(three)'],
+    );
+    // The latest message is scrolled into view.
+    assert.ok(await latest.isVisible());
+
+    // Two messages sent in a row from the bottom both reach the top half.
+    for (const text of ['첫 번째', '두 번째']) {
+      await page.getByTestId('input-draft-bottom').fill(text);
+      await page.getByTestId('button-check-bottom').click();
+      await page.getByTestId('button-approve-bottom').click();
+      await waitForDraft(page, 'bottom', '');
+    }
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="text-output-top"]')
+          ?.textContent === 'EN(두 번째)',
+    );
+    assert.deepEqual(
+      await page.getByTestId('text-earlier-top').allTextContents(),
+      ['EN(첫 번째)'],
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+/** A message said on the bottom (Korean) side, already in the conversation. */
+function fromBottom(id, text) {
+  return {
+    ...fromTop(id, text),
+    speaker: 'bottom',
+    translatedText: `EN(${text})`,
+    sourceLang: 'KO',
+    targetLang: 'EN-US',
+  };
+}
+
+/** The scrolling output area of `side`, and the newest translation in it. */
+function outputGeometry(page, side) {
+  return page.evaluate((s) => {
+    const el = document.querySelector(`[data-testid="text-output-${s}"]`);
+    const box = el.closest('.overflow-y-auto');
+    const r = el.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    return {
+      height: box.clientHeight,
+      scrollTop: box.scrollTop,
+      // At least half of the newest translation (or of the area, if the
+      // translation is taller) is on screen inside the area. Works for the
+      // rotated top half too, because it compares screen rectangles.
+      latestInView:
+        box.clientHeight > 0 &&
+        Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) >=
+          Math.min(r.height, b.height) / 2,
+    };
+  }, side);
+}
+
+test('the newest translation stays in view when earlier messages overflow (issue #13)', async () => {
+  const long = (n) =>
+    `earlier message ${n} ` +
+    'that is long enough to wrap many lines '.repeat(5);
+  const { browser, page, errors } = await openApp({
+    // A tablet leaves room for the output area; at 375x667 it has no height
+    // at all, which is tracked separately.
+    viewport: { width: 768, height: 1024 },
+    messages: [
+      fromTop(1, long(1)),
+      fromTop(2, long(2)),
+      fromTop(3, 'newest from top'),
+      fromBottom(4, long(4)),
+      fromBottom(5, long(5)),
+      fromBottom(6, 'newest from bottom'),
+    ],
+  });
+  try {
+    await page.getByTestId('text-output-bottom').waitFor();
+    await page.waitForTimeout(700);
+    for (const side of ['top', 'bottom']) {
+      const g = await outputGeometry(page, side);
+      assert.ok(g.scrollTop > 0, `${side} area overflows and was scrolled`);
+      assert.ok(g.latestInView, `${side} newest in view on load`);
+    }
+
+    // Opening the check panel shrinks the bottom area; the newest message
+    // that was in view is aligned again.
+    const before = await outputGeometry(page, 'bottom');
+    await page.getByTestId('input-draft-bottom').fill('하나');
+    await page.getByTestId('button-check-bottom').click();
+    await page.getByTestId('button-approve-bottom').waitFor();
+    await page.waitForTimeout(300);
+    const open = await outputGeometry(page, 'bottom');
+    assert.ok(open.height < before.height, 'the check panel shrank the area');
+    assert.ok(open.scrollTop > before.scrollTop, 'aligned again after resize');
+    assert.ok(open.latestInView, 'bottom newest in view with the panel open');
+
+    // A reader who scrolled up to an earlier message keeps that position
+    // when the area resizes again.
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="text-output-bottom"]');
+      el.closest('.overflow-y-auto').scrollTop = 0;
+    });
+    await page.waitForTimeout(100);
+    await page.getByTestId('button-clear-bottom').click();
+    await page.waitForTimeout(300);
+    assert.equal((await outputGeometry(page, 'bottom')).scrollTop, 0);
+
+    // Two messages in a row: the first is never shown twice on the top half.
+    for (const text of ['첫째', '둘째']) {
+      await page.getByTestId('input-draft-bottom').fill(text);
+      await page.getByTestId('button-check-bottom').click();
+      await page.getByTestId('button-approve-bottom').click();
+      await waitForDraft(page, 'bottom', '');
+    }
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="text-output-top"]')
+          ?.textContent === 'EN(둘째)',
+    );
+    assert.equal(
+      await page
+        .getByTestId('half-top')
+        .getByText('EN(첫째)', { exact: true })
+        .count(),
+      1,
+    );
+    await page.waitForTimeout(700);
+    assert.ok(
+      (await outputGeometry(page, 'top')).latestInView,
+      'top newest in view after new messages',
     );
     assert.deepEqual(errors, []);
   } finally {

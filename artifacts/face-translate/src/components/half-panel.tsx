@@ -1,6 +1,6 @@
 import { trackEvent } from '@/lib/analytics';
 import { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Mic,
   Square,
@@ -48,7 +48,8 @@ export function HalfPanel(props: {
   lang: Language | undefined;
   otherLang: Language | undefined;
   languages: Language[];
-  incoming: Message | null;
+  /** The partner's recent messages, oldest first. */
+  incoming: Message[];
   listeningSide: Side | null;
   setListeningSide: (s: Side | null) => void;
   onLangChange: (code: string) => void;
@@ -67,6 +68,43 @@ export function HalfPanel(props: {
 }) {
   const { side, lang, otherLang, incoming, listeningSide, setListeningSide } =
     props;
+  const latestId = incoming.at(-1)?.id;
+  // Keep the newest translation in view: scroll to the end, but never past
+  // the top of the newest translation, so a long original text below it
+  // cannot push it out. When the area resizes (the check panel opens, the
+  // keyboard appears), align again only if the reader was following the
+  // newest message, not reading earlier ones. scrollIntoView is not used
+  // because it would also scroll the locked page.
+  const outputRef = useRef<HTMLDivElement>(null);
+  // On the newest message's wrapper, not its text: while the wrapper's entry
+  // animation transforms it, it becomes the text's offsetParent, but its own
+  // offsetTop is measured from the scroll area and ignores the transform.
+  const latestRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = outputRef.current;
+    if (!box) return;
+    const target = () =>
+      Math.min(
+        latestRef.current?.offsetTop ?? box.scrollHeight,
+        box.scrollHeight - box.clientHeight,
+      );
+    let following = true;
+    const align = () => {
+      if (following) box.scrollTop = target();
+    };
+    const onScroll = () => {
+      following = Math.abs(box.scrollTop - target()) <= 2;
+    };
+    align();
+    box.addEventListener('scroll', onScroll, { passive: true });
+    const observer = new ResizeObserver(align);
+    observer.observe(box);
+    if (box.firstElementChild) observer.observe(box.firstElementChild);
+    return () => {
+      observer.disconnect();
+      box.removeEventListener('scroll', onScroll);
+    };
+  }, [latestId]);
   const L = labelsFor(lang?.code);
   const uiLang = labelsLanguageTag(lang?.code);
   const isTop = side === 'top';
@@ -403,34 +441,53 @@ export function HalfPanel(props: {
       </header>
 
       {/* OUTPUT */}
-      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center">
-        <AnimatePresence mode="wait">
-          {incoming ? (
-            <motion.div
-              key={incoming.id}
-              initial={{ opacity: 0, y: -40 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 16 }}
-              transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
-            >
-              <p
-                lang={languageTag(incoming.targetLang)}
-                data-testid={`text-output-${side}`}
-                className="font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold"
+      <div
+        ref={outputRef}
+        className="relative flex-1 min-h-0 overflow-y-auto flex flex-col"
+      >
+        {/* my-auto centres short content and still lets tall content scroll
+            from its top, which justify-center would cut off. */}
+        <div className="my-auto">
+          {incoming.map((m) => {
+            const isLatest = m.id === latestId;
+            // One element per message, so a message that stops being the
+            // newest only changes style instead of animating out and back in.
+            return (
+              <motion.div
+                key={m.id}
+                ref={isLatest ? latestRef : undefined}
+                initial={{ opacity: 0, y: -40 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
+                className={isLatest ? undefined : 'mb-3'}
               >
-                {incoming.translatedText}
-              </p>
-              <p
-                lang={languageTag(incoming.sourceLang)}
-                className="mt-3 text-base text-muted-foreground"
-              >
-                {incoming.originalText}
-              </p>
-            </motion.div>
-          ) : (
+                <p
+                  lang={languageTag(m.targetLang)}
+                  data-testid={
+                    isLatest ? `text-output-${side}` : `text-earlier-${side}`
+                  }
+                  className={
+                    isLatest
+                      ? 'font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold'
+                      : 'font-display text-xl leading-snug text-muted-foreground'
+                  }
+                >
+                  {m.translatedText}
+                </p>
+                {isLatest && (
+                  <p
+                    lang={languageTag(m.sourceLang)}
+                    className="mt-3 text-base text-muted-foreground"
+                  >
+                    {m.originalText}
+                  </p>
+                )}
+              </motion.div>
+            );
+          })}
+          {incoming.length === 0 && (
             <motion.p
               lang={uiLang}
-              key="empty"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="text-xl max-w-sm leading-relaxed text-muted-foreground"
@@ -438,7 +495,7 @@ export function HalfPanel(props: {
               {L.waiting}
             </motion.p>
           )}
-        </AnimatePresence>
+        </div>
       </div>
 
       {/* INPUT */}
