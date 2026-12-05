@@ -119,8 +119,11 @@ export interface TranslationInput {
   targetLang: string;
 }
 
-export interface TranslationResult {
+export interface TranslationCheck {
+  /** The draft in the partner's language; this is what is sent. */
   translatedText: string;
+  /** translatedText translated back to the speaker's language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen. */
+  backTranslatedText: string;
   detectedSourceLang: string;
 }
 

@@ -10,6 +10,9 @@ export type Labels = {
   placeholder: string;
   listening: string;
   translating: string;
+  check: string;
+  understood: string;
+  micTakenOver: string;
   noSpeech: string;
   original: string;
   conversationFull: string;
@@ -29,6 +32,9 @@ const MAP: Record<string, Labels> = {
     placeholder: '하고 싶은 말을 입력하거나 말해 보세요',
     listening: '듣고 있어요',
     translating: '번역 중',
+    check: '번역 확인',
+    understood: '번역기가 이해한 뜻',
+    micTakenOver: '상대방이 말하기를 시작해서 마이크가 꺼졌어요',
     noSpeech: '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.',
     original: '원문',
     conversationFull:
@@ -47,6 +53,10 @@ const MAP: Record<string, Labels> = {
     placeholder: 'Type or speak what you want to say',
     listening: 'Listening',
     translating: 'Translating',
+    check: 'Check translation',
+    understood: 'What the translator understood',
+    micTakenOver:
+      'The microphone stopped because the other person started speaking',
     noSpeech:
       "Voice input isn't supported in this browser. Please type instead.",
     original: 'Original',
@@ -66,6 +76,9 @@ const MAP: Record<string, Labels> = {
     placeholder: '伝えたいことを入力するか話してください',
     listening: '聞いています',
     translating: '翻訳中',
+    check: '翻訳を確認',
+    understood: '翻訳機が理解した意味',
+    micTakenOver: '相手が話し始めたため、マイクが止まりました',
     noSpeech: 'このブラウザは音声入力に対応していません。入力してください。',
     original: '原文',
     conversationFull:
@@ -84,6 +97,9 @@ const MAP: Record<string, Labels> = {
     placeholder: '输入或说出你想说的话',
     listening: '正在聆听',
     translating: '翻译中',
+    check: '检查翻译',
+    understood: '翻译器理解的意思',
+    micTakenOver: '对方开始说话，麦克风已关闭',
     noSpeech: '此浏览器不支持语音输入，请直接输入。',
     original: '原文',
     conversationFull: '此对话已满（500 条消息）。可在新对话中继续发送。',
@@ -101,6 +117,10 @@ const MAP: Record<string, Labels> = {
     placeholder: 'Escribe o di lo que quieres decir',
     listening: 'Escuchando',
     translating: 'Traduciendo',
+    check: 'Revisar traducción',
+    understood: 'Lo que entendió el traductor',
+    micTakenOver:
+      'El micrófono se detuvo porque la otra persona empezó a hablar',
     noSpeech: 'Este navegador no admite voz. Escribe, por favor.',
     original: 'Original',
     conversationFull:
@@ -119,6 +139,10 @@ const MAP: Record<string, Labels> = {
     placeholder: 'Écrivez ou dites ce que vous voulez dire',
     listening: "J'écoute",
     translating: 'Traduction',
+    check: 'Vérifier la traduction',
+    understood: 'Ce que le traducteur a compris',
+    micTakenOver:
+      "Le micro s'est arrêté, car l'autre personne a commencé à parler",
     noSpeech:
       "La voix n'est pas prise en charge ici. Écrivez, s'il vous plaît.",
     original: 'Original',
@@ -138,6 +162,10 @@ const MAP: Record<string, Labels> = {
     placeholder: 'Tippen oder sprechen Sie',
     listening: 'Hört zu',
     translating: 'Übersetzt',
+    check: 'Übersetzung prüfen',
+    understood: 'So hat der Übersetzer es verstanden',
+    micTakenOver:
+      'Das Mikrofon wurde gestoppt, weil Ihr Gegenüber zu sprechen begann',
     noSpeech: 'Spracheingabe wird nicht unterstützt. Bitte tippen.',
     original: 'Original',
     conversationFull:
@@ -156,6 +184,9 @@ const MAP: Record<string, Labels> = {
     placeholder: 'Nhập hoặc nói điều bạn muốn nói',
     listening: 'Đang nghe',
     translating: 'Đang dịch',
+    check: 'Kiểm tra bản dịch',
+    understood: 'Ý mà trình dịch đã hiểu',
+    micTakenOver: 'Micrô đã tắt vì người kia bắt đầu nói',
     noSpeech: 'Trình duyệt không hỗ trợ giọng nói. Hãy nhập.',
     original: 'Bản gốc',
     conversationFull:

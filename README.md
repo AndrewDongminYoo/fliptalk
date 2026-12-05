@@ -71,6 +71,7 @@ pnpm --filter @workspace/api-spec run codegen     # Regenerate the API client an
 pnpm --filter @workspace/api-server test          # API tests with a fake OIDC provider
 pnpm --filter @workspace/face-translate test:seo  # SEO tests
 pnpm --filter @workspace/face-translate test:a11y # Accessibility tests
+pnpm --filter @workspace/face-translate test:translation-check # Check-before-send flow (Playwright)
 pnpm --filter @workspace/face-translate test:auth # Sign-in flow tests (Playwright)
 pnpm knip                                         # Find unused files, exports and dependencies
 pnpm fmt                                          # Format with Trunk

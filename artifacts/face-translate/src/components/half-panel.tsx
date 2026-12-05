@@ -9,8 +9,9 @@ import {
   AlertCircle,
   RotateCw,
   Plus,
+  Languages,
 } from 'lucide-react';
-import { useTranslateText } from '@workspace/api-client-react';
+import { useCheckTranslation } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
 import { labelsFor, labelsLanguageTag, languageTag } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -55,17 +56,22 @@ export function HalfPanel(props: {
   const uiLang = labelsLanguageTag(lang?.code);
   const isTop = side === 'top';
   const [draft, setDraft] = useState('');
-  const [preview, setPreview] = useState<{
+  // The result of the last translation check: the forward translation that is
+  // sent, and its back-translation that the speaker reads. It belongs to the
+  // draft text it was made for (`forText`); editing the draft makes it stale.
+  const [checked, setChecked] = useState<{
     forText: string;
     text: string;
+    back: string;
     targetLang: string;
   } | null>(null);
+  const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [retryTick, setRetryTick] = useState(0);
-  const translate = useTranslateText();
-  const mutateRef = useRef(translate.mutateAsync);
-  mutateRef.current = translate.mutateAsync;
+  const [micTakenOver, setMicTakenOver] = useState(false);
+  const checkTranslation = useCheckTranslation();
+  const mutateRef = useRef(checkTranslation.mutateAsync);
+  mutateRef.current = checkTranslation.mutateAsync;
   const reqId = useRef(0);
   const recRef = useRef<Rec | null>(null);
   const usedVoice = useRef(false);
@@ -73,52 +79,69 @@ export function HalfPanel(props: {
   const listening = listeningSide === side;
 
   const trimmed = draft.trim();
-  useEffect(() => {
-    setErr(null);
-    if (!trimmed || !lang || !otherLang) {
-      setPreview(null);
-      return;
-    }
-    const id = ++reqId.current;
-    const t = setTimeout(() => {
-      mutateRef
-        .current({
-          data: {
-            text: trimmed,
-            sourceLang: lang.code,
-            targetLang: otherLang.code,
-          },
-        })
-        .then((r) => {
-          if (id === reqId.current)
-            setPreview({
-              forText: trimmed,
-              text: r.translatedText,
-              targetLang: otherLang.code,
-            });
-        })
-        .catch((e: { status?: number }) => {
-          if (id !== reqId.current) return;
-          const reason =
-            e?.status === 503
-              ? 'key'
-              : e?.status === 429
-                ? 'rate_limited'
-                : 'fail';
-          trackEvent('translation_failed', {
-            side,
-            reason,
-            source_lang: lang.code,
-            target_lang: otherLang.code,
-          });
-          setErr(e?.status === 503 ? 'key' : 'fail');
-        });
-    }, 400);
-    return () => clearTimeout(t);
-  }, [trimmed, lang, otherLang, retryTick]);
+  const upToDate = !!checked && checked.forText === trimmed && !!trimmed;
 
   useEffect(() => {
-    if (!listening && recRef.current) {
+    setErr(null);
+  }, [trimmed]);
+
+  const runCheck = (text: string) => {
+    if (!text || !lang || !otherLang) return;
+    const id = ++reqId.current;
+    setChecking(true);
+    setErr(null);
+    mutateRef
+      .current({
+        data: { text, sourceLang: lang.code, targetLang: otherLang.code },
+      })
+      .then((r) => {
+        if (id !== reqId.current) return;
+        setChecked({
+          forText: text,
+          text: r.translatedText,
+          back: r.backTranslatedText,
+          targetLang: otherLang.code,
+        });
+        trackEvent('translation_checked', { side, language: lang.code });
+      })
+      .catch((e: { status?: number }) => {
+        if (id !== reqId.current) return;
+        const reason =
+          e?.status === 503
+            ? 'key'
+            : e?.status === 429
+              ? 'rate_limited'
+              : 'fail';
+        trackEvent('translation_failed', {
+          side,
+          reason,
+          source_lang: lang.code,
+          target_lang: otherLang.code,
+        });
+        setErr(e?.status === 503 ? 'key' : 'fail');
+      })
+      .finally(() => {
+        if (id === reqId.current) setChecking(false);
+      });
+  };
+  const runCheckRef = useRef(runCheck);
+  runCheckRef.current = runCheck;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const checkedForRef = useRef<string | null>(null);
+  checkedForRef.current = checked?.forText ?? null;
+
+  // Stopping the microphone ends the utterance, so the draft is checked right
+  // away. If the other side started its microphone, tell this side why its
+  // microphone stopped (the browser allows only one recognizer at a time).
+  const wasListening = useRef(false);
+  useEffect(() => {
+    if (listening) {
+      wasListening.current = true;
+      setMicTakenOver(false);
+      return;
+    }
+    if (recRef.current) {
       try {
         recRef.current.stop();
       } catch {
@@ -126,7 +149,19 @@ export function HalfPanel(props: {
       }
       recRef.current = null;
     }
-  }, [listening]);
+    if (!wasListening.current) return;
+    wasListening.current = false;
+    if (listeningSide !== null) setMicTakenOver(true);
+    const text = draftRef.current.trim();
+    if (text !== checkedForRef.current) runCheckRef.current(text);
+  }, [listening, listeningSide]);
+
+  /** Stops this side's microphone without checking the draft (send, clear). */
+  const stopOwnMicQuietly = () => {
+    if (!listening) return;
+    wasListening.current = false;
+    setListeningSide(null);
+  };
   useEffect(
     () => () => {
       try {
@@ -148,6 +183,9 @@ export function HalfPanel(props: {
     rec.onresult = (ev: {
       results: ArrayLike<ArrayLike<{ transcript: string }>>;
     }) => {
+      // A stopped recognizer can still deliver a final result; it must not
+      // refill a draft that was cleared, sent or edited by hand.
+      if (recRef.current !== rec) return;
       let s = '';
       for (let i = 0; i < ev.results.length; i++)
         s += ev.results[i][0].transcript;
@@ -177,23 +215,24 @@ export function HalfPanel(props: {
     }
   };
 
-  const upToDate = !!preview && preview.forText === trimmed && !!trimmed;
-  const canSend = upToDate && !sending && props.translationReady;
+  const canSend = upToDate && !sending && !checking && props.translationReady;
+  const canCheck =
+    !!trimmed && !upToDate && !checking && !sending && props.translationReady;
 
   const send = async () => {
-    if (!canSend || !preview) return;
+    if (!canSend || !checked) return;
     setSending(true);
-    setListeningSide(null);
+    stopOwnMicQuietly();
     try {
       await props.onApprove(
         trimmed,
-        preview.text,
+        checked.text,
         usedVoice.current ? 'voice' : 'typed',
       );
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
-      setPreview(null);
+      setChecked(null);
     } catch (e) {
       const full = (e as { status?: number })?.status === 409;
       trackEvent('message_save_failed', {
@@ -207,19 +246,19 @@ export function HalfPanel(props: {
   };
 
   const sendInNew = async () => {
-    if (!preview || preview.forText !== trimmed || !trimmed || sending) return;
+    if (!upToDate || !checked || sending) return;
     setSending(true);
-    setListeningSide(null);
+    stopOwnMicQuietly();
     try {
       await props.onSendInNewConversation(
         trimmed,
-        preview.text,
+        checked.text,
         usedVoice.current ? 'voice' : 'typed',
       );
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
-      setPreview(null);
+      setChecked(null);
       setErr(null);
     } catch {
       trackEvent('message_save_failed', { side, reason: 'new_conversation' });
@@ -232,11 +271,34 @@ export function HalfPanel(props: {
   const clear = () => {
     if (trimmed) trackEvent('draft_cleared', { side });
     usedVoice.current = false;
-    setListeningSide(null);
+    stopOwnMicQuietly();
     reqId.current++;
+    setChecking(false);
+    setMicTakenOver(false);
     setDraft('');
-    setPreview(null);
+    setChecked(null);
     setErr(null);
+  };
+
+  /** The primary button: check the draft first, then send the checked text. */
+  const primary = () => {
+    if (upToDate) {
+      void send();
+      return;
+    }
+    // Stopping the microphone checks the draft (see the effect above).
+    if (listening) setListeningSide(null);
+    else runCheck(trimmed);
+  };
+
+  const retry = () => (err === 'save' ? void send() : runCheck(trimmed));
+
+  const onDraftChange = (value: string) => {
+    // Typing while listening would be overwritten by the next speech result,
+    // so editing by hand ends dictation first, without an automatic check.
+    stopOwnMicQuietly();
+    setMicTakenOver(false);
+    setDraft(value);
   };
 
   const acc = isTop ? '--top' : '--bottom';
@@ -341,16 +403,22 @@ export function HalfPanel(props: {
           lang={languageTag(lang?.code)}
           data-testid={`input-draft-${side}`}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => onDraftChange(e.target.value)}
           placeholder={listening ? L.listening + '...' : L.placeholder}
           rows={2}
           className="w-full resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
         />
-        {trimmed && (
+        {micTakenOver && !listening && (
+          <p
+            role="status"
+            data-testid={`text-mic-taken-over-${side}`}
+            className="text-sm text-muted-foreground"
+          >
+            {L.micTakenOver}
+          </p>
+        )}
+        {trimmed && (checking || upToDate || err) && (
           <div className="rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3">
-            <div className="text-xs font-medium text-muted-foreground">
-              {L.preview}
-            </div>
             {err === 'full' ? (
               <div
                 lang={uiLang}
@@ -388,7 +456,7 @@ export function HalfPanel(props: {
                 {err !== 'key' && (
                   <button
                     data-testid={`button-retry-${side}`}
-                    onClick={() => setRetryTick((t) => t + 1)}
+                    onClick={retry}
                     className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"
                   >
                     <RotateCw className="size-3.5" />
@@ -396,13 +464,36 @@ export function HalfPanel(props: {
                   </button>
                 )}
               </div>
+            ) : upToDate && checked ? (
+              <>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {L.understood}
+                </div>
+                <p
+                  lang={languageTag(lang?.code)}
+                  data-testid={`text-back-translation-${side}`}
+                  className="mt-1 text-lg"
+                >
+                  {checked.back}
+                </p>
+                <div className="mt-3 text-xs font-medium text-muted-foreground">
+                  {L.preview}
+                </div>
+                <p
+                  lang={languageTag(checked.targetLang)}
+                  data-testid={`text-preview-${side}`}
+                  className="mt-1 text-sm text-muted-foreground"
+                >
+                  {checked.text}
+                </p>
+              </>
             ) : (
               <p
-                lang={preview?.text ? languageTag(preview.targetLang) : uiLang}
-                data-testid={`text-preview-${side}`}
-                className="mt-1 text-lg"
+                lang={uiLang}
+                data-testid={`text-checking-${side}`}
+                className="text-lg"
               >
-                {preview?.text ?? L.translating + '...'}
+                {L.translating + '...'}
               </p>
             )}
           </div>
@@ -449,14 +540,25 @@ export function HalfPanel(props: {
             <X className="size-4" />{' '}
             <span className="hidden min-[400px]:inline">{L.clear}</span>
           </button>
-          <button
-            data-testid={`button-approve-${side}`}
-            onClick={send}
-            disabled={!canSend}
-            className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
-          >
-            <Check className="size-5" /> {L.approve}
-          </button>
+          {upToDate ? (
+            <button
+              data-testid={`button-approve-${side}`}
+              onClick={primary}
+              disabled={!canSend}
+              className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+            >
+              <Check className="size-5" /> {L.approve}
+            </button>
+          ) : (
+            <button
+              data-testid={`button-check-${side}`}
+              onClick={primary}
+              disabled={!canCheck}
+              className="h-14 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+            >
+              <Languages className="size-5" /> {L.check}
+            </button>
+          )}
         </div>
       </div>
     </section>

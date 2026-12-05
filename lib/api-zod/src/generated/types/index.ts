@@ -30,6 +30,6 @@ export * from './message';
 export * from './messageInput';
 export * from './speaker';
 export * from './startGoogleSignInParams';
+export * from './translationCheck';
 export * from './translationInput';
-export * from './translationResult';
 export * from './translationStatus';

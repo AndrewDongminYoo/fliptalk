@@ -12,7 +12,8 @@
     "test:a11y": "node --experimental-strip-types --test tests/accessibility.test.mjs tests/modal.test.mjs",
     "test:auth": "node --test --test-concurrency=1 tests/auth-flow.test.mjs",
     "test:history-search": "node --test tests/history-search.test.mjs",
-    "test:history-scroll": "node --test tests/history-scroll.test.mjs"
+    "test:history-scroll": "node --test tests/history-scroll.test.mjs",
+    "test:translation-check": "node --test tests/translation-check.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

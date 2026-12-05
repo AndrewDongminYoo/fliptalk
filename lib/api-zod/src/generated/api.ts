@@ -40,21 +40,23 @@ export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem).max(50
 
 
 /**
- * @summary Translate a draft utterance via DeepL
+ * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
  */
-export const translateTextBodyTextMin = 1;
-export const translateTextBodyTextMax = 5000;
+export const checkTranslationBodyTextMin = 1;
+export const checkTranslationBodyTextMax = 5000;
 
 
 
-export const TranslateTextBody = zod.object({
-  "text": zod.string().min(translateTextBodyTextMin).max(translateTextBodyTextMax),
+export const CheckTranslationBody = zod.object({
+  "text": zod.string().min(checkTranslationBodyTextMin).max(checkTranslationBodyTextMax),
   "sourceLang": zod.string(),
   "targetLang": zod.string()
 })
 
-export const TranslateTextResponse = zod.object({
-  "translatedText": zod.string(),
+export const CheckTranslationResponse = zod.object({
+  "translatedText": zod.string().describe('The draft in the partner\'s language; this is what is sent.'),
+  "backTranslatedText": zod.string().describe('translatedText translated back to the speaker\'s language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen.'),
   "detectedSourceLang": zod.string()
 })
 

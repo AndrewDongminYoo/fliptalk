@@ -45,8 +45,8 @@ import type {
   Message,
   MessageInput,
   StartGoogleSignInParams,
+  TranslationCheck,
   TranslationInput,
-  TranslationResult,
   TranslationStatus
 } from './api.schemas';
 
@@ -413,20 +413,21 @@ export function useListLanguages<TData = Awaited<ReturnType<typeof listLanguages
 
 
 
-export const getTranslateTextUrl = () => {
+export const getCheckTranslationUrl = () => {
 
 
 
 
-  return `/api/translate`
+  return `/api/translate/check`
 }
 
 /**
- * @summary Translate a draft utterance via DeepL
+ * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
  */
-export const translateText = async (translationInput: TranslationInput, options?: Parameters<typeof customFetch>[1]): Promise<TranslationResult> => {
+export const checkTranslation = async (translationInput: TranslationInput, options?: Parameters<typeof customFetch>[1]): Promise<TranslationCheck> => {
 
-  return customFetch<TranslationResult>(getTranslateTextUrl(),
+  return customFetch<TranslationCheck>(getCheckTranslationUrl(),
   {
     ...options,
     method: 'POST',
@@ -439,13 +440,13 @@ export const translateText = async (translationInput: TranslationInput, options?
 
 
 
-export const getTranslateTextMutationKey = () => ['translateText'] as const;
+export const getCheckTranslationMutationKey = () => ['checkTranslation'] as const;
 
-export const getTranslateTextMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof translateText>>, TError,TranslateTextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof translateText>>, TError,TranslateTextMutationVariables, TContext> => {
+export const getCheckTranslationMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkTranslation>>, TError,CheckTranslationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof checkTranslation>>, TError,CheckTranslationMutationVariables, TContext> => {
 
-const mutationKey = getTranslateTextMutationKey();
+const mutationKey = getCheckTranslationMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -455,10 +456,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof translateText>>, TranslateTextMutationVariables> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkTranslation>>, CheckTranslationMutationVariables> = (props) => {
           const {data} = props ?? {};
 
-          return  translateText(data,requestOptions)
+          return  checkTranslation(data,requestOptions)
         }
 
 
@@ -468,21 +469,24 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type TranslateTextMutationResult = NonNullable<Awaited<ReturnType<typeof translateText>>>
-    export type TranslateTextMutationBody = BodyType<TranslationInput>
-    export type TranslateTextMutationError = ErrorType<ErrorResponse>
-    export type TranslateTextMutationVariables = {data: BodyType<TranslationInput>}
+    export type CheckTranslationMutationResult = NonNullable<Awaited<ReturnType<typeof checkTranslation>>>
+    export type CheckTranslationMutationBody = BodyType<TranslationInput>
+    export type CheckTranslationMutationError = ErrorType<ErrorResponse>
+    export type CheckTranslationMutationVariables = {data: BodyType<TranslationInput>}
 
-    /** @summary Translate a draft utterance via DeepL */
-export const useTranslateText = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof translateText>>, TError,TranslateTextMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+    /**
+ * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
+ */
+export const useCheckTranslation = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkTranslation>>, TError,CheckTranslationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof translateText>>,
+        Awaited<ReturnType<typeof checkTranslation>>,
         TError,
-        TranslateTextMutationVariables,
+        CheckTranslationMutationVariables,
         TContext
       > => {
-      return useMutation(getTranslateTextMutationOptions(options), queryClient);
+      return useMutation(getCheckTranslationMutationOptions(options), queryClient);
     }
 
 export const getListConversationsUrl = (params?: ListConversationsParams,) => {

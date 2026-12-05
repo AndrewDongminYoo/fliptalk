@@ -67,11 +67,14 @@ paths:
                 maxItems: 50
                 items:
                   $ref: "#/components/schemas/Language"
-  /translate:
+  /translate/check:
     post:
-      operationId: translateText
+      operationId: checkTranslation
       tags: [translation]
-      summary: Translate a draft utterance via DeepL
+      summary: Translate a draft to the partner's language and back, so the speaker can check the meaning
+      description: >
+        Runs two DeepL requests: sourceLang to targetLang, then the result back
+        to sourceLang. Both texts count against the translation quota.
       requestBody:
         required: true
         content:
@@ -80,13 +83,19 @@ paths:
               $ref: "#/components/schemas/TranslationInput"
       responses:
         "200":
-          description: Translation
+          description: Forward translation and back-translation
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TranslationResult"
+                $ref: "#/components/schemas/TranslationCheck"
         "400":
           description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Translation rate limit or character quota reached; retry after the Retry-After header
           content:
             application/json:
               schema:
@@ -683,11 +692,16 @@ components:
         text: { type: string, minLength: 1, maxLength: 5000 }
         sourceLang: { type: string }
         targetLang: { type: string }
-    TranslationResult:
+    TranslationCheck:
       type: object
-      required: [translatedText, detectedSourceLang]
+      required: [translatedText, backTranslatedText, detectedSourceLang]
       properties:
-        translatedText: { type: string }
+        translatedText:
+          type: string
+          description: The draft in the partner's language; this is what is sent.
+        backTranslatedText:
+          type: string
+          description: translatedText translated back to the speaker's language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen.
         detectedSourceLang: { type: string }
     Speaker:
       type: string
