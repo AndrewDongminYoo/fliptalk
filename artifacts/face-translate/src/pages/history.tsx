@@ -39,14 +39,52 @@ const SEARCH_DEBOUNCE_MS = 300;
 const LIST_CACHE_MS = 30 * 60_000;
 
 /**
- * Scroll position of the list when a conversation was opened from it, keyed by
- * search term. Consumed once when the list for that term is shown again.
+ * Where the list was when a conversation was opened from it: the search term,
+ * the scroll position and how many pages were loaded with "더 보기". Kept in
+ * sessionStorage so it survives reloading the opened conversation (or the
+ * mobile browser reloading the tab). Consumed once when the list for that
+ * term is shown again.
  */
-const savedScroll = new Map<string, number>();
+const PLACE_KEY = 'history-list-place';
+
+interface SavedPlace {
+  search: string;
+  y: number;
+  pages: number;
+}
+
+function readPlace(): SavedPlace | null {
+  try {
+    const raw = sessionStorage.getItem(PLACE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<SavedPlace>;
+    if (
+      typeof p.search !== 'string' ||
+      typeof p.y !== 'number' ||
+      typeof p.pages !== 'number'
+    )
+      return null;
+    return { search: p.search, y: p.y, pages: Math.max(1, p.pages) };
+  } catch {
+    return null;
+  }
+}
+
+function savePlace(place: SavedPlace) {
+  try {
+    sessionStorage.setItem(PLACE_KEY, JSON.stringify(place));
+  } catch {
+    // Storage unavailable (e.g. blocked): going back just starts at the top.
+  }
+}
 
 /** Forget the saved list position (e.g. when leaving history altogether). */
 export function forgetHistoryScroll() {
-  savedScroll.clear();
+  try {
+    sessionStorage.removeItem(PLACE_KEY);
+  } catch {
+    // Nothing saved if storage is unavailable.
+  }
 }
 
 /** Reads the search term kept in the `q` query parameter. */
@@ -131,18 +169,42 @@ export default function HistoryPage() {
   });
   const shownSearch = list.isPlaceholderData ? null : search;
   const conversations = list.data?.pages.flat();
-  // Returning from an opened conversation: jump back to where the list was,
-  // without replaying the card entrance animation.
-  const [restoring] = useState(() => savedScroll.has(search));
+  // Returning from an opened conversation: load as many pages as were shown
+  // (after a reload only the first page comes back by itself), then jump back
+  // to where the list was, without replaying the card entrance animation.
+  const [place] = useState(() => {
+    const p = readPlace();
+    return p && p.search === search ? p : null;
+  });
+  const restoring = place !== null;
   const restored = useRef(false);
+  const pagesLoaded = list.data?.pages.length ?? 0;
+  const needMorePages =
+    place !== null &&
+    !restored.current &&
+    !list.isPlaceholderData &&
+    pagesLoaded > 0 &&
+    pagesLoaded < place.pages &&
+    list.hasNextPage &&
+    !list.isFetchNextPageError;
+  const { fetchNextPage, isFetching } = list;
+  useEffect(() => {
+    if (needMorePages && !isFetching) fetchNextPage();
+  }, [needMorePages, isFetching, fetchNextPage]);
   useLayoutEffect(() => {
-    if (restored.current || !restoring || !conversations) return;
-    if (list.isPlaceholderData) return;
+    if (restored.current || !place || !conversations) return;
+    if (list.isPlaceholderData || needMorePages || list.isFetchingNextPage)
+      return;
     restored.current = true;
-    const y = savedScroll.get(search);
-    savedScroll.clear();
-    if (y !== undefined) window.scrollTo(0, y);
-  }, [restoring, conversations, list.isPlaceholderData, search]);
+    forgetHistoryScroll();
+    window.scrollTo(0, place.y);
+  }, [
+    place,
+    conversations,
+    list.isPlaceholderData,
+    needMorePages,
+    list.isFetchingNextPage,
+  ]);
   const stats = useGetConversationStats();
   const del = useDeleteConversation();
   const [confirm, setConfirm] = useState<number | null>(null);
@@ -344,7 +406,13 @@ export default function HistoryPage() {
               <Link
                 href={`/history/${c.id}${historySearchQuery(shownSearch ?? '')}`}
                 data-testid={`link-conversation-${c.id}`}
-                onClick={() => savedScroll.set(shownSearch ?? '', window.scrollY)}
+                onClick={() =>
+                  savePlace({
+                    search: shownSearch ?? '',
+                    y: window.scrollY,
+                    pages: list.data?.pages.length ?? 1,
+                  })
+                }
                 className="flex-1 min-w-0"
               >
                 <div className="font-display text-lg font-bold truncate">

@@ -8,9 +8,10 @@ import pg from 'pg';
  * End-to-end coverage for returning to the history list from an opened
  * conversation: the list must come back with every page loaded via "더 보기"
  * and at the same scroll position, both with the in-app back link and with the
- * browser back button. The same is checked for a searched list
- * (/history?q=...): the term, every loaded page of results and the scroll
- * position must survive the round trip.
+ * browser back button — also after the opened conversation was reloaded.
+ * Leaving through "이 대화 이어가기" forgets the saved position. The same is
+ * checked for a searched list (/history?q=...): the term, every loaded page of
+ * results and the scroll position must survive the round trip.
  *
  * Throwaway accounts (issuer `e2e-history-scroll`) with session cookies are
  * seeded directly in Postgres, so no Google sign-in is needed. Everything it
@@ -255,6 +256,33 @@ test('going back to the history list keeps loaded pages and scroll position', as
     y = await openFromList(page, 125);
     await page.goBack();
     await expectRestored(page, y);
+
+    // Reloading the opened conversation keeps the place: going back loads
+    // the second page again and returns to the same spot.
+    y = await openFromList(page, 120);
+    await page.reload();
+    await page.getByTestId('link-back-history').waitFor();
+    await page.goBack();
+    await expectRestored(page, y);
+
+    // Leaving through "이 대화 이어가기" clears the saved place.
+    await openFromList(page, 110);
+    await page.reload();
+    await page.getByTestId('button-continue').click();
+    await page.waitForURL(`${baseURL}/`);
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem('history-list-place')),
+      null,
+      'saved place cleared after continuing the conversation',
+    );
+    await page.goto(`${baseURL}/history`);
+    await waitForCardCount(page, PAGE_SIZE);
+    await page.waitForTimeout(500);
+    assert.equal(
+      await page.evaluate(() => window.scrollY),
+      0,
+      'list starts at the top after continuing a conversation',
+    );
 
     assert.deepEqual(errors, []);
   } finally {
