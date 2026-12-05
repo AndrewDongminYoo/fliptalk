@@ -22,6 +22,23 @@ const languages = [
     speechLocale: 'en-US',
   },
   { code: 'KO', nativeName: '한국어', name: 'Korean', speechLocale: 'ko-KR' },
+  // Languages with UI labels, for layout checks with longer labels.
+  { code: 'DE', nativeName: 'Deutsch', name: 'German', speechLocale: 'de-DE' },
+  { code: 'FR', nativeName: 'Français', name: 'French', speechLocale: 'fr-FR' },
+  { code: 'ES', nativeName: 'Español', name: 'Spanish', speechLocale: 'es-ES' },
+  { code: 'JA', nativeName: '日本語', name: 'Japanese', speechLocale: 'ja-JP' },
+  {
+    code: 'ZH-HANS',
+    nativeName: '简体中文',
+    name: 'Chinese',
+    speechLocale: 'zh-CN',
+  },
+  {
+    code: 'VI',
+    nativeName: 'Tiếng Việt',
+    name: 'Vietnamese',
+    speechLocale: 'vi-VN',
+  },
 ];
 
 /**
@@ -36,6 +53,7 @@ async function openApp({
   micError = null,
   messages = [],
   viewport = { width: 402, height: 874 },
+  topLang = 'EN-US',
 } = {}) {
   const pending = {
     check: [...(failures.check ?? [])],
@@ -147,7 +165,7 @@ async function openApp({
       '/api/conversations/123': {
         id: 123,
         title: null,
-        topLang: 'EN-US',
+        topLang,
         bottomLang: 'KO',
         createdAt: '2026-12-05T09:00:00Z',
         updatedAt: '2026-12-05T09:00:00Z',
@@ -839,3 +857,87 @@ test('at phone width a long dictation keeps its newest words in the one-line fie
     await browser.close();
   }
 });
+
+/** Number of rendered lines of the text inside the element `testId`. */
+function lineCount(page, testId) {
+  return page.evaluate((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const tops = new Set();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of range.getClientRects())
+        if (r.width > 0) tops.add(Math.round(r.top));
+    }
+    return tops.size;
+  }, testId);
+}
+
+test('at iPhone SE width nothing on the conversation screen is cut off or wrapped (issue #17)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 375, height: 667 },
+  });
+  try {
+    await page.waitForTimeout(300);
+    // The top side uses the longer English labels.
+    for (const side of ['top', 'bottom']) {
+      for (const id of [`button-mic-${side}`, `button-check-${side}`]) {
+        assert.equal(
+          await overflowOutOfHalf(page, side, id),
+          0,
+          `${id} is inside its half`,
+        );
+      }
+      const field = await page
+        .getByTestId(`input-draft-${side}`)
+        .evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+      assert.ok(field, `${side} placeholder fits the one-line field`);
+    }
+    assert.equal(
+      await lineCount(page, 'button-new-conversation'),
+      1,
+      'new conversation label on one line',
+    );
+    const bar = await page
+      .getByTestId('button-new-conversation')
+      .evaluate((el) => ({
+        right: el.getBoundingClientRect().right,
+        width: document.documentElement.clientWidth,
+      }));
+    assert.ok(
+      bar.right <= bar.width,
+      'new conversation button fits the screen',
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const topLang of ['EN-US', 'DE', 'FR', 'ES', 'JA', 'ZH-HANS', 'VI']) {
+  for (const width of [375, 399, 400, 430, 639]) {
+    test(`at ${width} px the ${topLang} buttons stay inside the top half (issue #17)`, async () => {
+      const { browser, page, errors } = await openApp({
+        viewport: { width, height: 667 },
+        topLang,
+      });
+      try {
+        await page.getByTestId('input-draft-top').fill('Hello there');
+        for (const id of ['button-mic-top', 'button-check-top']) {
+          assert.equal(await overflowOutOfHalf(page, 'top', id), 0, id);
+        }
+        await page.getByTestId('button-check-top').click();
+        await page.getByTestId('button-approve-top').waitFor();
+        assert.equal(
+          await overflowOutOfHalf(page, 'top', 'button-approve-top'),
+          0,
+          'button-approve-top',
+        );
+        assert.deepEqual(errors, []);
+      } finally {
+        await browser.close();
+      }
+    });
+  }
+}

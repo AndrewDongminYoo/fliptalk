@@ -530,7 +530,7 @@ export function HalfPanel(props: {
           onChange={(e) => onDraftChange(e.target.value)}
           placeholder={listening ? L.listening + '...' : L.placeholder}
           rows={2}
-          className="shrink-0 w-full max-sm:h-7 resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
+          className="shrink-0 w-full max-sm:h-7 max-sm:text-base max-sm:[scrollbar-width:none] resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
         />
         {micIssue && !listening && (
           <p
@@ -664,7 +664,11 @@ export function HalfPanel(props: {
                 ) : (
                   <Mic className="size-5" />
                 )}
-                {listening ? L.stop : L.speak}
+                {/* Icon only on phones, like the clear button, so the longest
+                    check label fits; the name stays in aria-label. */}
+                <span className="max-sm:hidden">
+                  {listening ? L.stop : L.speak}
+                </span>
               </span>
             </button>
           )}
@@ -677,7 +681,7 @@ export function HalfPanel(props: {
             className="h-12 min-w-12 max-sm:h-11 max-sm:min-w-11 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30"
           >
             <X className="size-4" />{' '}
-            <span className="hidden min-[400px]:inline">{L.clear}</span>
+            <span className="max-sm:hidden">{L.clear}</span>
           </button>
           {upToDate ? (
             <button

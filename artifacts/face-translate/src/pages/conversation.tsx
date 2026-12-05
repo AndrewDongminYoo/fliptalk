@@ -359,12 +359,12 @@ export default function ConversationPage() {
             </div>
           )}
           <div className="flex items-center justify-between px-4 h-14 max-sm:h-12">
-            <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
+            <span className="inline-flex items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
               <span className="flex -space-x-1">
                 <span className="size-2.5 rounded-full bg-[hsl(var(--top))]" />
                 <span className="size-2.5 rounded-full bg-[hsl(var(--bottom))]" />
               </span>
-              마주보기 번역
+              <span className="max-[400px]:sr-only">마주보기 번역</span>
             </span>
             <span className="hidden sm:block text-[11px] font-mono text-muted-foreground">
               {messages.length}개의 대화 · {c.topLang} / {c.bottomLang}
@@ -407,7 +407,7 @@ export default function ConversationPage() {
               <button
                 data-testid="button-new-conversation"
                 onClick={() => startNew(c.topLang, c.bottomLang, 'button')}
-                className="ml-1 inline-flex items-center gap-1 h-11 px-4 rounded-full text-sm font-medium bg-muted"
+                className="ml-1 inline-flex items-center gap-1 h-11 px-4 max-sm:px-3 whitespace-nowrap rounded-full text-sm font-medium bg-muted"
               >
                 <Plus className="size-3.5" />새 대화
               </button>
