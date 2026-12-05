@@ -27,7 +27,8 @@ const languages = [
 /**
  * `failures` lists HTTP statuses returned, in order, before the API answers
  * normally: `check` for /api/translate/check, `save` for saving a message.
- * `micError` makes the fake recognizer fail with that error code on start.
+ * `micError` makes the fake recognizer fail with that error code on start;
+ * `'throw'` makes start() itself throw.
  */
 async function openApp({ failures = {}, micError = null } = {}) {
   const pending = {
@@ -52,6 +53,7 @@ async function openApp({ failures = {}, micError = null } = {}) {
         recs.push(this);
       }
       start() {
+        if (micErrorCode === 'throw') throw new Error('InvalidStateError');
         if (micErrorCode) {
           setTimeout(() => {
             this.onerror && this.onerror({ error: micErrorCode });
@@ -306,6 +308,65 @@ test("a blocked microphone is explained in that side's language", async () => {
     await browser.close();
   }
 });
+
+/** Waits until the bottom (Korean) microphone button offers to speak again. */
+function waitForMicIdle(page, side) {
+  return page.waitForFunction(
+    (s) =>
+      document
+        .querySelector(`[data-testid="button-mic-${s}"]`)
+        ?.getAttribute('aria-label') === '말하기',
+    side,
+  );
+}
+
+for (const micError of ['network', 'audio-capture', 'throw']) {
+  test(`a voice input failure (${micError}) is explained in that side's language (issue #14)`, async () => {
+    const { browser, page, errors } = await openApp({ micError });
+    try {
+      await page.getByTestId('button-mic-bottom').click();
+      const notice = page.getByTestId('text-mic-failed-bottom');
+      await notice.waitFor();
+      assert.equal(await notice.getAttribute('role'), 'alert');
+      assert.match(await notice.textContent(), /음성 입력에 문제가 생겼어요/);
+      assert.equal(
+        await notice.evaluate((el) =>
+          el.closest('[lang]').getAttribute('lang'),
+        ),
+        'ko',
+      );
+      assert.equal(
+        await page.getByTestId('text-mic-blocked-bottom').count(),
+        0,
+      );
+      assert.equal(await page.getByTestId('text-mic-failed-top').count(), 0);
+      // Listening ended: the button offers to speak again.
+      await waitForMicIdle(page, 'bottom');
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+for (const micError of ['no-speech', 'aborted']) {
+  test(`${micError} ends voice input without a failure notice (issue #14)`, async () => {
+    const { browser, page, errors } = await openApp({ micError });
+    try {
+      await page.getByTestId('button-mic-bottom').click();
+      await waitForMicIdle(page, 'bottom');
+      await page.waitForTimeout(200);
+      assert.equal(await page.getByTestId('text-mic-failed-bottom').count(), 0);
+      assert.equal(
+        await page.getByTestId('text-mic-blocked-bottom').count(),
+        0,
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
 
 test('a rate-limited check asks to wait, without an immediate retry', async () => {
   const { browser, page, errors } = await openApp({

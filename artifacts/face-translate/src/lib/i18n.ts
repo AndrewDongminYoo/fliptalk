@@ -18,6 +18,7 @@ export type Labels = {
   conversationFull: string;
   startNewAndSend: string;
   micBlocked: string;
+  micFailed: string;
   keyMissing: string;
   saveFailed: string;
   serverFailed: string;
@@ -48,6 +49,8 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: '새 대화로 보내기',
     micBlocked:
       '마이크 사용이 차단되어 있어요. 브라우저 설정에서 허용하거나, 직접 입력해 주세요.',
+    micFailed:
+      '음성 입력에 문제가 생겼어요. 다시 시도하거나 직접 입력해 주세요.',
     keyMissing: '번역 키가 아직 연결되지 않았어요',
     saveFailed: '저장하지 못했어요',
     serverFailed: '번역 서버가 응답하지 않아요',
@@ -78,6 +81,7 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: 'Send in new conversation',
     micBlocked:
       'The microphone is blocked. Allow it in your browser settings, or type instead.',
+    micFailed: 'Voice input ran into a problem. Try again, or type instead.',
     keyMissing: "The translation key isn't connected yet",
     saveFailed: "Couldn't save the message",
     serverFailed: "The translation server isn't responding",
@@ -107,6 +111,8 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: '新しい会話で送る',
     micBlocked:
       'マイクがブロックされています。ブラウザの設定で許可するか、入力してください。',
+    micFailed:
+      '音声入力で問題が発生しました。もう一度試すか、入力してください。',
     keyMissing: '翻訳キーがまだ接続されていません',
     saveFailed: '保存できませんでした',
     serverFailed: '翻訳サーバーが応答しません',
@@ -134,6 +140,7 @@ const MAP: Record<string, Labels> = {
     conversationFull: '此对话已满（500 条消息）。可在新对话中继续发送。',
     startNewAndSend: '在新对话中发送',
     micBlocked: '麦克风已被阻止。请在浏览器设置中允许，或直接输入。',
+    micFailed: '语音输入出现问题。请重试，或直接输入。',
     keyMissing: '翻译密钥尚未连接',
     saveFailed: '无法保存',
     serverFailed: '翻译服务器没有响应',
@@ -163,6 +170,8 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: 'Enviar en nueva conversación',
     micBlocked:
       'El micrófono está bloqueado. Permítelo en el navegador o escribe, por favor.',
+    micFailed:
+      'Hubo un problema con la entrada de voz. Inténtalo de nuevo o escribe.',
     keyMissing: 'La clave de traducción aún no está conectada',
     saveFailed: 'No se pudo guardar',
     serverFailed: 'El servidor de traducción no responde',
@@ -193,6 +202,8 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: 'Envoyer dans une nouvelle',
     micBlocked:
       'Le micro est bloqué. Autorisez-le dans le navigateur, ou écrivez plutôt.',
+    micFailed:
+      'La saisie vocale a rencontré un problème. Réessayez, ou écrivez plutôt.',
     keyMissing: "La clé de traduction n'est pas encore connectée",
     saveFailed: "Impossible d'enregistrer",
     serverFailed: 'Le serveur de traduction ne répond pas',
@@ -223,6 +234,8 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: 'In neuem Gespräch senden',
     micBlocked:
       'Das Mikrofon ist blockiert. Erlauben Sie es im Browser oder tippen Sie.',
+    micFailed:
+      'Bei der Spracheingabe ist ein Fehler aufgetreten. Versuchen Sie es erneut oder tippen Sie.',
     keyMissing: 'Der Übersetzungsschlüssel ist noch nicht verbunden',
     saveFailed: 'Speichern fehlgeschlagen',
     serverFailed: 'Der Übersetzungsserver antwortet nicht',
@@ -252,6 +265,7 @@ const MAP: Record<string, Labels> = {
     startNewAndSend: 'Gửi trong cuộc trò chuyện mới',
     micBlocked:
       'Micrô đang bị chặn. Hãy cho phép trong cài đặt trình duyệt, hoặc nhập.',
+    micFailed: 'Nhập bằng giọng nói gặp sự cố. Hãy thử lại, hoặc nhập.',
     keyMissing: 'Khoá dịch chưa được kết nối',
     saveFailed: 'Không lưu được',
     serverFailed: 'Máy chủ dịch không phản hồi',

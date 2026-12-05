@@ -26,6 +26,12 @@ type PanelError = 'key' | 'rate' | 'fail' | 'save' | 'full';
 
 /** Speech recognition errors meaning the microphone permission is denied. */
 const MIC_BLOCKED_ERRORS = new Set(['not-allowed', 'service-not-allowed']);
+/**
+ * Speech recognition errors that are not failures: `aborted` follows our own
+ * stop(), and `no-speech` means nothing was said. Every other error code
+ * (network, audio-capture, language-not-supported, ...) is reported.
+ */
+const MIC_QUIET_ERRORS = new Set(['aborted', 'no-speech']);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Rec = any;
@@ -80,7 +86,8 @@ export function HalfPanel(props: {
   const lastSave = useRef<'send' | 'new'>('send');
   const [sending, setSending] = useState(false);
   const [micTakenOver, setMicTakenOver] = useState(false);
-  const [micBlocked, setMicBlocked] = useState(false);
+  // Why voice input stopped: the permission is denied, or it failed otherwise.
+  const [micIssue, setMicIssue] = useState<'blocked' | 'failed' | null>(null);
   const checkTranslation = useCheckTranslation();
   const mutateRef = useRef(checkTranslation.mutateAsync);
   mutateRef.current = checkTranslation.mutateAsync;
@@ -217,12 +224,20 @@ export function HalfPanel(props: {
     };
     rec.onerror = (ev: { error?: string }) => {
       if (recRef.current === rec) {
-        if (ev?.error && MIC_BLOCKED_ERRORS.has(ev.error)) {
-          setMicBlocked(true);
+        const code = ev?.error ?? '';
+        if (MIC_BLOCKED_ERRORS.has(code)) {
+          setMicIssue('blocked');
           trackEvent('voice_input_failed', {
             side,
             language: lang.code,
             reason: 'mic_blocked',
+          });
+        } else if (!MIC_QUIET_ERRORS.has(code)) {
+          setMicIssue('failed');
+          trackEvent('voice_input_failed', {
+            side,
+            language: lang.code,
+            reason: code || 'unknown',
           });
         }
         recRef.current = null;
@@ -230,15 +245,21 @@ export function HalfPanel(props: {
       }
     };
     recRef.current = rec;
-    setMicBlocked(false);
+    setMicIssue(null);
     setListeningSide(side);
     try {
       rec.start();
       usedVoice.current = true;
       trackEvent('voice_input_started', { side, language: lang.code });
     } catch {
+      recRef.current = null;
       setListeningSide(null);
-      trackEvent('voice_input_failed', { side, language: lang.code });
+      setMicIssue('failed');
+      trackEvent('voice_input_failed', {
+        side,
+        language: lang.code,
+        reason: 'start_failed',
+      });
     }
   };
 
@@ -304,7 +325,7 @@ export function HalfPanel(props: {
     reqId.current++;
     setChecking(false);
     setMicTakenOver(false);
-    setMicBlocked(false);
+    setMicIssue(null);
     setDraft('');
     setChecked(null);
     setErr(null);
@@ -442,14 +463,14 @@ export function HalfPanel(props: {
           rows={2}
           className="w-full resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
         />
-        {micBlocked && !listening && (
+        {micIssue && !listening && (
           <p
             role="alert"
-            data-testid={`text-mic-blocked-${side}`}
+            data-testid={`text-mic-${micIssue}-${side}`}
             className="flex items-start gap-2 text-sm"
           >
             <AlertCircle className="size-4 mt-0.5 shrink-0" />
-            <span>{L.micBlocked}</span>
+            <span>{micIssue === 'blocked' ? L.micBlocked : L.micFailed}</span>
           </p>
         )}
         {micTakenOver && !listening && (
