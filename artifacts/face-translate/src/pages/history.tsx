@@ -96,7 +96,7 @@ function searchFromQuery(query: string): string {
 }
 
 /** Query string (with leading "?") that keeps `term`, or '' when empty. */
-export function historySearchQuery(term: string): string {
+function historySearchQuery(term: string): string {
   return term ? `?${new URLSearchParams({ q: term })}` : '';
 }
 
