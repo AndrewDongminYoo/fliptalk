@@ -18,6 +18,15 @@ import { cn } from '@/lib/utils';
 
 type Side = 'top' | 'bottom';
 
+/**
+ * Half-panel error states. `rate` (HTTP 429) asks the speaker to wait,
+ * because the server sends Retry-After: 60, so it has no immediate retry.
+ */
+type PanelError = 'key' | 'rate' | 'fail' | 'save' | 'full';
+
+/** Speech recognition errors meaning the microphone permission is denied. */
+const MIC_BLOCKED_ERRORS = new Set(['not-allowed', 'service-not-allowed']);
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Rec = any;
 function getSR(): Rec | null {
@@ -66,9 +75,12 @@ export function HalfPanel(props: {
     targetLang: string;
   } | null>(null);
   const [checking, setChecking] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<PanelError | null>(null);
+  // Which save failed, so that retry repeats that save (not the translation).
+  const lastSave = useRef<'send' | 'new'>('send');
   const [sending, setSending] = useState(false);
   const [micTakenOver, setMicTakenOver] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
   const checkTranslation = useCheckTranslation();
   const mutateRef = useRef(checkTranslation.mutateAsync);
   mutateRef.current = checkTranslation.mutateAsync;
@@ -118,7 +130,13 @@ export function HalfPanel(props: {
           source_lang: lang.code,
           target_lang: otherLang.code,
         });
-        setErr(e?.status === 503 ? 'key' : 'fail');
+        setErr(
+          reason === 'key'
+            ? 'key'
+            : reason === 'rate_limited'
+              ? 'rate'
+              : 'fail',
+        );
       })
       .finally(() => {
         if (id === reqId.current) setChecking(false);
@@ -197,13 +215,22 @@ export function HalfPanel(props: {
         setListeningSide(null);
       }
     };
-    rec.onerror = () => {
+    rec.onerror = (ev: { error?: string }) => {
       if (recRef.current === rec) {
+        if (ev?.error && MIC_BLOCKED_ERRORS.has(ev.error)) {
+          setMicBlocked(true);
+          trackEvent('voice_input_failed', {
+            side,
+            language: lang.code,
+            reason: 'mic_blocked',
+          });
+        }
         recRef.current = null;
         setListeningSide(null);
       }
     };
     recRef.current = rec;
+    setMicBlocked(false);
     setListeningSide(side);
     try {
       rec.start();
@@ -221,6 +248,7 @@ export function HalfPanel(props: {
 
   const send = async () => {
     if (!canSend || !checked) return;
+    lastSave.current = 'send';
     setSending(true);
     stopOwnMicQuietly();
     try {
@@ -247,6 +275,7 @@ export function HalfPanel(props: {
 
   const sendInNew = async () => {
     if (!upToDate || !checked || sending) return;
+    lastSave.current = 'new';
     setSending(true);
     stopOwnMicQuietly();
     try {
@@ -275,6 +304,7 @@ export function HalfPanel(props: {
     reqId.current++;
     setChecking(false);
     setMicTakenOver(false);
+    setMicBlocked(false);
     setDraft('');
     setChecked(null);
     setErr(null);
@@ -291,7 +321,11 @@ export function HalfPanel(props: {
     else runCheck(trimmed);
   };
 
-  const retry = () => (err === 'save' ? void send() : runCheck(trimmed));
+  const retry = () => {
+    if (err !== 'save') runCheck(trimmed);
+    else if (lastSave.current === 'new') void sendInNew();
+    else void send();
+  };
 
   const onDraftChange = (value: string) => {
     // Typing while listening would be overwritten by the next speech result,
@@ -408,6 +442,16 @@ export function HalfPanel(props: {
           rows={2}
           className="w-full resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
         />
+        {micBlocked && !listening && (
+          <p
+            role="alert"
+            data-testid={`text-mic-blocked-${side}`}
+            className="flex items-start gap-2 text-sm"
+          >
+            <AlertCircle className="size-4 mt-0.5 shrink-0" />
+            <span>{L.micBlocked}</span>
+          </p>
+        )}
         {micTakenOver && !listening && (
           <p
             role="status"
@@ -442,25 +486,30 @@ export function HalfPanel(props: {
               </div>
             ) : err ? (
               <div
-                lang="ko"
+                lang={uiLang}
+                role="alert"
+                data-testid={`alert-error-${side}`}
+                data-error={err}
                 className="flex flex-wrap items-center gap-2 text-sm mt-1"
               >
                 <AlertCircle className="size-4" />
                 <span>
                   {err === 'key'
-                    ? 'DeepL 키가 아직 연결되지 않았어요'
-                    : err === 'save'
-                      ? '저장하지 못했어요'
-                      : '번역 서버 응답이 없어요'}
+                    ? L.keyMissing
+                    : err === 'rate'
+                      ? L.rateLimited
+                      : err === 'save'
+                        ? L.saveFailed
+                        : L.serverFailed}
                 </span>
-                {err !== 'key' && (
+                {(err === 'save' || err === 'fail') && (
                   <button
                     data-testid={`button-retry-${side}`}
                     onClick={retry}
                     className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"
                   >
                     <RotateCw className="size-3.5" />
-                    재시도
+                    {L.retry}
                   </button>
                 )}
               </div>

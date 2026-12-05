@@ -3,3 +3,4 @@
 - [Clean dependency verification](clean-dependencies.md) — stale local package links can hide missing dependencies after syncing with main.
 - [Signed-in browser testing](signed-in-browser-testing.md) — test signed-in UI without Google by seeding a session row and injecting the auth cookie.
 - [Lockfile drift & pnpm versions](lockfile-drift.md) — pnpm 12 via npm global; never add packageManager; lockfile must pass frozen install on pnpm 10 and 12.
+- [face-translate check prerequisites](face-translate-checks.md) — stale lib types, unbuilt dist, or stopped API server cause false test/typecheck failures.

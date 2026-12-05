@@ -17,6 +17,12 @@ export type Labels = {
   original: string;
   conversationFull: string;
   startNewAndSend: string;
+  micBlocked: string;
+  keyMissing: string;
+  saveFailed: string;
+  serverFailed: string;
+  rateLimited: string;
+  retry: string;
 };
 
 const MAP: Record<string, Labels> = {
@@ -40,6 +46,13 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       '이 대화는 메시지가 500개로 가득 찼어요. 새 대화에서 이어서 보낼 수 있어요.',
     startNewAndSend: '새 대화로 보내기',
+    micBlocked:
+      '마이크 사용이 차단되어 있어요. 브라우저 설정에서 허용하거나, 직접 입력해 주세요.',
+    keyMissing: '번역 키가 아직 연결되지 않았어요',
+    saveFailed: '저장하지 못했어요',
+    serverFailed: '번역 서버가 응답하지 않아요',
+    rateLimited: '요청이 너무 많아요. 1분쯤 기다린 뒤 다시 확인해 주세요.',
+    retry: '다시 시도',
   },
   EN: {
     speak: 'Speak',
@@ -63,6 +76,14 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       'This conversation is full (500 messages). Continue in a new one to send this.',
     startNewAndSend: 'Send in new conversation',
+    micBlocked:
+      'The microphone is blocked. Allow it in your browser settings, or type instead.',
+    keyMissing: "The translation key isn't connected yet",
+    saveFailed: "Couldn't save the message",
+    serverFailed: "The translation server isn't responding",
+    rateLimited:
+      'Too many requests. Please wait about a minute, then check again.',
+    retry: 'Try again',
   },
   JA: {
     speak: '話す',
@@ -84,6 +105,14 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       'この会話はメッセージが500件に達しました。新しい会話で送信できます。',
     startNewAndSend: '新しい会話で送る',
+    micBlocked:
+      'マイクがブロックされています。ブラウザの設定で許可するか、入力してください。',
+    keyMissing: '翻訳キーがまだ接続されていません',
+    saveFailed: '保存できませんでした',
+    serverFailed: '翻訳サーバーが応答しません',
+    rateLimited:
+      'リクエストが多すぎます。1分ほど待ってから、もう一度確認してください。',
+    retry: '再試行',
   },
   ZH: {
     speak: '说话',
@@ -104,6 +133,12 @@ const MAP: Record<string, Labels> = {
     original: '原文',
     conversationFull: '此对话已满（500 条消息）。可在新对话中继续发送。',
     startNewAndSend: '在新对话中发送',
+    micBlocked: '麦克风已被阻止。请在浏览器设置中允许，或直接输入。',
+    keyMissing: '翻译密钥尚未连接',
+    saveFailed: '无法保存',
+    serverFailed: '翻译服务器没有响应',
+    rateLimited: '请求过多。请等待约一分钟后再检查。',
+    retry: '重试',
   },
   ES: {
     speak: 'Hablar',
@@ -126,6 +161,13 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       'Esta conversación está llena (500 mensajes). Continúa en una nueva para enviarlo.',
     startNewAndSend: 'Enviar en nueva conversación',
+    micBlocked:
+      'El micrófono está bloqueado. Permítelo en el navegador o escribe, por favor.',
+    keyMissing: 'La clave de traducción aún no está conectada',
+    saveFailed: 'No se pudo guardar',
+    serverFailed: 'El servidor de traducción no responde',
+    rateLimited: 'Demasiadas solicitudes. Espera un minuto y vuelve a revisar.',
+    retry: 'Reintentar',
   },
   FR: {
     speak: 'Parler',
@@ -149,6 +191,14 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       "Cette conversation est pleine (500 messages). Continuez dans une nouvelle pour l'envoyer.",
     startNewAndSend: 'Envoyer dans une nouvelle',
+    micBlocked:
+      'Le micro est bloqué. Autorisez-le dans le navigateur, ou écrivez plutôt.',
+    keyMissing: "La clé de traduction n'est pas encore connectée",
+    saveFailed: "Impossible d'enregistrer",
+    serverFailed: 'Le serveur de traduction ne répond pas',
+    rateLimited:
+      'Trop de demandes. Patientez environ une minute, puis vérifiez à nouveau.',
+    retry: 'Réessayer',
   },
   DE: {
     speak: 'Sprechen',
@@ -171,6 +221,14 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       'Dieses Gespräch ist voll (500 Nachrichten). Senden Sie es in einem neuen Gespräch.',
     startNewAndSend: 'In neuem Gespräch senden',
+    micBlocked:
+      'Das Mikrofon ist blockiert. Erlauben Sie es im Browser oder tippen Sie.',
+    keyMissing: 'Der Übersetzungsschlüssel ist noch nicht verbunden',
+    saveFailed: 'Speichern fehlgeschlagen',
+    serverFailed: 'Der Übersetzungsserver antwortet nicht',
+    rateLimited:
+      'Zu viele Anfragen. Bitte etwa eine Minute warten und erneut prüfen.',
+    retry: 'Erneut versuchen',
   },
   VI: {
     speak: 'Nói',
@@ -192,6 +250,13 @@ const MAP: Record<string, Labels> = {
     conversationFull:
       'Cuộc trò chuyện này đã đầy (500 tin nhắn). Hãy gửi trong cuộc trò chuyện mới.',
     startNewAndSend: 'Gửi trong cuộc trò chuyện mới',
+    micBlocked:
+      'Micrô đang bị chặn. Hãy cho phép trong cài đặt trình duyệt, hoặc nhập.',
+    keyMissing: 'Khoá dịch chưa được kết nối',
+    saveFailed: 'Không lưu được',
+    serverFailed: 'Máy chủ dịch không phản hồi',
+    rateLimited: 'Quá nhiều yêu cầu. Hãy đợi khoảng một phút rồi kiểm tra lại.',
+    retry: 'Thử lại',
   },
 };
 
