@@ -69,8 +69,13 @@ export function HalfPanel(props: {
   translationReady: boolean;
   /** Share of the screen height; the half that is composing grows (#20). */
   weight: number;
-  /** Tells the page whether this side is composing a message. */
-  onComposingChange: (composing: boolean) => void;
+  /** Tells the page whether this side is composing, and whether by keyboard. */
+  onComposingChange: (composing: boolean, typing: boolean) => void;
+  /**
+   * The other side is typing on a short screen (the on-screen keyboard is
+   * up): show only the received messages, without language or controls.
+   */
+  collapsed: boolean;
 }) {
   const { side, lang, otherLang, incoming, listeningSide, setListeningSide } =
     props;
@@ -434,8 +439,8 @@ export function HalfPanel(props: {
   const onComposingChange = useRef(props.onComposingChange);
   onComposingChange.current = props.onComposingChange;
   useEffect(() => {
-    onComposingChange.current(composing);
-  }, [composing]);
+    onComposingChange.current(composing, typingOpen);
+  }, [composing, typingOpen]);
 
   /** Opens the text field, focused inside the tap so iOS shows the keyboard. */
   const openKeyboard = () => {
@@ -469,6 +474,7 @@ export function HalfPanel(props: {
   // A shrunken half (the other side is composing or just received) shows
   // the partner's newest message smaller and without its original text.
   const compact = props.weight < 1;
+  const { collapsed } = props;
   const acc = isTop ? '--top' : '--bottom';
   const accSoft = isTop ? '--top-soft' : '--bottom-soft';
 
@@ -490,7 +496,10 @@ export function HalfPanel(props: {
     >
       <header
         lang={uiLang}
-        className="shrink-0 flex items-center justify-between gap-3"
+        className={cn(
+          'shrink-0 flex items-center justify-between gap-3',
+          collapsed && 'hidden',
+        )}
       >
         <label htmlFor={`language-${side}`} className="sr-only">
           {L.language}
@@ -528,7 +537,7 @@ export function HalfPanel(props: {
         )}
       </header>
 
-      {(!SR || micIssue || (micTakenOver && !listening)) && (
+      {!collapsed && (!SR || micIssue || (micTakenOver && !listening)) && (
         <div lang={uiLang} className="shrink-0 flex flex-col gap-1">
           {!SR && <p className="text-sm text-muted-foreground">{L.noSpeech}</p>}
           {micIssue && !listening && (
@@ -749,7 +758,13 @@ export function HalfPanel(props: {
 
       {/* CONTROLS: keyboard and clear, the microphone in the middle, and one
           primary button that checks first and then sends. */}
-      <div lang={uiLang} className="shrink-0 grid grid-cols-3 items-center">
+      <div
+        lang={uiLang}
+        className={cn(
+          'shrink-0 grid grid-cols-3 items-center',
+          collapsed && 'hidden',
+        )}
+      >
         <div className="flex items-center gap-1">
           {keyboardAllowed && !typingOpen && (
             <button

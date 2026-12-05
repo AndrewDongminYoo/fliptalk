@@ -1158,3 +1158,59 @@ test('Escape on the transcript sheet closes only the sheet, not the menu (issue 
     await browser.close();
   }
 });
+
+test('typing with the on-screen keyboard open leaves the text field whole (issue #20)', async () => {
+  // iOS Safari shrinks the viewport to about this height while the keyboard
+  // is up; the top side has just received a message, so it was the larger.
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 402, height: 420 },
+    messages: [fromBottom(1, '다리를 다쳤어요. 병원이 어디예요?')],
+  });
+  try {
+    await page.getByTestId('button-keyboard-bottom').click();
+    await page.waitForTimeout(450);
+    const field = page.getByTestId('input-draft-bottom');
+    const box = await field.boundingBox();
+    assert.ok(
+      (await visibleHeight(page, 'input-draft-bottom')) >= box.height - 1,
+      'the whole text field is visible',
+    );
+    for (const id of ['button-mic-bottom', 'button-clear-bottom']) {
+      assert.equal(await overflowOutOfHalf(page, 'bottom', id), 0, id);
+    }
+    // The waiting top side shows only the message it received.
+    assert.equal(await page.getByTestId('button-mic-top').isVisible(), false);
+    assert.equal(await page.getByTestId('select-lang-top').isVisible(), false);
+    assert.ok((await visibleHeight(page, 'text-output-top')) >= 24);
+    await field.fill('어디가 아프세요?');
+    await page.getByTestId('button-check-bottom').click();
+    await page.getByTestId('button-approve-bottom').waitFor();
+    assert.equal(
+      await overflowOutOfHalf(page, 'bottom', 'button-approve-bottom'),
+      0,
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('sliding the open menu to the right closes it (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 390, height: 664 },
+  });
+  try {
+    await page.getByTestId('button-menu').click();
+    const menu = page.locator('#conversation-menu');
+    const box = await menu.boundingBox();
+    await page.mouse.move(box.x + 40, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.getByTestId('button-menu').waitFor();
+    assert.equal(await menu.count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

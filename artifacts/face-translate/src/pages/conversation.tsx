@@ -70,20 +70,25 @@ export default function ConversationPage() {
     top: false,
     bottom: false,
   });
-  const onComposingChange = (side: Side) => (composing: boolean) => {
-    composingNow.current[side] = composing;
-    const other = side === 'top' ? 'bottom' : 'top';
-    if (composing) setComposingSide(side);
-    else
-      setComposingSide((cur) =>
-        cur === side ? (composingNow.current[other] ? other : null) : cur,
-      );
-  };
+  // The side typing on the on-screen keyboard, if any.
+  const [typingSide, setTypingSide] = useState<Side | null>(null);
+  const onComposingChange =
+    (side: Side) => (composing: boolean, typing: boolean) => {
+      setTypingSide((cur) => (typing ? side : cur === side ? null : cur));
+      composingNow.current[side] = composing;
+      const other = side === 'top' ? 'bottom' : 'top';
+      if (composing) setComposingSide(side);
+      else
+        setComposingSide((cur) =>
+          cur === side ? (composingNow.current[other] ? other : null) : cur,
+        );
+    };
   // The menu behind the handle at the right end of the divider (#20).
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number } | null>(null);
+  const menuDrag = useRef<number | null>(null);
   const refocusHandle = useRef(false);
   // The key event that the transcript sheet used to close itself.
   const sheetEscape = useRef<KeyboardEvent | null>(null);
@@ -239,8 +244,24 @@ export default function ConversationPage() {
     composingSide ??
     (lastSpeaker ? (lastSpeaker === 'top' ? 'bottom' : 'top') : null);
   // Flex weights: equal halves are 1:1; 1.4:0.6 gives about 70:30.
+  // On a short screen the halves stay equal, except while one side types:
+  // the keyboard takes about half the screen, so the waiting side folds to
+  // its received messages and the typing side gets the rest.
+  const collapsed = (side: Side) =>
+    shortScreen &&
+    typingSide !== null &&
+    typingSide !== side &&
+    listeningSide !== side;
   const weight = (side: Side) =>
-    grow === null || shortScreen ? 1 : grow === side ? 1.4 : 0.6;
+    collapsed(side)
+      ? 0.45
+      : collapsed(side === 'top' ? 'bottom' : 'top')
+        ? 1.55
+        : grow === null || shortScreen
+          ? 1
+          : grow === side
+            ? 1.4
+            : 0.6;
 
   const changeLang = (side: 'top' | 'bottom', code: string) => {
     if (!c) return;
@@ -437,6 +458,7 @@ export default function ConversationPage() {
           onSendInNewConversation={sendInNewConversation('top')}
           translationReady={ready}
           weight={weight('top')}
+          collapsed={collapsed('top')}
           onComposingChange={onComposingChange('top')}
         />
 
@@ -489,9 +511,28 @@ export default function ConversationPage() {
               <div
                 ref={menuRef}
                 id="conversation-menu"
+                onPointerDown={(e) => {
+                  menuDrag.current = e.clientX;
+                }}
+                onPointerMove={(e) => {
+                  // Sliding the menu back to the right closes it.
+                  if (
+                    menuDrag.current !== null &&
+                    e.clientX - menuDrag.current > 40
+                  ) {
+                    menuDrag.current = null;
+                    closeMenu();
+                  }
+                }}
+                onPointerUp={() => {
+                  menuDrag.current = null;
+                }}
+                onPointerCancel={() => {
+                  menuDrag.current = null;
+                }}
                 role="group"
                 aria-label="메뉴"
-                className="absolute right-0 top-1/2 -translate-y-1/2 h-[72px] flex items-stretch rounded-l-2xl bg-card shadow-[-2px_0_12px_hsl(215_25%_15%/0.16)] pl-2 pr-1 text-[11px] font-medium"
+                className="absolute right-0 top-1/2 -translate-y-1/2 h-[72px] touch-none flex items-stretch rounded-l-2xl bg-card shadow-[-2px_0_12px_hsl(215_25%_15%/0.16)] pl-2 pr-1 text-[11px] font-medium"
               >
                 <button
                   type="button"
@@ -568,6 +609,7 @@ export default function ConversationPage() {
           onSendInNewConversation={sendInNewConversation('bottom')}
           translationReady={ready}
           weight={weight('bottom')}
+          collapsed={collapsed('bottom')}
           onComposingChange={onComposingChange('bottom')}
         />
 
