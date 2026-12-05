@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { Link, useLocation, useParams, useSearch } from 'wouter';
 import { format } from 'date-fns';
 import { ArrowLeft, Play } from 'lucide-react';
@@ -19,6 +20,11 @@ export default function HistoryDetailPage() {
   const q = useGetConversation(id, {
     query: { enabled: !!id, queryKey: getGetConversationQueryKey(id) },
   });
+  // The list page may have been scrolled far down; start each conversation
+  // at its title. (The list restores its own position when we go back.)
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
 
   return (
     <div className="min-h-[100dvh] bg-background">
