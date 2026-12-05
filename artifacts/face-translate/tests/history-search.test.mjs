@@ -198,7 +198,7 @@ test('history search highlights matches, shows an empty state, clears, and pages
     assert.equal(new Set(shown).size, PAGED_COUNT, 'no card repeated');
     // Every result shows its highlighted match line.
     assert.equal(
-      await page.locator('[data-testid^="text-match-"] mark').count() >=
+      (await page.locator('[data-testid^="text-match-"] mark').count()) >=
         PAGED_COUNT,
       true,
     );

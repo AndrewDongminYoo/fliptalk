@@ -54,10 +54,23 @@ before(async () => {
   const port = await freePort();
   await promisify(execFile)(
     'pnpm',
-    ['exec', 'vite', 'build', '--config', 'vite.config.ts', '--logLevel', 'warn'],
+    [
+      'exec',
+      'vite',
+      'build',
+      '--config',
+      'vite.config.ts',
+      '--logLevel',
+      'warn',
+    ],
     {
       cwd: root,
-      env: { ...process.env, PORT: String(port), BASE_PATH: '/', NODE_ENV: 'production' },
+      env: {
+        ...process.env,
+        PORT: String(port),
+        BASE_PATH: '/',
+        NODE_ENV: 'production',
+      },
       maxBuffer: 16 * 1024 * 1024,
     },
   );

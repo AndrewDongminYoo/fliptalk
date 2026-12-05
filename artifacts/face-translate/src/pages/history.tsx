@@ -89,7 +89,10 @@ export function forgetHistoryScroll() {
 
 /** Reads the search term kept in the `q` query parameter. */
 function searchFromQuery(query: string): string {
-  return (new URLSearchParams(query).get('q') ?? '').slice(0, MAX_SEARCH_LENGTH);
+  return (new URLSearchParams(query).get('q') ?? '').slice(
+    0,
+    MAX_SEARCH_LENGTH,
+  );
 }
 
 /** Query string (with leading "?") that keeps `term`, or '' when empty. */

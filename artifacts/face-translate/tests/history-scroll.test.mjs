@@ -125,10 +125,7 @@ before(async () => {
      RETURNING id`,
     [searchUserId, OTHER_TOTAL],
   );
-  await seedMessages([
-    ...matchByN.values(),
-    ...others.rows.map((r) => r.id),
-  ]);
+  await seedMessages([...matchByN.values(), ...others.rows.map((r) => r.id)]);
 
   browser = await chromium.launch({
     executablePath:
@@ -192,11 +189,11 @@ async function expectRestored(page, expectedY, total = TOTAL, query = '') {
   await page.waitForURL(`${baseURL}/history${query}`);
   await waitForCardCount(page, total);
   // Restoration happens right after the cached pages render.
-  await page.waitForFunction(
-    (y) => Math.abs(window.scrollY - y) <= 2,
-    expectedY,
-    { timeout: 5_000 },
-  ).catch(() => {});
+  await page
+    .waitForFunction((y) => Math.abs(window.scrollY - y) <= 2, expectedY, {
+      timeout: 5_000,
+    })
+    .catch(() => {});
   // Still there a moment later (nothing scrolls it away afterwards).
   await page.waitForTimeout(500);
   const y = await page.evaluate(() => window.scrollY);
@@ -303,8 +300,9 @@ test('going back to a searched history list keeps the term, loaded pages and scr
     assert.equal(await search.inputValue(), SEARCH_WORD, 'search box kept');
     assert.equal(new URL(page.url()).searchParams.get('q'), SEARCH_WORD);
     const shown = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-testid^="card-conversation-"]')]
-        .map((el) => el.textContent ?? ''),
+      [...document.querySelectorAll('[data-testid^="card-conversation-"]')].map(
+        (el) => el.textContent ?? '',
+      ),
     );
     assert.ok(
       shown.every((t) => t.includes(SEARCH_WORD)),

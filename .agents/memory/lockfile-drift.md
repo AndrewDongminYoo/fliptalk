@@ -10,6 +10,7 @@ The workspace uses pnpm 12 via `npm i -g pnpm@<ver>` into `.config/npm/node_glob
 **Why:** The pnpm 12 native binary (@pnpm/exe) cannot run on NixOS (ENOEXEC), so a `packageManager` field makes pnpm 10's auto-switch fail. The self-install also runs inside the workspace and rewrites pnpm-workspace.yaml: it once deleted the minimumReleaseAge security block.
 
 **How to apply:**
+
 - Never add `packageManager` to package.json.
 - Do not re-add overrides for direct catalog deps.
 - After any lockfile change, check that both `pnpm install --frozen-lockfile` and the Nix pnpm 10 `install --frozen-lockfile --lockfile-only` pass.
