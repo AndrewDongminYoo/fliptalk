@@ -41,6 +41,21 @@ for (let run = 1; run <= runs; run++) {
   const context = await browser.newContext({
     viewport: { width: 402, height: 874 },
   });
+  // Records, on the page's own clock, when the conversation screen appeared,
+  // so it can be compared with the request waterfall below.
+  await context.addInitScript(() => {
+    const check = () => {
+      if (
+        window.__usableAt === undefined &&
+        document.querySelector('[data-testid="input-draft-bottom"]')
+      )
+        window.__usableAt = Math.round(performance.now());
+    };
+    new MutationObserver(check).observe(document, {
+      childList: true,
+      subtree: true,
+    });
+  });
   const page = await context.newPage();
   if (returning) {
     await page.goto(url);
@@ -80,6 +95,7 @@ for (let run = 1; run <= runs; run++) {
         decoded: r.decodedBodySize,
       }));
     return {
+      usableAt: window.__usableAt ?? -1,
       htmlEnd: Math.round(nav.responseEnd),
       htmlTtfb: Math.round(nav.responseStart - nav.requestStart),
       domContentLoaded: Math.round(nav.domContentLoadedEventEnd),
@@ -90,7 +106,8 @@ for (let run = 1; run <= runs; run++) {
   console.log(
     `\nrun ${run} (${network}${returning ? ', returning' : ', first visit'}): usable after ${usable} ms` +
       ` | html ttfb ${timing.htmlTtfb} end ${timing.htmlEnd}` +
-      ` | DCL ${timing.domContentLoaded} | FCP ${timing.firstContentfulPaint}`,
+      ` | DCL ${timing.domContentLoaded} | FCP ${timing.firstContentfulPaint}` +
+      ` | screen shown at ${timing.usableAt} (page clock)`,
   );
   for (const r of timing.resources) {
     console.log(

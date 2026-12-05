@@ -246,9 +246,21 @@ export const AddMessageResponse = zod.object({
 
 
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
+export const getAuthSessionQueryConversationIdMin = 1;
+
+
+
+export const GetAuthSessionQueryParams = zod.object({
+  "conversationId": zod.coerce.number().int().min(getAuthSessionQueryConversationIdMin).optional().describe('Conversation the browser remembers. Returned only if the current identity owns it; never for an expired session or a new guest.\n')
+})
+
+export const getAuthSessionResponseConversationOneTwoMessagesMax = 500;
+
+
+
 export const GetAuthSessionResponse = zod.object({
   "authenticated": zod.boolean(),
   "googleConfigured": zod.boolean().describe('Whether Google sign-in is available on this server'),
@@ -260,7 +272,26 @@ export const GetAuthSessionResponse = zod.object({
   "picture": zod.string().nullable()
 }),zod.null()]),
   "csrfToken": zod.string().nullable().describe('Required in the body of logout and import requests while signed in'),
-  "guestConversationCount": zod.int().describe('Number of this browser\'s guest conversations that could be imported (0 when signed out)')
+  "guestConversationCount": zod.int().describe('Number of this browser\'s guest conversations that could be imported (0 when signed out)'),
+  "conversation": zod.union([zod.object({
+  "id": zod.int(),
+  "title": zod.string().nullable(),
+  "topLang": zod.string(),
+  "bottomLang": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+}).and(zod.object({
+  "messages": zod.array(zod.object({
+  "id": zod.int(),
+  "conversationId": zod.int(),
+  "speaker": zod.enum(['top', 'bottom']),
+  "originalText": zod.string(),
+  "translatedText": zod.string(),
+  "sourceLang": zod.string(),
+  "targetLang": zod.string(),
+  "createdAt": zod.coerce.date()
+})).max(getAuthSessionResponseConversationOneTwoMessagesMax)
+})),zod.null()]).optional().describe('The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested.\n')
 })
 
 

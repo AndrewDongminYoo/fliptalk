@@ -36,6 +36,7 @@ import type {
   CsrfInput,
   DeleteAccountInput,
   ErrorResponse,
+  GetAuthSessionParams,
   GuestImportInput,
   GuestImportResult,
   HealthStatus,
@@ -1102,21 +1103,28 @@ export const useAddMessage = <TError = ErrorType<ErrorResponse>,
       return useMutation(getAddMessageMutationOptions(options), queryClient);
     }
 
-export const getGetAuthSessionUrl = () => {
+export const getGetAuthSessionUrl = (params?: GetAuthSessionParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/auth/session`
+  return stringifiedParams.length > 0 ? `/api/auth/session?${stringifiedParams}` : `/api/auth/session`
 }
 
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
-export const getAuthSession = async ( options?: Parameters<typeof customFetch>[1]): Promise<AuthSession> => {
+export const getAuthSession = async (params?: GetAuthSessionParams, options?: Parameters<typeof customFetch>[1]): Promise<AuthSession> => {
 
-  return customFetch<AuthSession>(getGetAuthSessionUrl(),
+  return customFetch<AuthSession>(getGetAuthSessionUrl(params),
   {
     ...options,
     method: 'GET'
@@ -1129,23 +1137,23 @@ export const getAuthSession = async ( options?: Parameters<typeof customFetch>[1
 
 
 
-export const getGetAuthSessionQueryKey = () => {
+export const getGetAuthSessionQueryKey = (params?: GetAuthSessionParams,) => {
     return [
-    `/api/auth/session`
+    `/api/auth/session`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAuthSessionQueryOptions = <TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+export const getGetAuthSessionQueryOptions = <TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>(params?: GetAuthSessionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAuthSessionQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAuthSessionQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuthSession>>> = ({ signal }) => getAuthSession({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAuthSession>>> = ({ signal }) => getAuthSession(params, { signal, ...requestOptions });
 
 
 
@@ -1159,11 +1167,11 @@ export type GetAuthSessionQueryError = ErrorType<unknown>
 
 
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
 export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>> & Pick<
+ params: undefined |  GetAuthSessionParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAuthSession>>,
           TError,
@@ -1173,11 +1181,11 @@ export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSessi
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
 export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>> & Pick<
+ params?: GetAuthSessionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getAuthSession>>,
           TError,
@@ -1187,23 +1195,23 @@ export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSessi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
 export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAuthSessionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest.
+ * Always succeeds. Responses are private and never cached. When a session cookie was present but expired or revoked, `expired` is true and the cookie is cleared; the caller continues as a guest. When `conversationId` names a conversation owned by the identity this response reports, it is returned in `conversation`, so a returning visitor's screen needs one round trip instead of two.
  * @summary Current identity (Google account or anonymous guest)
  */
 export function useGetAuthSession<TData = Awaited<ReturnType<typeof getAuthSession>>, TError = ErrorType<unknown>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAuthSessionParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAuthSession>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getGetAuthSessionQueryOptions(options)
+  const queryOptions = getGetAuthSessionQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

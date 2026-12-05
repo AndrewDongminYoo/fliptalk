@@ -63,6 +63,26 @@ const owned = (owner: Owner, id: number) =>
   and(eq(conversationsTable.id, id), ownedBy(owner));
 
 /**
+ * A conversation with its approved messages in chronological order, or null
+ * when `owner` does not own it. Also used by the session lookup, which returns
+ * the remembered conversation together with the identity.
+ */
+export async function loadOwnedConversation(owner: Owner, id: number) {
+  const [conv] = await db
+    .select()
+    .from(conversationsTable)
+    .where(owned(owner, id));
+  if (!conv) return null;
+  const messages = await db
+    .select()
+    .from(messagesTable)
+    .where(eq(messagesTable.conversationId, conv.id))
+    .orderBy(asc(messagesTable.createdAt), asc(messagesTable.id))
+    .limit(MAX_MESSAGES_PER_CONVERSATION);
+  return { ...conv, messages };
+}
+
+/**
  * Ordering key for paging. JSON dates only carry milliseconds while Postgres
  * stores microseconds, so both ORDER BY and the cursor comparison use the
  * millisecond-truncated value; otherwise rows sharing a millisecond could be
@@ -279,21 +299,12 @@ router.get('/conversations/:id', async (req, res): Promise<void> => {
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [conv] = await db
-    .select()
-    .from(conversationsTable)
-    .where(owned(getOwner(req), params.data.id));
-  if (!conv) {
+  const detail = await loadOwnedConversation(getOwner(req), params.data.id);
+  if (!detail) {
     res.status(404).json({ error: 'Conversation not found' });
     return;
   }
-  const messages = await db
-    .select()
-    .from(messagesTable)
-    .where(eq(messagesTable.conversationId, conv.id))
-    .orderBy(asc(messagesTable.createdAt), asc(messagesTable.id))
-    .limit(MAX_MESSAGES_PER_CONVERSATION);
-  res.json(GetConversationResponse.parse({ ...conv, messages }));
+  res.json(GetConversationResponse.parse(detail));
 });
 
 router.patch('/conversations/:id', async (req, res): Promise<void> => {

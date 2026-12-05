@@ -80,12 +80,14 @@ function createServer() {
     /** Installs the mock API on a browser context with its own cookie-ish state. */
     async attach(context, state) {
       state.calls = [];
+      state.sessionUrls = [];
       await context.route('**/api/**', async (route) => {
         const req = route.request();
         const url = new URL(req.url());
         const path = url.pathname;
         const method = req.method();
         state.calls.push(`${method} ${path}`);
+        if (path === '/api/auth/session') state.sessionUrls.push(url.search);
         const owner = state.user
           ? `user:${state.user.id}`
           : `guest:${state.guestId}`;
@@ -101,7 +103,22 @@ function createServer() {
             state.expiredOnData = false;
             state.user = null;
           }
+          const sessionOwner = state.user
+            ? `user:${state.user.id}`
+            : `guest:${state.guestId}`;
+          // Like the real server: the remembered conversation comes back only
+          // when the identity this answer reports owns it.
+          const askedId = url.searchParams.get('conversationId');
+          let conversation;
+          if (askedId !== null) {
+            const c = convs.get(Number(askedId));
+            conversation =
+              !expired && c && c.owner === sessionOwner
+                ? { ...c.conv, messages: c.messages }
+                : null;
+          }
           return json({
+            ...(conversation !== undefined && { conversation }),
             authenticated: !!state.user,
             googleConfigured: state.googleConfigured ?? true,
             expired,
@@ -194,6 +211,10 @@ function createServer() {
             topLanguagePairs: [],
           });
         const m = path.match(/^\/api\/conversations\/(\d+)$/);
+        if (m && method === 'GET' && state.holdConversation) {
+          // Simulates a slow network: the screen must not wait for this.
+          await state.holdConversation;
+        }
         if (m) {
           const c = convs.get(Number(m[1]));
           if (!c || c.owner !== owner)
@@ -289,6 +310,80 @@ test('account history follows the account across devices and survives refresh', 
   } finally {
     await a.context.close();
     await b.context.close();
+  }
+});
+
+test('a returning visitor sees the remembered conversation from the session answer alone', async () => {
+  const server = createServer();
+  const state = { guestId: 'returning' };
+  const { context, page } = await newPage(server, state);
+  let release = () => {};
+  try {
+    const id = server.add('guest:returning', null, '다시 만나서 반가워요');
+    await page.goto(baseURL);
+    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.evaluate((id) => {
+      localStorage.setItem('maju.activeConversationId', String(id));
+    }, id);
+    // Hold every separate conversation request: the screen must still show
+    // the remembered conversation, so it came with the session answer.
+    state.holdConversation = new Promise((r) => (release = r));
+    state.calls.length = 0;
+    state.sessionUrls.length = 0;
+    await page.reload();
+    await page
+      .getByText('다시 만나서 반가워요')
+      .first()
+      .waitFor({ timeout: 5_000 });
+    assert.deepEqual(state.sessionUrls, [`?conversationId=${id}`]);
+    assert.ok(!state.calls.includes('POST /api/conversations'));
+    assert.equal(
+      await page.evaluate(() =>
+        localStorage.getItem('maju.activeConversationId'),
+      ),
+      String(id),
+    );
+    assert.deepEqual(state.errors, []);
+  } finally {
+    release();
+    await context.close();
+  }
+});
+
+test('a remembered conversation is discarded when the confirmed identity differs from the stored one', async () => {
+  const server = createServer();
+  // This browser last ran as a guest, but its cookie now belongs to Alice
+  // (signed in from another tab while this one was closed).
+  const state = { guestId: 'switched' };
+  const { context, page } = await newPage(server, state);
+  try {
+    const aliceConv = server.add('user:7', null, '앨리스만 보는 대화');
+    await page.goto(baseURL);
+    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.evaluate((id) => {
+      localStorage.setItem('maju.activeConversationId', String(id));
+    }, aliceConv);
+    state.user = ALICE;
+    state.calls.length = 0;
+    await page.reload();
+    await page.getByTestId('input-draft-bottom').waitFor();
+    // The server returned the conversation (Alice owns it), but it was
+    // remembered under another identity, so the page starts a new one.
+    assert.ok(state.calls.includes('POST /api/conversations'));
+    assert.equal(await page.getByText('앨리스만 보는 대화').count(), 0);
+    assert.notEqual(
+      await page.evaluate(() =>
+        localStorage.getItem('maju.activeConversationId'),
+      ),
+      String(aliceConv),
+    );
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem('maju.identity')),
+      'user:7',
+    );
+    assert.deepEqual(state.errors, []);
+  } finally {
+    await context.close();
   }
 });
 

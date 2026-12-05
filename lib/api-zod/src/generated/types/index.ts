@@ -20,6 +20,7 @@ export * from './conversationUpdate';
 export * from './csrfInput';
 export * from './deleteAccountInput';
 export * from './errorResponse';
+export * from './getAuthSessionParams';
 export * from './guestImportInput';
 export * from './guestImportResult';
 export * from './healthStatus';

@@ -8,6 +8,7 @@ import {
   usersTable,
 } from '@workspace/db';
 import {
+  GetAuthSessionQueryParams,
   GetAuthSessionResponse,
   ImportGuestHistoryBody,
   DeleteAccountBody,
@@ -44,8 +45,10 @@ import {
 import {
   authCookieOptions,
   clearAuthCookie,
+  getOwner,
   privateNoStore,
 } from '../middlewares/session';
+import { loadOwnedConversation } from './conversations';
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
 import { requireSameOrigin } from '../lib/origins';
 import { describeUserAgent } from '../lib/userAgent';
@@ -91,6 +94,21 @@ async function guestCount(req: Request): Promise<number> {
 router.get('/auth/session', async (req, res): Promise<void> => {
   if (req.authExpired) clearAuthCookie(res);
   const user = req.user;
+  // The remembered conversation is resolved under exactly the identity this
+  // response reports, so the client can show it without a second round trip.
+  // An expired account cookie never falls back to guest data here, and a
+  // visitor without a guest cookie owns nothing. Malformed ids are ignored:
+  // this endpoint always succeeds.
+  const query = GetAuthSessionQueryParams.safeParse(req.query);
+  const conversationId = query.success ? query.data.conversationId : undefined;
+  let conversation:
+    Awaited<ReturnType<typeof loadOwnedConversation>> | undefined;
+  if (conversationId !== undefined) {
+    conversation =
+      req.authExpired || (!user && req.ownerIsNew)
+        ? null
+        : await loadOwnedConversation(getOwner(req), conversationId);
+  }
   res.json(
     GetAuthSessionResponse.parse({
       authenticated: !!user,
@@ -106,6 +124,7 @@ router.get('/auth/session', async (req, res): Promise<void> => {
         : null,
       csrfToken: req.authTokenHash ? csrfTokenFor(req.authTokenHash) : null,
       guestConversationCount: user ? await guestCount(req) : 0,
+      ...(conversation !== undefined && { conversation }),
     }),
   );
 });

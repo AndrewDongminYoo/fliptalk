@@ -819,6 +819,65 @@ describe('ownership', () => {
       404,
     );
   });
+
+  test('the session lookup returns the remembered conversation only to its current owner', async () => {
+    const at = (b: Browser, id: number | string) =>
+      b.json(`/api/auth/session?conversationId=${id}`);
+    const b = new Browser();
+    // Not requested: no field at all.
+    assert.equal('conversation' in (await b.session()).body, false);
+    const guestConv = await b.createConversation();
+    await b.post(`/api/conversations/${guestConv}/messages`, {
+      speaker: 'top',
+      originalText: 'hello',
+      translatedText: '안녕하세요',
+      sourceLang: 'EN-US',
+      targetLang: 'KO',
+    });
+    const asGuest = await at(b, guestConv);
+    assert.equal(asGuest.status, 200);
+    assert.equal(asGuest.body.user, null);
+    assert.equal(asGuest.body.conversation.id, guestConv);
+    assert.deepEqual(
+      asGuest.body.conversation.messages.map(
+        (m: { originalText: string }) => m.originalText,
+      ),
+      ['hello'],
+    );
+    // Malformed ids are ignored, unknown ones are null; the lookup still works.
+    for (const bad of ['abc', '0', '-3']) {
+      const r = await at(b, bad);
+      assert.equal(r.status, 200, bad);
+      assert.equal(r.body.conversation ?? null, null, bad);
+    }
+    assert.equal((await at(b, 2_000_000_000)).body.conversation, null);
+    // Another guest and a cookie-less visitor own nothing.
+    assert.equal((await at(new Browser(), guestConv)).body.conversation, null);
+    const other = new Browser();
+    await other.createConversation();
+    assert.equal((await at(other, guestConv)).body.conversation, null);
+
+    // Signed in, the same browser's guest conversation is not the account's.
+    await b.signIn({ sub: `sub-session-conv-${runId}` });
+    const signedIn = await at(b, guestConv);
+    assert.ok(signedIn.body.user);
+    assert.equal(signedIn.body.conversation, null);
+    const accountConv = await b.createConversation();
+    assert.equal((await at(b, accountConv)).body.conversation.id, accountConv);
+
+    // An expired account cookie never falls back to the guest's data.
+    await dbm.db
+      .update(dbm.authSessionsTable)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(dbm.authSessionsTable.userId, signedIn.body.user.id));
+    const expired = await at(b, guestConv);
+    assert.equal(expired.body.expired, true);
+    assert.equal(expired.body.user, null);
+    assert.equal(expired.body.conversation, null);
+    // Afterwards the browser is a guest again and gets its own conversation.
+    assert.equal((await at(b, guestConv)).body.conversation.id, guestConv);
+    assert.equal((await at(b, accountConv)).body.conversation, null);
+  });
 });
 
 describe('guest history import', () => {

@@ -8,3 +8,5 @@ description: Non-obvious rules for guest/account conversation ownership (the mod
 
 **Why:** both were real bugs/review findings (orphaned conversations; account/guest confusion on shared devices).
 **How to apply:** any new owned-data endpoint or client code that derives identity.
+
+- The first session lookup carries the remembered conversation (resolved server-side under the same identity it reports). The client still discards it unless the identity stored in the browser matches the confirmed one — don't replace this with a separate parallel GET, which could resolve under a different cookie than the session answer.

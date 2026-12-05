@@ -25,6 +25,40 @@ export interface AuthUser {
   picture: string | null;
 }
 
+export interface Conversation {
+  id: number;
+  /** @nullable */
+  title: string | null;
+  topLang: string;
+  bottomLang: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type Speaker = typeof Speaker[keyof typeof Speaker];
+
+
+export const Speaker = {
+  top: 'top',
+  bottom: 'bottom',
+} as const;
+
+export interface Message {
+  id: number;
+  conversationId: number;
+  speaker: Speaker;
+  originalText: string;
+  translatedText: string;
+  sourceLang: string;
+  targetLang: string;
+  createdAt: string;
+}
+
+export type ConversationDetail = Conversation & {
+  /** @maxItems 500 */
+  messages: Message[];
+};
+
 export interface AuthSession {
   authenticated: boolean;
   /** Whether Google sign-in is available on this server */
@@ -39,6 +73,8 @@ export interface AuthSession {
   csrfToken: string | null;
   /** Number of this browser's guest conversations that could be imported (0 when signed out) */
   guestConversationCount: number;
+  /** The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. */
+  conversation?: ConversationDetail | null;
 }
 
 export interface CsrfInput {
@@ -127,14 +163,6 @@ export interface TranslationCheck {
   detectedSourceLang: string;
 }
 
-export type Speaker = typeof Speaker[keyof typeof Speaker];
-
-
-export const Speaker = {
-  top: 'top',
-  bottom: 'bottom',
-} as const;
-
 export interface ConversationInput {
   topLang: string;
   bottomLang: string;
@@ -147,38 +175,12 @@ export interface ConversationUpdate {
   title?: string;
 }
 
-export interface Conversation {
-  id: number;
-  /** @nullable */
-  title: string | null;
-  topLang: string;
-  bottomLang: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Message {
-  id: number;
-  conversationId: number;
-  speaker: Speaker;
-  originalText: string;
-  translatedText: string;
-  sourceLang: string;
-  targetLang: string;
-  createdAt: string;
-}
-
 export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
   /** Only set when listing with q: the most recent message whose original or translated text contains q (null when only the title matched). */
   matchedMessage?: Message | null;
 });
-
-export type ConversationDetail = Conversation & {
-  /** @maxItems 500 */
-  messages: Message[];
-};
 
 export interface MessageInput {
   speaker: Speaker;
@@ -219,6 +221,14 @@ export type ListConversationsParams = {
   beforeUpdatedAt?: string;
   /** Cursor; id of the last conversation already shown. Must be sent together with beforeUpdatedAt. */
   beforeId?: number;
+};
+
+export type GetAuthSessionParams = {
+  /**
+   * Conversation the browser remembers. Returned only if the current identity owns it; never for an expired session or a new guest.
+   * @minimum 1
+   */
+  conversationId?: number;
 };
 
 export type StartGoogleSignInParams = {

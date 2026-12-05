@@ -9,7 +9,9 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  getAuthSession,
   getGetAuthSessionQueryKey,
+  getGetConversationQueryKey,
   useGetAuthSession,
   useDeleteAccount,
   useLogout,
@@ -31,6 +33,10 @@ import { trackEvent } from '@/lib/analytics';
  *   made in another tab), in-flight queries are cancelled, the React Query
  *   cache and identity-scoped localStorage are cleared, and the page tree is
  *   remounted so drafts from the previous identity disappear.
+ * - The first session lookup also asks for the remembered conversation. The
+ *   server answers for exactly the identity it reports, and the client only
+ *   keeps the answer when that identity is the one the conversation was
+ *   remembered under, so a returning visitor's screen needs one round trip.
  */
 
 export const ACTIVE_CONVERSATION_KEY = 'maju.activeConversationId';
@@ -80,6 +86,15 @@ export function noteSessionExpired(): void {
   expiryObserved = true;
 }
 
+function readRememberedConversationId(): number | null {
+  try {
+    const id = Number(localStorage.getItem(ACTIVE_CONVERSATION_KEY));
+    return Number.isInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 function readStoredIdentity(): string | null {
   try {
     return localStorage.getItem(IDENTITY_KEY);
@@ -113,9 +128,18 @@ function useSignInCompletion(session: AuthSession | null): void {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   const { toast } = useToast();
-  const q = useGetAuthSession({
+  const q = useGetAuthSession(undefined, {
     query: {
       queryKey: getGetAuthSessionQueryKey(),
+      // Until an identity has been applied, also fetch the remembered
+      // conversation in the same request (see the identity effect below).
+      queryFn: ({ signal }) => {
+        const conversationId =
+          currentIdentity === null ? readRememberedConversationId() : null;
+        return getAuthSession(conversationId ? { conversationId } : undefined, {
+          signal,
+        });
+      },
       retry: 1,
       staleTime: 30_000,
     },
@@ -171,17 +195,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // performed this switch; then the stored identity already matches.
     try {
       const stored = readStoredIdentity();
+      // Browsers from before accounts existed have no stored identity; their
+      // remembered conversation was a guest one, so keep it for guests.
+      const legacyGuest = stored === null && identity === 'guest';
+      const keepRemembered = stored === identity || legacyGuest;
       if (stored !== identity) {
-        // Browsers from before accounts existed have no stored identity; their
-        // remembered conversation was a guest one, so keep it for guests.
-        const legacyGuest = stored === null && identity === 'guest';
         if (!legacyGuest) localStorage.removeItem(ACTIVE_CONVERSATION_KEY);
         localStorage.setItem(IDENTITY_KEY, identity);
+      }
+      // The first session answer may carry the remembered conversation. Use
+      // it only when it was remembered under this same identity and is still
+      // the remembered one; otherwise discard it and let the page start over.
+      const remembered = session?.conversation;
+      if (
+        prev === null &&
+        remembered &&
+        keepRemembered &&
+        readRememberedConversationId() === remembered.id
+      ) {
+        qc.setQueryData(getGetConversationQueryKey(remembered.id), remembered);
       }
     } catch {
       // Storage may be unavailable (private mode); nothing to clear then.
     }
     setApplied(identity);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `session` is read once, when `identity` first arrives with it.
   }, [identity, applied, qc, toast]);
 
   // Another tab signed in or out. Cookies are shared, so our old identity is

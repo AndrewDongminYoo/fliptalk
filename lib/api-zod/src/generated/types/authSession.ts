@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AuthUser } from './authUser';
+import type { ConversationDetail } from './conversationDetail';
 
 export interface AuthSession {
   authenticated: boolean;
@@ -21,4 +22,6 @@ export interface AuthSession {
   csrfToken: string | null;
   /** Number of this browser's guest conversations that could be imported (0 when signed out) */
   guestConversationCount: number;
+  /** The requested `conversationId` with its messages, when the identity in this response owns it; otherwise null. Absent when not requested. */
+  conversation?: ConversationDetail | null;
 }
