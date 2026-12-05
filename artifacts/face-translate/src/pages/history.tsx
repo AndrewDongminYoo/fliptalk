@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { motion } from 'framer-motion';
 import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
@@ -26,6 +26,16 @@ const PAGE_SIZE = 100;
 /** maxLength of the `q` search parameter in the OpenAPI spec. */
 const MAX_SEARCH_LENGTH = 100;
 const SEARCH_DEBOUNCE_MS = 300;
+
+/** Reads the search term kept in the `q` query parameter. */
+function searchFromQuery(query: string): string {
+  return (new URLSearchParams(query).get('q') ?? '').slice(0, MAX_SEARCH_LENGTH);
+}
+
+/** Query string (with leading "?") that keeps `term`, or '' when empty. */
+export function historySearchQuery(term: string): string {
+  return term ? `?${new URLSearchParams({ q: term })}` : '';
+}
 
 /** Wraps case-insensitive occurrences of `term` in <mark>. */
 function highlight(text: string, term: string): ReactNode {
@@ -59,13 +69,21 @@ export default function HistoryPage() {
   const { session } = useAuth();
   const user = session?.user ?? null;
   const [, navigate] = useLocation();
-  const [searchInput, setSearchInput] = useState('');
-  const [search, setSearch] = useState('');
+  // The term lives in the URL (/history?q=...) so going back from an opened
+  // conversation restores the box, the filtered list and the highlights.
+  const urlSearch = searchFromQuery(useSearch());
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const [search, setSearch] = useState(() => urlSearch.trim());
   useEffect(() => {
     const next = searchInput.trim();
     const t = setTimeout(() => setSearch(next), next ? SEARCH_DEBOUNCE_MS : 0);
     return () => clearTimeout(t);
   }, [searchInput]);
+  useEffect(() => {
+    if (search === urlSearch.trim()) return;
+    navigate(`/history${historySearchQuery(search)}`, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
   const searching = search !== '';
   const list = useInfiniteQuery({
     // Under the list key so existing invalidations refresh every loaded page.
@@ -289,7 +307,7 @@ export default function HistoryPage() {
                 </span>
               </div>
               <Link
-                href={`/history/${c.id}`}
+                href={`/history/${c.id}${historySearchQuery(shownSearch ?? '')}`}
                 data-testid={`link-conversation-${c.id}`}
                 className="flex-1 min-w-0"
               >

@@ -1,4 +1,4 @@
-import { Link, useLocation, useParams } from 'wouter';
+import { Link, useLocation, useParams, useSearch } from 'wouter';
 import { format } from 'date-fns';
 import { ArrowLeft, Play } from 'lucide-react';
 import {
@@ -13,6 +13,8 @@ export default function HistoryDetailPage() {
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const [, navigate] = useLocation();
+  // Carries the list's search term (?q=...) so going back restores it.
+  const backQuery = useSearch();
   const q = useGetConversation(id, {
     query: { enabled: !!id, queryKey: getGetConversationQueryKey(id) },
   });
@@ -21,7 +23,7 @@ export default function HistoryDetailPage() {
     <div className="min-h-[100dvh] bg-background">
       <div className="max-w-2xl mx-auto px-5 py-8">
         <Link
-          href="/history"
+          href={`/history${backQuery ? `?${backQuery}` : ''}`}
           data-testid="link-back-history"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground"
         >
