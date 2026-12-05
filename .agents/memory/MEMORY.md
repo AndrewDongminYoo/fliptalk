@@ -4,3 +4,4 @@
 - [Signed-in browser testing](signed-in-browser-testing.md) — test signed-in UI without Google by seeding a session row and injecting the auth cookie.
 - [Lockfile drift & pnpm versions](lockfile-drift.md) — pnpm 12 via npm global; never add packageManager; lockfile must pass frozen install on pnpm 10 and 12.
 - [face-translate check prerequisites](face-translate-checks.md) — stale lib types, unbuilt dist, or stopped API server cause false test/typecheck failures.
+- [First-load latency budget](first-load-latency.md) — each published request costs 0.25–1.4 s and the proxy doesn't compress; avoid serial first-screen requests.

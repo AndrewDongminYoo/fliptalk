@@ -20,6 +20,7 @@ import {
   useAddMessage,
   getListConversationsQueryKey,
   getGetConversationStatsQueryKey,
+  type ConversationDetail,
 } from '@workspace/api-client-react';
 import { HalfPanel } from '@/components/half-panel';
 import { Transcript } from '@/components/transcript';
@@ -79,6 +80,12 @@ export default function ConversationPage() {
           // previous identity and must not be remembered.
           if (!isCurrentIdentity()) return;
           localStorage.setItem(KEY, String(c.id));
+          // A new conversation has no messages yet: show it right away
+          // instead of waiting for another round trip (GitHub #3).
+          qc.setQueryData<ConversationDetail>(
+            getGetConversationQueryKey(c.id),
+            { ...c, messages: [] },
+          );
           setActiveId(c.id);
           trackEvent('conversation_started', {
             trigger,

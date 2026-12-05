@@ -61,6 +61,40 @@ export function privateShell(html, page = PRIVATE_PAGES.history) {
     );
 }
 
+// Brotli/gzip copies written at build time (see vite.config.ts). Serving them
+// cuts the main script from ~590 kB to ~160 kB on the wire (GitHub #3).
+const COMPRESSIBLE = /\.(?:js|css|svg|json|txt|xml)$/;
+const ENCODINGS = [
+  { name: 'br', suffix: '.br' },
+  { name: 'gzip', suffix: '.gz' },
+];
+
+function accepts(header, coding) {
+  return String(header ?? '')
+    .split(',')
+    .some((part) => {
+      const [name, ...params] = part.trim().toLowerCase().split(';');
+      if (name !== coding) return false;
+      const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
+      return !q || Number(q.slice(2)) > 0;
+    });
+}
+
+async function precompressed(file, headers) {
+  if (!COMPRESSIBLE.test(file)) return null;
+  for (const { name, suffix } of ENCODINGS) {
+    if (!accepts(headers['accept-encoding'], name)) continue;
+    try {
+      if ((await stat(file + suffix)).isFile()) {
+        return { name, file: file + suffix };
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return null;
+}
+
 export function createAppServer({ directory = publicDir } = {}) {
   return createServer(async (req, res) => {
     // No APIs or device state are read by this public document server.
@@ -117,16 +151,22 @@ export function createAppServer({ directory = publicDir } = {}) {
         !segments.some((part) => part.startsWith('.')) &&
         extname(file) &&
         extname(file) !== '.html' &&
+        // Compressed copies are only served through Content-Encoding.
+        !['.br', '.gz'].includes(extname(file)) &&
         (await stat(file)).isFile()
       ) {
         if (pathname.startsWith('/assets/')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
-        return send(
-          200,
-          await readFile(file),
-          mimeTypes[extname(file)] ?? 'application/octet-stream',
-        );
+        const type = mimeTypes[extname(file)] ?? 'application/octet-stream';
+        const encoding = await precompressed(file, req.headers);
+        if (encoding) {
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Content-Encoding', encoding.name);
+          return send(200, await readFile(encoding.file), type);
+        }
+        if (COMPRESSIBLE.test(file)) res.setHeader('Vary', 'Accept-Encoding');
+        return send(200, await readFile(file), type);
       }
     } catch (error) {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {

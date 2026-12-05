@@ -1,7 +1,8 @@
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { readFile } from 'fs/promises';
+import { readdir, readFile, writeFile } from 'fs/promises';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 import { defineConfig, type Plugin } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
@@ -27,6 +28,39 @@ if (!basePath) {
     'BASE_PATH environment variable is required but was not provided.',
   );
 }
+
+// The production document server (server.mjs) does not compress on the fly
+// and the hosting proxy passes bytes through as-is, so ship Brotli and gzip
+// copies of text assets next to the originals (GitHub #3: the uncompressed
+// main script was the largest download before the first screen).
+const COMPRESSIBLE = /\.(?:js|css|svg|json|txt|xml)$/;
+const precompress = (): Plugin => ({
+  name: 'precompress-assets',
+  apply: 'build',
+  async closeBundle() {
+    const outDir = path.resolve(import.meta.dirname, 'dist/public');
+    const files = (await readdir(outDir, { recursive: true })).filter((f) =>
+      COMPRESSIBLE.test(f),
+    );
+    await Promise.all(
+      files.map(async (file) => {
+        const full = path.join(outDir, file);
+        const body = await readFile(full);
+        if (body.length < 1024) return;
+        await writeFile(
+          `${full}.br`,
+          brotliCompressSync(body, {
+            params: {
+              [zlibConstants.BROTLI_PARAM_QUALITY]: 11,
+              [zlibConstants.BROTLI_PARAM_SIZE_HINT]: body.length,
+            },
+          }),
+        );
+        await writeFile(`${full}.gz`, gzipSync(body, { level: 9 }));
+      }),
+    );
+  },
+});
 
 // Mirrors server.mjs in development: `/privacy` and `/terms` are standalone
 // static pages.
@@ -64,6 +98,7 @@ export default defineConfig({
   base: basePath,
   plugins: [
     legalPages(),
+    precompress(),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),

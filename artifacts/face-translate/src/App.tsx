@@ -5,7 +5,11 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { getGetAuthSessionQueryKey } from '@workspace/api-client-react';
+import {
+  getGetAuthSessionQueryKey,
+  getGetTranslationStatusQueryOptions,
+  getListLanguagesQueryOptions,
+} from '@workspace/api-client-react';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -40,6 +44,19 @@ const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: onApiError }),
   mutationCache: new MutationCache({ onError: onApiError }),
 });
+
+// The language list and translation status are the same for every visitor.
+// Start them now, alongside the session lookup, instead of after it: the
+// conversation screen needs both, and each extra round trip to the published
+// site costs 0.3-1.4 s (GitHub #3).
+// They don't change while the page is open, so pages reuse the prefetched
+// answer instead of asking again on mount.
+const languagesQuery = getListLanguagesQueryOptions();
+const statusQuery = getGetTranslationStatusQueryOptions();
+queryClient.setQueryDefaults(languagesQuery.queryKey, { staleTime: Infinity });
+queryClient.setQueryDefaults(statusQuery.queryKey, { staleTime: Infinity });
+void queryClient.prefetchQuery(languagesQuery);
+void queryClient.prefetchQuery(statusQuery);
 
 const PRIVATE_META = {
   history: {

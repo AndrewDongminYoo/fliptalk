@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
+import http from 'node:http';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createAppServer } from '../server.mjs';
 
 let server;
@@ -253,6 +255,45 @@ test('built scripts and styles are served with correct MIME types, and HEAD has 
       asset.endsWith('.js') ? /javascript/ : /css/,
     );
   }
+  // GitHub #3: the main script is the largest download before the first
+  // screen, so it must reach browsers compressed.
+  const script = assets.find((a) => a.endsWith('.js'));
+  const plain = await fetch(`${origin}${script}`, {
+    headers: { 'Accept-Encoding': 'identity' },
+  });
+  assert.equal(plain.headers.get('content-encoding'), null);
+  const plainBytes = (await plain.arrayBuffer()).byteLength;
+  for (const [accept, coding] of [
+    ['gzip, deflate, br', 'br'],
+    ['gzip', 'gzip'],
+    ['br;q=0, gzip', 'gzip'],
+  ]) {
+    // node:http keeps the raw body; fetch() would decode it transparently.
+    const raw = await new Promise((resolve, reject) => {
+      http
+        .get(
+          `${origin}${script}`,
+          { headers: { 'Accept-Encoding': accept } },
+          (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () =>
+              resolve({ headers: res.headers, body: Buffer.concat(chunks) }),
+            );
+          },
+        )
+        .on('error', reject);
+    });
+    assert.equal(raw.headers['content-encoding'], coding, accept);
+    assert.match(raw.headers['content-type'], /javascript/);
+    assert.match(raw.headers.vary, /Accept-Encoding/);
+    assert.ok(raw.body.length < plainBytes / 2, `${coding} copy is smaller`);
+    const decoded =
+      coding === 'br' ? brotliDecompressSync(raw.body) : gunzipSync(raw.body);
+    assert.equal(decoded.length, plainBytes);
+  }
+  // Compressed copies are not separately addressable files.
+  assert.equal((await fetch(`${origin}${script}.br`)).status, 404);
   const head = await fetch(origin, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
