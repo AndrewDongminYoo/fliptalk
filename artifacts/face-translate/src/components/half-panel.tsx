@@ -11,6 +11,7 @@ import {
   Plus,
   Keyboard,
   Volume2,
+  ChevronDown,
 } from 'lucide-react';
 import { useCheckTranslation } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
@@ -494,20 +495,26 @@ export function HalfPanel(props: {
         <label htmlFor={`language-${side}`} className="sr-only">
           {L.language}
         </label>
-        <select
-          id={`language-${side}`}
-          lang={languageTag(lang?.code)}
-          data-testid={`select-lang-${side}`}
-          value={lang?.code ?? ''}
-          onChange={(e) => props.onLangChange(e.target.value)}
-          className="h-11 max-w-[65%] rounded-full pl-4 pr-2 text-sm font-semibold bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
-        >
-          {props.languages.map((l) => (
-            <option key={l.code} value={l.code} lang={languageTag(l.code)}>
-              {l.nativeName}
-            </option>
-          ))}
-        </select>
+        <div className="relative max-w-[65%]">
+          <select
+            id={`language-${side}`}
+            lang={languageTag(lang?.code)}
+            data-testid={`select-lang-${side}`}
+            value={lang?.code ?? ''}
+            onChange={(e) => props.onLangChange(e.target.value)}
+            className="h-11 w-full appearance-none rounded-full pl-4 pr-10 text-sm font-semibold bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
+          >
+            {props.languages.map((l) => (
+              <option key={l.code} value={l.code} lang={languageTag(l.code)}>
+                {l.nativeName}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            aria-hidden="true"
+            className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-foreground"
+          />
+        </div>
         {canPlay && !composing && (
           <button
             type="button"
