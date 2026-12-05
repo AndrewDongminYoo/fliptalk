@@ -8,6 +8,7 @@ import cors, { type CorsOptions } from 'cors';
 import cookieParser from 'cookie-parser';
 import pinoHttp from 'pino-http';
 import router from './routes';
+import healthRouter from './routes/health';
 import { logger } from './lib/logger';
 import {
   accountSession,
@@ -73,17 +74,13 @@ app.use(
   }),
 );
 app.use(cors(corsOptions));
+// Monitoring must not depend on cookies, account lookup or guest sessions.
+// Retain the general request limit to bound abuse of the public DB probe.
+app.use('/api', apiRateLimit, healthRouter);
 app.use(cookieParser(requireSessionSecret()));
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true }));
 
-app.use(
-  '/api',
-  apiRateLimit,
-  rejectForeignOrigin,
-  deviceSession,
-  accountSession,
-  router,
-);
+app.use('/api', rejectForeignOrigin, deviceSession, accountSession, router);
 
 export default app;

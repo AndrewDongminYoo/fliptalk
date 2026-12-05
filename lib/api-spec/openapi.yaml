@@ -29,10 +29,19 @@ paths:
       tags: [health]
       security: []
       summary: Health check
-      description: Returns server health status
+      description: >
+        Public, uncached readiness check. Returns 200 only after a successful
+        database query, or 503 if the database fails or does not respond within
+        three seconds. Does not require or create a session.
       responses:
         "200":
           description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+        "503":
+          description: Database unavailable or readiness check timed out
           content:
             application/json:
               schema:

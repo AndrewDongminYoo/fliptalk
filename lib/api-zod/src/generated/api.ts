@@ -9,7 +9,7 @@ import * as zod from 'zod';
 
 
 /**
- * Returns server health status
+ * Public, uncached readiness check. Returns 200 only after a successful database query, or 503 if the database fails or does not respond within three seconds. Does not require or create a session.
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
