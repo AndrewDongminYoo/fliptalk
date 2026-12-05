@@ -317,6 +317,14 @@ export default function AccountPage() {
                 className="underline underline-offset-2"
               >
                 개인정보처리방침
+              </a>{' '}
+              ·{' '}
+              <a
+                href="/terms"
+                data-testid="link-terms"
+                className="underline underline-offset-2"
+              >
+                이용약관
               </a>
             </p>
           </section>

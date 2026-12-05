@@ -32,6 +32,12 @@ const PRIVATE_PAGES = {
   },
 };
 
+// Standalone legal documents served only at their clean URLs.
+export const LEGAL_PAGES = {
+  '/privacy': 'privacy.html',
+  '/terms': 'terms.html',
+};
+
 export function privateShell(html, page = PRIVATE_PAGES.history) {
   return html
     .replace(/<title>.*?<\/title>/s, `<title>${page.title}</title>`)
@@ -86,12 +92,12 @@ export function createAppServer({ directory = publicDir } = {}) {
     const isHome = pathname === '/';
     res.setHeader('Cache-Control', 'no-cache');
     try {
-      // Standalone public document (linked from the Google consent screen);
+      // Standalone public documents (linked from the Google consent screen);
       // readable without JavaScript or the API.
-      if (pathname === '/privacy') {
+      if (Object.hasOwn(LEGAL_PAGES, pathname)) {
         return send(
           200,
-          await readFile(resolve(directory, 'privacy.html'), 'utf8'),
+          await readFile(resolve(directory, LEGAL_PAGES[pathname]), 'utf8'),
         );
       }
       if (isHome || privatePage) {

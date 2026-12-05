@@ -137,7 +137,7 @@ test('unknown URLs and missing assets return HTTP 404, not the app shell', async
   }
 });
 
-test('only the public homepage and privacy policy are listed for indexing', async () => {
+test('only the public homepage, privacy policy and terms are listed for indexing', async () => {
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   assert.match(robots, /Disallow: \/history/);
   assert.match(robots, /Disallow: \/account/);
@@ -146,7 +146,7 @@ test('only the public homepage and privacy policy are listed for indexing', asyn
     /Sitemap: https:\/\/flip-talk-translator\.replit\.app\/sitemap\.xml/,
   );
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
-  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 2);
+  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 3);
   assert.match(
     sitemap,
     /<loc>https:\/\/flip-talk-translator\.replit\.app\/<\/loc>/,
@@ -154,6 +154,10 @@ test('only the public homepage and privacy policy are listed for indexing', asyn
   assert.match(
     sitemap,
     /<loc>https:\/\/flip-talk-translator\.replit\.app\/privacy<\/loc>/,
+  );
+  assert.match(
+    sitemap,
+    /<loc>https:\/\/flip-talk-translator\.replit\.app\/terms<\/loc>/,
   );
 });
 
@@ -177,6 +181,43 @@ test('privacy policy is a standalone public page for the Google consent screen',
   assert.equal((await fetch(`${origin}/privacy/extra`)).status, 404);
   const home = await (await fetch(`${origin}/`)).text();
   assert.match(home, /<a href="\/privacy">개인정보처리방침<\/a>/);
+});
+
+test('terms of service is a standalone public page linked next to the privacy policy', async () => {
+  for (const method of ['GET', 'HEAD']) {
+    const response = await fetch(`${origin}/terms`, { method });
+    assert.equal(response.status, 200, method);
+    assert.match(response.headers.get('content-type'), /text\/html/);
+    assert.equal(response.headers.get('x-robots-tag'), null);
+  }
+  const html = await (await fetch(`${origin}/terms`)).text();
+  assert.match(html, /<html lang="ko">/);
+  assert.match(html, /<h1>이용약관<\/h1>/);
+  assert.match(html, /<title>이용약관 \| 마주보기 번역<\/title>/);
+  assert.match(html, /<meta name="robots" content="index, follow"/);
+  assert.match(html, /DeepL/);
+  assert.match(html, /틀리거나/);
+  assert.match(html, /계정을 삭제/);
+  assert.match(html, /<section lang="en"/);
+  assert.match(html, /Acceptable use/);
+  assert.match(html, /can be wrong/);
+  assert.match(html, /<a href="\/privacy">/);
+  assert.match(
+    html,
+    /rel="canonical"\s+href="https:\/\/flip-talk-translator\.replit\.app\/terms"/,
+  );
+  assert.doesNotMatch(html, /<script/);
+  assert.equal((await fetch(`${origin}/terms.html`)).status, 404);
+  assert.equal((await fetch(`${origin}/terms/extra`)).status, 404);
+  const home = await (await fetch(`${origin}/`)).text();
+  assert.match(home, /<a href="\/terms">이용약관<\/a>/);
+  const privacy = await (await fetch(`${origin}/privacy`)).text();
+  assert.match(privacy, /<a href="\/terms">이용약관<\/a>/);
+  const account = await readFile(
+    new URL('../src/pages/account.tsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(account, /href="\/privacy"[\s\S]{0,400}href="\/terms"/);
 });
 
 test('fonts are deliberately loaded from HTML without blocking text on external stylesheets', async () => {

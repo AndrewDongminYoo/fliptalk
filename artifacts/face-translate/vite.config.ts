@@ -28,16 +28,27 @@ if (!basePath) {
   );
 }
 
-// Mirrors server.mjs in development: `/privacy` is a standalone static page.
-const privacyPage = (): Plugin => ({
-  name: 'privacy-page',
+// Mirrors server.mjs in development: `/privacy` and `/terms` are standalone
+// static pages.
+const LEGAL_PAGES: Record<string, string> = {
+  privacy: 'privacy.html',
+  terms: 'terms.html',
+};
+
+const legalPages = (): Plugin => ({
+  name: 'legal-pages',
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
       const pathname = (req.url ?? '').split('?')[0];
-      if (pathname !== `${basePath.replace(/\/$/, '')}/privacy`) return next();
+      const prefix = `${basePath.replace(/\/$/, '')}/`;
+      const name = pathname.startsWith(prefix)
+        ? pathname.slice(prefix.length)
+        : '';
+      if (!Object.hasOwn(LEGAL_PAGES, name)) return next();
+      const file = LEGAL_PAGES[name];
       try {
         const html = await readFile(
-          path.resolve(import.meta.dirname, 'public/privacy.html'),
+          path.resolve(import.meta.dirname, 'public', file),
           'utf8',
         );
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -52,7 +63,7 @@ const privacyPage = (): Plugin => ({
 export default defineConfig({
   base: basePath,
   plugins: [
-    privacyPage(),
+    legalPages(),
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
