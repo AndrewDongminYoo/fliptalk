@@ -12,3 +12,5 @@ Insert a throwaway user (use a distinct issuer such as `e2e-test`) plus auth_ses
 **Playwright in this repl:** Playwright's own browser download is absent; Node Playwright tests must point at the system Chromium.
 
 **Run button gotcha:** registering the first validation check auto-created a `Project` run-button workflow that ran only the check; make sure `Project` starts the app workflows instead.
+
+**Scroll-position tests:** Playwright's locator `.click()` can scroll the page before clicking, so the position the app saves differs from the one the test measured. Click by `boundingBox()` coordinates with `page.mouse.click` when the test asserts scroll restoration.

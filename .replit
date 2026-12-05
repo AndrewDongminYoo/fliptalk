@@ -87,6 +87,10 @@ args = "artifacts/api-server: API Server"
 task = "workflow.run"
 args = "artifacts/face-translate: web"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "history-scroll"
+
 [[workflows.workflow]]
 name = "history-search"
 author = "agent"
@@ -94,6 +98,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(command -v chromium) pnpm --filter @workspace/face-translate run test:history-search"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "history-scroll"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=$(command -v chromium) pnpm --filter @workspace/face-translate run test:history-scroll"
 
 [workflows.workflow.metadata]
 isValidation = true
