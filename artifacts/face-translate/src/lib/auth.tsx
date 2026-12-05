@@ -155,17 +155,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const first = currentIdentity === null;
         const conversationId = first ? readRememberedConversationId() : null;
         // Nothing remembered: start the first conversation in this same
-        // request. A stored language pair can only be trusted once the
-        // language list is known, so then the page starts it as before.
+        // request, including this device's last pair. The server validates
+        // it against supported languages and falls back to the default.
         // Only on the conversation screen: other pages (history, account)
         // must never create a conversation just by being opened.
         firstLookupStarted =
           first &&
           isConversationScreen() &&
-          !conversationId &&
-          !readStoredLanguagePair();
+          !conversationId;
         if (firstLookupStarted)
-          return startAuthSession({ ...DEFAULT_LANGUAGE_PAIR }, { signal });
+          return startAuthSession(
+            readStoredLanguagePair() ?? { ...DEFAULT_LANGUAGE_PAIR },
+            { signal },
+          );
         return getAuthSession(conversationId ? { conversationId } : undefined, {
           signal,
         });

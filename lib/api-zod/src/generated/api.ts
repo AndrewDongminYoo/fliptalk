@@ -296,7 +296,7 @@ export const GetAuthSessionResponse = zod.object({
 
 
 /**
- * For a first screen with no remembered conversation. Reports the same identity as the GET lookup and, in the same request, starts a new conversation owned by exactly that identity (issuing the guest cookie to a cookie-less visitor), so the screen needs one round trip instead of two. For an expired or revoked account cookie nothing is created: `expired` is true, the cookie is cleared and `conversation` is null.
+ * For a first screen with no remembered conversation. Reports the same identity as the GET lookup and, in the same request, starts a new conversation owned by exactly that identity (issuing the guest cookie to a cookie-less visitor), so the screen needs one round trip instead of two. For an expired or revoked account cookie nothing is created: `expired` is true, the cookie is cleared and `conversation` is null. The browser may send its stored language pair without first fetching the language list. If either code is not in the supported translation language list, both are replaced with the default EN-US / KO pair.
  * @summary Current identity plus a new conversation owned by it
  */
 export const StartAuthSessionBody = zod.object({

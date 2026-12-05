@@ -345,6 +345,9 @@ paths:
         to a cookie-less visitor), so the screen needs one round trip instead
         of two. For an expired or revoked account cookie nothing is created:
         `expired` is true, the cookie is cleared and `conversation` is null.
+        The browser may send its stored language pair without first fetching
+        the language list. If either code is not in the supported translation
+        language list, both are replaced with the default EN-US / KO pair.
       requestBody:
         required: true
         content:
@@ -359,7 +362,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthSession"
         "400":
-          description: Invalid language pair
+          description: Malformed request body
           content:
             application/json:
               schema:

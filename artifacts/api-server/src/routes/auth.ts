@@ -56,6 +56,7 @@ import {
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
 import { requireSameOrigin } from '../lib/origins';
 import { describeUserAgent } from '../lib/userAgent';
+import { LANGUAGES } from '../lib/deepl';
 
 const router: IRouter = Router();
 router.use('/auth', privateNoStore);
@@ -156,7 +157,19 @@ router.post('/auth/session', async (req, res): Promise<void> => {
   if (req.authExpired) {
     clearAuthCookie(res);
   } else {
-    const conv = await createOwnedConversation(req, res, parsed.data);
+    // Device preferences can outlive the supported language list. Validate
+    // locally so the browser need not fetch that list before its first lookup.
+    const pair = parsed.data;
+    const supported = (code: string) =>
+      LANGUAGES.some((language) => language.code === code);
+    const languages =
+      supported(pair.topLang) && supported(pair.bottomLang)
+        ? pair
+        : { topLang: 'EN-US', bottomLang: 'KO' };
+    const conv = await createOwnedConversation(req, res, {
+      ...pair,
+      ...languages,
+    });
     conversation = { ...conv, messages: [] };
   }
   res.json(await sessionBody(req, conversation));

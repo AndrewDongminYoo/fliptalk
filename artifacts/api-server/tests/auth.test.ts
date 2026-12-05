@@ -880,7 +880,7 @@ describe('ownership', () => {
   });
 
   test('starting a session creates the first conversation under the identity it reports', async () => {
-    const pair = { topLang: 'EN-US', bottomLang: 'KO' };
+    const pair = { topLang: 'EN-GB', bottomLang: 'JA' };
     const start = async (b: Browser) => {
       const r = await b.post('/api/auth/session', pair);
       assert.equal(r.status, 200);
@@ -892,7 +892,8 @@ describe('ownership', () => {
     const b = new Browser();
     const first = await start(b);
     assert.equal(first.body.user, null);
-    assert.equal(first.body.conversation.topLang, 'EN-US');
+    assert.equal(first.body.conversation.topLang, pair.topLang);
+    assert.equal(first.body.conversation.bottomLang, pair.bottomLang);
     assert.deepEqual(first.body.conversation.messages, []);
     assert.ok(b.jar.has('ft_sid'), 'guest cookie issued');
     const guestConv = first.body.conversation.id;
@@ -930,6 +931,8 @@ describe('ownership', () => {
       .where(eq(dbm.conversationsTable.id, accountConv));
     assert.equal(row!.userId, signedIn.body.user.id);
     assert.equal(row!.ownerId, null);
+    assert.equal(row!.topLang, pair.topLang);
+    assert.equal(row!.bottomLang, pair.bottomLang);
 
     // An expired account cookie creates nothing and never falls back to guest.
     await dbm.db
@@ -941,6 +944,38 @@ describe('ownership', () => {
     assert.equal(expired.body.user, null);
     assert.equal(expired.body.conversation, null);
     assert.equal(b.jar.has('__Host-ft_auth'), false);
+  });
+
+  test('stored language pairs use supported codes or fall back to the whole default pair', async () => {
+    const { LANGUAGES } = await import('../src/lib/deepl');
+    const b = new Browser();
+    for (const pair of [
+      ...LANGUAGES.map(({ code }) => ({ topLang: code, bottomLang: code })),
+      { topLang: 'removed-language', bottomLang: 'JA' },
+      { topLang: 'FR', bottomLang: 'unknown' },
+      { topLang: '', bottomLang: '' },
+      { topLang: 'en-us', bottomLang: 'ko' },
+      { topLang: 'EN', bottomLang: 'KO' },
+    ]) {
+      const r = await b.post('/api/auth/session', pair);
+      assert.equal(r.status, 200);
+      const c = r.body.conversation;
+      createdConvs.add(c.id);
+      const supported = (code: string) => LANGUAGES.some((l) => l.code === code);
+      const expected =
+        supported(pair.topLang) && supported(pair.bottomLang)
+          ? pair
+          : { topLang: 'EN-US', bottomLang: 'KO' };
+      assert.deepEqual(
+        { topLang: c.topLang, bottomLang: c.bottomLang },
+        expected,
+      );
+      assert.deepEqual(c.messages, []);
+      const saved = await b.json(`/api/conversations/${c.id}`);
+      assert.equal(saved.status, 200);
+      assert.equal(saved.body.topLang, expected.topLang);
+      assert.equal(saved.body.bottomLang, expected.bottomLang);
+    }
   });
 });
 
