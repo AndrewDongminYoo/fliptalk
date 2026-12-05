@@ -14,6 +14,7 @@
     "test:auth": "node --test --test-concurrency=1 tests/auth-flow.test.mjs",
     "test:history-search": "node --test tests/history-search.test.mjs",
     "test:history-scroll": "node --test tests/history-scroll.test.mjs",
+    "test:first-screen": "node --test tests/first-screen.test.mjs",
     "test:translation-check": "node --test tests/translation-check.test.mjs"
   },
   "devDependencies": {
