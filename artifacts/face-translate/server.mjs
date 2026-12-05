@@ -95,10 +95,60 @@ async function precompressed(file, headers) {
   return null;
 }
 
-export function createAppServer({ directory = publicDir } = {}) {
+function hostOnly(value) {
+  const h = value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, '');
+  return h.replace(/\/.*$/, '').replace(/:\d+$/, '');
+}
+
+/**
+ * In a published deployment with AUTH_PUBLIC_ORIGIN set, requests arriving on
+ * one of the deployment's other own domains (REPLIT_DOMAINS, e.g. the old
+ * replit.app address) are permanently redirected to the canonical origin.
+ * Hosts outside REPLIT_DOMAINS are never trusted as redirect sources.
+ */
+export function canonicalRedirect(req, env = process.env) {
+  if (env.REPLIT_DEPLOYMENT !== '1' || !env.AUTH_PUBLIC_ORIGIN) return null;
+  let canonical;
+  try {
+    const raw = env.AUTH_PUBLIC_ORIGIN.trim();
+    canonical = new URL(/^https?:\/\//.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+  const forwarded = req.headers['x-forwarded-host'];
+  const rawHost =
+    (typeof forwarded === 'string' && forwarded.split(',')[0]) ||
+    req.headers.host ||
+    '';
+  const host = hostOnly(rawHost);
+  if (!host || host === canonical.hostname) return null;
+  const own = (env.REPLIT_DOMAINS ?? '')
+    .split(',')
+    .map(hostOnly)
+    .filter(Boolean);
+  if (!own.includes(host)) return null;
+  const path = req.url?.startsWith('/') ? req.url : '/';
+  return `${canonical.origin}${path}`;
+}
+
+export function createAppServer({
+  directory = publicDir,
+  env = process.env,
+} = {}) {
   return createServer(async (req, res) => {
     // No APIs or device state are read by this public document server.
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    const target = canonicalRedirect(req, env);
+    if (target) {
+      res.writeHead(301, {
+        Location: target,
+        'Cache-Control': 'public, max-age=3600',
+      });
+      return res.end();
+    }
     const send = (status, body, type = 'text/html; charset=utf-8') => {
       res.writeHead(status, { 'Content-Type': type });
       res.end(req.method === 'HEAD' ? undefined : body);

@@ -107,7 +107,7 @@ function Router() {
         canonical.rel = 'canonical';
         document.head.append(canonical);
       }
-      canonical.href = 'https://flip-talk-translator.replit.app/';
+      canonical.href = 'https://flip-talk.donminzzi.kr/';
     } else {
       canonical?.remove();
     }

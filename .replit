@@ -120,3 +120,8 @@ expertMode = true
 [postMerge]
 path = "scripts/post-merge.sh"
 timeoutMs = 20000
+
+[userenv]
+
+[userenv.production]
+AUTH_PUBLIC_ORIGIN = "https://flip-talk.donminzzi.kr"

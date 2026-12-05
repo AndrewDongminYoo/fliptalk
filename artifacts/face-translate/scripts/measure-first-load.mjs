@@ -10,8 +10,7 @@ import { chromium } from '@playwright/test';
 
 const args = process.argv.slice(2);
 const url =
-  args.find((a) => !a.startsWith('--')) ??
-  'https://flip-talk-translator.replit.app/';
+  args.find((a) => !a.startsWith('--')) ?? 'https://flip-talk.donminzzi.kr/';
 const opt = (name, fallback) =>
   args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const runs = Number(opt('runs', '3'));

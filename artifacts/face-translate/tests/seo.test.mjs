@@ -7,7 +7,7 @@ import { createAppServer } from '../server.mjs';
 
 let server;
 let origin;
-const production = 'https://flip-talk-translator.replit.app';
+const production = 'https://flip-talk.donminzzi.kr';
 
 before(async () => {
   server = createAppServer();
@@ -145,21 +145,18 @@ test('only the public homepage, privacy policy and terms are listed for indexing
   assert.match(robots, /Disallow: \/account/);
   assert.match(
     robots,
-    /Sitemap: https:\/\/flip-talk-translator\.replit\.app\/sitemap\.xml/,
+    /Sitemap: https:\/\/flip-talk\.donminzzi\.kr\/sitemap\.xml/,
   );
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
   assert.equal((sitemap.match(/<loc>/g) ?? []).length, 3);
+  assert.match(sitemap, /<loc>https:\/\/flip-talk\.donminzzi\.kr\/<\/loc>/);
   assert.match(
     sitemap,
-    /<loc>https:\/\/flip-talk-translator\.replit\.app\/<\/loc>/,
+    /<loc>https:\/\/flip-talk\.donminzzi\.kr\/privacy<\/loc>/,
   );
   assert.match(
     sitemap,
-    /<loc>https:\/\/flip-talk-translator\.replit\.app\/privacy<\/loc>/,
-  );
-  assert.match(
-    sitemap,
-    /<loc>https:\/\/flip-talk-translator\.replit\.app\/terms<\/loc>/,
+    /<loc>https:\/\/flip-talk\.donminzzi\.kr\/terms<\/loc>/,
   );
 });
 
@@ -175,7 +172,7 @@ test('privacy policy is a standalone public page for the Google consent screen',
   assert.match(html, /Limited Use/);
   assert.match(
     html,
-    /rel="canonical"\s+href="https:\/\/flip-talk-translator\.replit\.app\/privacy"/,
+    /rel="canonical"\s+href="https:\/\/flip-talk\.donminzzi\.kr\/privacy"/,
   );
   assert.doesNotMatch(html, /<script/);
   // Only the clean URL is public; the file itself is not an alias.
@@ -206,7 +203,7 @@ test('terms of service is a standalone public page linked next to the privacy po
   assert.match(html, /<a href="\/privacy">/);
   assert.match(
     html,
-    /rel="canonical"\s+href="https:\/\/flip-talk-translator\.replit\.app\/terms"/,
+    /rel="canonical"\s+href="https:\/\/flip-talk\.donminzzi\.kr\/terms"/,
   );
   assert.doesNotMatch(html, /<script/);
   assert.equal((await fetch(`${origin}/terms.html`)).status, 404);
@@ -300,4 +297,63 @@ test('built scripts and styles are served with correct MIME types, and HEAD has 
   assert.equal((await fetch(origin, { method: 'POST' })).status, 405);
   assert.equal((await fetch(`${origin}/%00`)).status, 400);
   assert.equal((await fetch(`${origin}/%E0%A4%A`)).status, 400);
+});
+
+test('published site moves visitors from the old replit.app address to the custom domain', async () => {
+  const env = {
+    REPLIT_DEPLOYMENT: '1',
+    AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
+    REPLIT_DOMAINS: 'flip-talk-translator.replit.app,flip-talk.donminzzi.kr',
+  };
+  const published = createAppServer({ env });
+  await new Promise((resolve) => published.listen(0, '127.0.0.1', resolve));
+  const { port } = published.address();
+  const { request } = await import('node:http');
+  const getAs = (host, path) =>
+    new Promise((resolve, reject) => {
+      const req = request(
+        { host: '127.0.0.1', port, path, method: 'GET', headers: { host } },
+        (res) => {
+          res.resume();
+          resolve({ status: res.statusCode, location: res.headers.location });
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  try {
+    for (const path of ['/', '/history/12?view=all', '/privacy']) {
+      const res = await getAs('flip-talk-translator.replit.app', path);
+      assert.equal(res.status, 301, path);
+      assert.equal(res.location, `${production}${path}`);
+    }
+    // A path that looks like another host stays on the custom domain.
+    const sneaky = await getAs(
+      'flip-talk-translator.replit.app',
+      '//evil.example/',
+    );
+    assert.ok(sneaky.location.startsWith(`${production}/`));
+    // The custom domain itself and unknown hosts are served, never redirected.
+    for (const host of [
+      'flip-talk.donminzzi.kr',
+      'evil.example.com',
+      '127.0.0.1',
+    ]) {
+      assert.equal((await getAs(host, '/')).status, 200, host);
+    }
+  } finally {
+    await new Promise((resolve) => published.close(resolve));
+  }
+  // Development and task previews never redirect.
+  const { REPLIT_DEPLOYMENT: _, ...dev } = env;
+  const devServer = createAppServer({ env: dev });
+  await new Promise((resolve) => devServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const res = await fetch(`http://127.0.0.1:${devServer.address().port}/`, {
+      redirect: 'manual',
+    });
+    assert.equal(res.status, 200);
+  } finally {
+    await new Promise((resolve) => devServer.close(resolve));
+  }
 });

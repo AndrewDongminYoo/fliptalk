@@ -4,4 +4,4 @@ Disallow: /history
 Disallow: /account
 Disallow: /api/
 
-Sitemap: https://flip-talk-translator.replit.app/sitemap.xml
+Sitemap: https://flip-talk.donminzzi.kr/sitemap.xml

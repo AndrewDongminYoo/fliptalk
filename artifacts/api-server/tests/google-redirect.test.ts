@@ -166,6 +166,41 @@ describe('Google sign-in redirect URI', () => {
     }
   });
 
+  test('custom domain flip-talk.donminzzi.kr: signs in where it started; the old address hands off to it', async () => {
+    setDomainEnv({
+      AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
+      REPLIT_DEPLOYMENT: '1',
+      REPLIT_DOMAINS: 'flip-talk-translator.replit.app,flip-talk.donminzzi.kr',
+      REPLIT_DEV_DOMAIN: 'abc-123.picard.replit.dev',
+    });
+    // Started on the custom domain: no bounce, Google returns there.
+    const direct = await getAs(
+      'flip-talk.donminzzi.kr',
+      '/api/auth/google/start?returnTo=/history',
+    );
+    assert.equal(direct.status, 303);
+    assert.equal(
+      new URL(direct.location).searchParams.get('redirect_uri'),
+      'https://flip-talk.donminzzi.kr/api/auth/google/callback',
+    );
+    // Started on the old replit.app address: bounces to the custom domain.
+    const old = await getAs(
+      'flip-talk-translator.replit.app',
+      '/api/auth/google/start?returnTo=/history',
+    );
+    assert.equal(old.status, 303);
+    assert.equal(
+      old.location,
+      'https://flip-talk.donminzzi.kr/api/auth/google/start?returnTo=%2Fhistory',
+    );
+    await assertSendsToGoogle(
+      'flip-talk-translator.replit.app',
+      'https://flip-talk.donminzzi.kr',
+    );
+    const { allowedOrigins } = await import('../src/lib/origins');
+    assert.ok(allowedOrigins().has('https://flip-talk.donminzzi.kr'));
+  });
+
   test('the redirect URI never follows the request Host header', async () => {
     setDomainEnv({
       REPLIT_DEPLOYMENT: '1',
