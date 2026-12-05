@@ -37,6 +37,12 @@ export const conversationsTable = pgTable(
   (t) => [
     index('conversations_owner_idx').on(t.ownerId, t.updatedAt),
     index('conversations_user_idx').on(t.userId, t.updatedAt),
+    // Trigram index (pg_trgm) so history search's ILIKE '%q%' on titles can
+    // use an index instead of scanning every conversation.
+    index('conversations_title_trgm_idx').using(
+      'gin',
+      sql`${t.title} gin_trgm_ops`,
+    ),
     check(
       'conversations_single_owner_ck',
       sql`${t.ownerId} IS NULL OR ${t.userId} IS NULL`,
@@ -60,7 +66,19 @@ export const messagesTable = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index('messages_conversation_idx').on(t.conversationId, t.createdAt)],
+  (t) => [
+    index('messages_conversation_idx').on(t.conversationId, t.createdAt),
+    // Trigram indexes (pg_trgm) so history search's ILIKE '%q%' over message
+    // text can use an index instead of scanning every message the owner has.
+    index('messages_original_text_trgm_idx').using(
+      'gin',
+      sql`${t.originalText} gin_trgm_ops`,
+    ),
+    index('messages_translated_text_trgm_idx').using(
+      'gin',
+      sql`${t.translatedText} gin_trgm_ops`,
+    ),
+  ],
 );
 
 export type Conversation = typeof conversationsTable.$inferSelect;

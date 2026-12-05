@@ -11,7 +11,7 @@ Two people share one device lying between them; the screen is split top (rotated
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
+- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only; needs the `pg_trgm` extension first: `CREATE EXTENSION IF NOT EXISTS pg_trgm`, which the post-merge script runs)
 - Required env: `DATABASE_URL` — Postgres connection string
 
 ## Stack
