@@ -25,6 +25,11 @@ import { HalfPanel } from '@/components/half-panel';
 import { Transcript } from '@/components/transcript';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY as KEY, useAuth } from '@/lib/auth';
+import {
+  defaultLanguagePair,
+  readStoredLanguagePair,
+  storeLanguagePair,
+} from '@/lib/language-pair';
 
 export default function ConversationPage() {
   const qc = useQueryClient();
@@ -60,8 +65,8 @@ export default function ConversationPage() {
   const rolloverTargets = useRef(new Set<number>());
 
   const startNew = (
-    topLang = 'EN-US',
-    bottomLang = 'KO',
+    topLang: string,
+    bottomLang: string,
     trigger: 'auto' | 'button' = 'auto',
   ) => {
     if (creating.current) return;
@@ -90,10 +95,20 @@ export default function ConversationPage() {
     );
   };
 
+  // Starts a conversation with the last pair used on this device. A stored
+  // pair can only be trusted once the language list is known (if that list
+  // fails, its retry screen restarts this); without one the default pair is
+  // used right away so the first load is not delayed.
+  const startWithDefaultPair = () => {
+    if (readStoredLanguagePair() && !langs.data) return;
+    const pair = defaultLanguagePair(langs.data ?? []);
+    startNew(pair.topLang, pair.bottomLang);
+  };
+
   useEffect(() => {
-    if (!activeId || conv.isError) startNew();
+    if (!activeId || conv.isError) startWithDefaultPair();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, conv.isError]);
+  }, [activeId, conv.isError, langs.data, langs.isError]);
 
   const languages = langs.data ?? [];
   const c = conv.data;
@@ -101,6 +116,12 @@ export default function ConversationPage() {
   const topLang = findLang(c?.topLang);
   const bottomLang = findLang(c?.bottomLang);
   const messages = useMemo(() => c?.messages ?? [], [c]);
+
+  // Remember the pair in use so the next new conversation starts with it.
+  useEffect(() => {
+    if (c?.topLang && c?.bottomLang)
+      storeLanguagePair({ topLang: c.topLang, bottomLang: c.bottomLang });
+  }, [c?.topLang, c?.bottomLang]);
   const lastFrom = (s: 'top' | 'bottom') =>
     [...messages].reverse().find((m) => m.speaker === s) ?? null;
 
@@ -235,6 +256,39 @@ export default function ConversationPage() {
     };
 
   const ready = status.data?.configured !== false;
+
+  // A failed create (or language list) would otherwise leave the skeleton up
+  // until a reload: offer a retry instead.
+  const createFailed = !c && create.isError && !create.isPending;
+  const langsFailed = langs.isError && !langs.data && !langs.isFetching;
+  if (createFailed || langsFailed) {
+    const retry = () => {
+      if (langsFailed) void langs.refetch();
+      if (createFailed) startWithDefaultPair();
+    };
+    return (
+      <div className="h-[100dvh] grid place-items-center p-6">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <p
+            id="start-error"
+            role="alert"
+            className="font-display text-base text-foreground"
+          >
+            대화를 시작하지 못했어요. 연결을 확인하고 다시 시도해 주세요.
+          </p>
+          <button
+            type="button"
+            data-testid="button-retry-start"
+            aria-describedby="start-error"
+            onClick={retry}
+            className="min-h-11 px-5 rounded-full bg-primary text-primary-foreground font-display text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            다시 시도
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!c || langs.isLoading) {
     return (
