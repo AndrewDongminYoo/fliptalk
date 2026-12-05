@@ -69,15 +69,21 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
         ? `https://${process.env.REPLIT_DEV_DOMAIN}`
         : 'http://127.0.0.1:80');
     await page.goto(baseURL);
+    // The transcript opens from the menu behind the divider's handle.
+    await page.getByTestId('button-menu').click();
     const opener = page.getByRole('button', {
       name: '이번 대화 기록',
       exact: true,
     });
     await opener.waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), 'ko');
+    // Only the bottom (device owner's) side has a text field.
+    assert.ok(
+      await page
+        .getByTestId('input-draft-bottom')
+        .evaluate((element) => element.labels.length),
+    );
     for (const side of ['top', 'bottom']) {
-      const input = page.getByTestId(`input-draft-${side}`);
-      assert.ok(await input.evaluate((element) => element.labels.length));
       assert.ok(
         await page
           .getByTestId(`select-lang-${side}`)
@@ -111,8 +117,9 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
         .getByTestId('half-bottom')
         .evaluate((element) => !!element.closest('[aria-hidden="true"]')),
     );
+    // A visible control behind the dialog cannot take focus.
     await page
-      .getByTestId('input-draft-bottom')
+      .getByTestId('button-keyboard-bottom')
       .evaluate((element) => element.focus());
     assert.ok(
       await dialog.evaluate((element) =>
@@ -136,6 +143,8 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
     assert.ok(
       await opener.evaluate((element) => element === document.activeElement),
     );
+    await page.keyboard.press('Escape');
+    await page.getByTestId('button-keyboard-bottom').click();
     const input = page.getByTestId('input-draft-bottom');
     await input.focus();
     await page.keyboard.press('Shift+Tab');

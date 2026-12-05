@@ -279,7 +279,9 @@ test('sign-in errors are explained and guests keep working when Google is unavai
     assert.equal(await page.getByTestId('link-google-sign-in').count(), 0);
     // The translator still starts as a guest.
     await page.goto(baseURL);
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
+    // Account and history links are in the menu behind the divider's handle.
+    await page.getByTestId('button-menu').click();
     assert.equal(
       await page.getByTestId('link-account').getAttribute('aria-label'),
       '계정: 게스트로 사용 중',
@@ -348,7 +350,9 @@ test("a new visitor's first conversation comes with the session answer, and othe
     // appear, so the conversation came with the session answer.
     state.holdConversation = new Promise((r) => (release = r));
     await page.goto(baseURL);
-    await page.getByTestId('input-draft-bottom').waitFor({ timeout: 5_000 });
+    await page
+      .getByTestId('button-keyboard-bottom')
+      .waitFor({ timeout: 5_000 });
     assert.deepEqual(
       state.calls.filter((c) => c.includes('/api/auth/session')),
       ['POST /api/auth/session'],
@@ -363,7 +367,7 @@ test("a new visitor's first conversation comes with the session answer, and othe
     state.calls.length = 0;
     state.sessionUrls.length = 0;
     await page.reload();
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
     assert.deepEqual(state.sessionUrls, [`?conversationId=${remembered}`]);
     assert.ok(!state.calls.includes('POST /api/auth/session'));
     assert.ok(!state.calls.includes('POST /api/conversations'));
@@ -382,7 +386,7 @@ test('a returning visitor sees the remembered conversation from the session answ
   try {
     const id = server.add('guest:returning', null, '다시 만나서 반가워요');
     await page.goto(baseURL);
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
     await page.evaluate((id) => {
       localStorage.setItem('maju.activeConversationId', String(id));
     }, id);
@@ -420,14 +424,14 @@ test('a remembered conversation is discarded when the confirmed identity differs
   try {
     const aliceConv = server.add('user:7', null, '앨리스만 보는 대화');
     await page.goto(baseURL);
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
     await page.evaluate((id) => {
       localStorage.setItem('maju.activeConversationId', String(id));
     }, aliceConv);
     state.user = ALICE;
     state.calls.length = 0;
     await page.reload();
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
     // The server returned the conversation (Alice owns it), but it was
     // remembered under another identity, so the page starts a new one.
     assert.ok(state.calls.includes('POST /api/conversations'));
@@ -455,13 +459,14 @@ test('signing out clears account screens, cached history, drafts and remembered 
   const { context, page } = await newPage(server, state);
   try {
     await page.goto(baseURL);
+    await page.getByTestId('button-keyboard-bottom').click();
     const draft = page.getByTestId('input-draft-bottom');
-    await draft.waitFor();
     await draft.fill('계정 사용자의 초안');
     const accountConv = await page.evaluate(() =>
       localStorage.getItem('maju.activeConversationId'),
     );
     assert.ok(accountConv);
+    await page.getByTestId('button-menu').click();
     await page.getByTestId('link-history').click();
     await page.getByText('계정 전용 비밀 대화').waitFor();
     await page.goto(`${baseURL}/account`);
@@ -476,8 +481,9 @@ test('signing out clears account screens, cached history, drafts and remembered 
     );
     // Client-side navigation: cached account history must not reappear.
     await page.getByTestId('link-back').click();
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
     assert.equal(await page.getByTestId('input-draft-bottom').inputValue(), '');
+    await page.getByTestId('button-menu').click();
     await page.getByTestId('link-history').click();
     await page.getByTestId('text-history-owner').waitFor();
     await page
@@ -607,7 +613,7 @@ test('an offline first-time visitor is told the app could not connect, not about
     assert.doesNotMatch(text, /로그인|대화 기록/);
     state.sessionDown = false;
     await page.getByTestId('button-identity-retry').click();
-    await page.getByTestId('input-draft-bottom').waitFor();
+    await page.getByTestId('button-keyboard-bottom').waitFor();
   } finally {
     await context.close();
   }
@@ -653,6 +659,7 @@ test('a successful sign-out clears account data even if the follow-up session ch
     assert.equal(state.user, null);
     // Cached account history is gone in this tab too.
     await other.getByTestId('link-back').click();
+    await other.getByTestId('button-menu').click();
     await other.getByTestId('link-history').click();
     await other.getByTestId('text-history-owner').waitFor();
     assert.equal(

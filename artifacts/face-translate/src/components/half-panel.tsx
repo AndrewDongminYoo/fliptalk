@@ -1,15 +1,16 @@
 import { trackEvent } from '@/lib/analytics';
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   Mic,
   Square,
-  Check,
   X,
   AlertCircle,
   RotateCw,
   Plus,
-  Languages,
+  Keyboard,
+  Volume2,
 } from 'lucide-react';
 import { useCheckTranslation } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
@@ -65,6 +66,10 @@ export function HalfPanel(props: {
     input: 'voice' | 'typed',
   ) => Promise<void>;
   translationReady: boolean;
+  /** Share of the screen height; the half that is composing grows (#20). */
+  weight: number;
+  /** Tells the page whether this side is composing a message. */
+  onComposingChange: (composing: boolean) => void;
 }) {
   const { side, lang, otherLang, incoming, listeningSide, setListeningSide } =
     props;
@@ -89,19 +94,38 @@ export function HalfPanel(props: {
         box.scrollHeight - box.clientHeight,
       );
     let following = true;
+    // Only scrolling right after the reader's own input counts as reading
+    // earlier messages; the browser also scrolls when content or the area
+    // changes size, and that must not stop the alignment.
+    let userInputAt = 0;
+    const onUserInput = () => {
+      userInputAt = Date.now();
+    };
     const align = () => {
       if (following) box.scrollTop = target();
     };
     const onScroll = () => {
+      if (Date.now() - userInputAt > 1000) return;
       following = Math.abs(box.scrollTop - target()) <= 2;
     };
     align();
+    // pointerdown covers dragging the scrollbar.
+    const inputEvents = [
+      'wheel',
+      'touchmove',
+      'keydown',
+      'pointerdown',
+    ] as const;
+    for (const type of inputEvents)
+      box.addEventListener(type, onUserInput, { passive: true });
     box.addEventListener('scroll', onScroll, { passive: true });
     const observer = new ResizeObserver(align);
     observer.observe(box);
     if (box.firstElementChild) observer.observe(box.firstElementChild);
     return () => {
       observer.disconnect();
+      for (const type of inputEvents)
+        box.removeEventListener(type, onUserInput);
       box.removeEventListener('scroll', onScroll);
     };
   }, [latestId]);
@@ -133,6 +157,8 @@ export function HalfPanel(props: {
   const recRef = useRef<Rec | null>(null);
   const usedVoice = useRef(false);
   const SR = getSR();
+  // The text field opens from the keyboard button (#20).
+  const [typingOpen, setTypingOpen] = useState(false);
   const listening = listeningSide === side;
 
   const trimmed = draft.trim();
@@ -191,13 +217,7 @@ export function HalfPanel(props: {
   runCheckRef.current = runCheck;
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  // On phones the field is one line tall; while dictating, keep the newest
-  // recognised words in view instead of the first line.
   const draftFieldRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const field = draftFieldRef.current;
-    if (listening && field) field.scrollTop = field.scrollHeight;
-  }, [draft, listening]);
   const checkedForRef = useRef<string | null>(null);
   checkedForRef.current = checked?.forText ?? null;
 
@@ -326,6 +346,7 @@ export function HalfPanel(props: {
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
+      setTypingOpen(false);
       setChecked(null);
     } catch (e) {
       const full = (e as { status?: number })?.status === 409;
@@ -353,6 +374,7 @@ export function HalfPanel(props: {
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
+      setTypingOpen(false);
       setChecked(null);
       setErr(null);
     } catch {
@@ -370,8 +392,10 @@ export function HalfPanel(props: {
     reqId.current++;
     setChecking(false);
     setMicTakenOver(false);
-    setMicIssue(null);
+    // A denied permission stays: it keeps the keyboard on the top side.
+    setMicIssue((issue) => (issue === 'blocked' ? issue : null));
     setDraft('');
+    setTypingOpen(false);
     setChecked(null);
     setErr(null);
   };
@@ -401,20 +425,65 @@ export function HalfPanel(props: {
     setDraft(value);
   };
 
+  // The keyboard belongs to the device owner's (bottom) side. The top side
+  // gets it only when it cannot speak, so it can still answer (#20, #19).
+  const keyboardAllowed = !isTop || !SR || micIssue === 'blocked';
+  const composing =
+    listening || typingOpen || !!trimmed || checking || err !== null;
+  const onComposingChange = useRef(props.onComposingChange);
+  onComposingChange.current = props.onComposingChange;
+  useEffect(() => {
+    onComposingChange.current(composing);
+  }, [composing]);
+
+  /** Opens the text field, focused inside the tap so iOS shows the keyboard. */
+  const openKeyboard = () => {
+    stopOwnMicQuietly();
+    setMicTakenOver(false);
+    flushSync(() => setTypingOpen(true));
+    const field = draftFieldRef.current;
+    if (field) {
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
+  };
+
+  const latest = incoming.at(-1) ?? null;
+  const canPlay =
+    typeof window !== 'undefined' && 'speechSynthesis' in window && !!latest;
+  /** Reads the newest received translation aloud (a first signal for #18). */
+  const play = () => {
+    if (!latest || !canPlay) return;
+    const utterance = new SpeechSynthesisUtterance(latest.translatedText);
+    // The voice follows the language the message was translated into, even
+    // if this side's language was changed since.
+    utterance.lang =
+      props.languages.find((l) => l.code === latest.targetLang)?.speechLocale ??
+      languageTag(latest.targetLang);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    trackEvent('translation_played', { side, language: latest.targetLang });
+  };
+
+  // A shrunken half (the other side is composing or just received) shows
+  // the partner's newest message smaller and without its original text.
+  const compact = props.weight < 1;
   const acc = isTop ? '--top' : '--bottom';
   const accSoft = isTop ? '--top-soft' : '--bottom-soft';
 
   return (
     <section
       data-testid={`half-${side}`}
+      data-composing={composing ? 'true' : 'false'}
       lang={languageTag(lang?.code)}
       style={{
         ['--acc' as string]: `var(${acc})`,
         ['--acc-soft' as string]: `var(${accSoft})`,
         ['--acc-active' as string]: `var(${acc}-active)`,
+        flexGrow: props.weight,
       }}
       className={cn(
-        'relative flex-1 min-h-0 flex flex-col px-5 sm:px-10 pt-4 pb-4 gap-3 max-sm:px-4 max-sm:pt-2 max-sm:pb-2 max-sm:gap-2 overflow-hidden bg-background text-foreground',
+        'relative basis-0 shrink min-h-0 flex flex-col px-4 sm:px-10 pt-3 pb-3 sm:pt-4 sm:pb-4 gap-2 overflow-hidden bg-background text-foreground transition-[flex-grow] duration-300 ease-out motion-reduce:transition-none',
         isTop && 'rotate-180',
       )}
     >
@@ -422,35 +491,63 @@ export function HalfPanel(props: {
         lang={uiLang}
         className="shrink-0 flex items-center justify-between gap-3"
       >
-        <span className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground max-sm:hidden">
-          <span className="size-2 rounded-full bg-[hsl(var(--acc))]" />
-          {L.theySaid}
-        </span>
-        <div className="flex flex-col items-end gap-1">
-          <label
-            htmlFor={`language-${side}`}
-            className="text-xs font-medium text-muted-foreground max-sm:sr-only"
+        <label htmlFor={`language-${side}`} className="sr-only">
+          {L.language}
+        </label>
+        <select
+          id={`language-${side}`}
+          lang={languageTag(lang?.code)}
+          data-testid={`select-lang-${side}`}
+          value={lang?.code ?? ''}
+          onChange={(e) => props.onLangChange(e.target.value)}
+          className="h-11 max-w-[65%] rounded-full pl-4 pr-2 text-sm font-semibold bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
+        >
+          {props.languages.map((l) => (
+            <option key={l.code} value={l.code} lang={languageTag(l.code)}>
+              {l.nativeName}
+            </option>
+          ))}
+        </select>
+        {canPlay && !composing && (
+          <button
+            type="button"
+            data-testid={`button-play-${side}`}
+            onClick={play}
+            aria-label={L.play}
+            className="size-11 grid place-items-center rounded-full text-muted-foreground hover:bg-muted"
           >
-            {L.language} · {isTop ? '1' : '2'}
-          </label>
-          <select
-            id={`language-${side}`}
-            lang={languageTag(lang?.code)}
-            data-testid={`select-lang-${side}`}
-            value={lang?.code ?? ''}
-            onChange={(e) => props.onLangChange(e.target.value)}
-            className="h-11 rounded-full px-4 text-base font-medium bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
-          >
-            {props.languages.map((l) => (
-              <option key={l.code} value={l.code} lang={languageTag(l.code)}>
-                {l.nativeName}
-              </option>
-            ))}
-          </select>
-        </div>
+            <Volume2 className="size-5" />
+          </button>
+        )}
       </header>
 
-      {/* OUTPUT */}
+      {(!SR || micIssue || (micTakenOver && !listening)) && (
+        <div lang={uiLang} className="shrink-0 flex flex-col gap-1">
+          {!SR && <p className="text-sm text-muted-foreground">{L.noSpeech}</p>}
+          {micIssue && !listening && (
+            <p
+              role="alert"
+              data-testid={`text-mic-${micIssue}-${side}`}
+              className="flex items-start gap-2 text-sm"
+            >
+              <AlertCircle className="size-4 mt-0.5 shrink-0" />
+              <span>{micIssue === 'blocked' ? L.micBlocked : L.micFailed}</span>
+            </p>
+          )}
+          {micTakenOver && !listening && (
+            <p
+              role="status"
+              data-testid={`text-mic-taken-over-${side}`}
+              className="text-sm text-muted-foreground"
+            >
+              {L.micTakenOver}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* OUTPUT: the partner's messages, or this side's message while it is
+          being composed. Only this area shrinks, so the controls stay. */}
       <div
         ref={outputRef}
         className="relative flex-1 min-h-0 overflow-y-auto flex flex-col"
@@ -458,195 +555,229 @@ export function HalfPanel(props: {
         {/* my-auto centres short content and still lets tall content scroll
             from its top, which justify-center would cut off. */}
         <div className="my-auto">
-          {incoming.map((m) => {
-            const isLatest = m.id === latestId;
-            // One element per message, so a message that stops being the
-            // newest only changes style instead of animating out and back in.
-            return (
-              <motion.div
-                key={m.id}
-                ref={isLatest ? latestRef : undefined}
-                initial={{ opacity: 0, y: -40 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
-                className={isLatest ? undefined : 'mb-3'}
-              >
-                <p
-                  lang={languageTag(m.targetLang)}
-                  data-testid={
-                    isLatest ? `text-output-${side}` : `text-earlier-${side}`
-                  }
-                  className={
-                    isLatest
-                      ? 'font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold'
-                      : 'font-display text-xl leading-snug text-muted-foreground'
-                  }
+          {!composing &&
+            incoming.map((m) => {
+              const isLatest = m.id === latestId;
+              // One element per message, so a message that stops being the
+              // newest only changes style instead of animating out and back in.
+              return (
+                <motion.div
+                  key={m.id}
+                  ref={isLatest ? latestRef : undefined}
+                  initial={{ opacity: 0, y: -40 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.55, ease: [0.2, 0.7, 0.2, 1] }}
+                  className={isLatest ? undefined : 'mb-3'}
                 >
-                  {m.translatedText}
-                </p>
-                {isLatest && (
                   <p
-                    lang={languageTag(m.sourceLang)}
-                    className="mt-3 text-base text-muted-foreground"
+                    lang={languageTag(m.targetLang)}
+                    data-testid={
+                      isLatest ? `text-output-${side}` : `text-earlier-${side}`
+                    }
+                    className={
+                      !isLatest
+                        ? 'font-display text-xl leading-snug text-muted-foreground break-keep'
+                        : compact
+                          ? 'font-display text-xl sm:text-2xl leading-snug font-semibold break-keep'
+                          : 'font-display text-[clamp(2rem,7vw,3.75rem)] leading-[1.2] font-semibold break-keep'
+                    }
                   >
-                    {m.originalText}
+                    {m.translatedText}
                   </p>
-                )}
-              </motion.div>
-            );
-          })}
-          {incoming.length === 0 && (
+                  {isLatest && !compact && (
+                    <p
+                      lang={languageTag(m.sourceLang)}
+                      className="mt-3 text-base text-muted-foreground"
+                    >
+                      {m.originalText}
+                    </p>
+                  )}
+                </motion.div>
+              );
+            })}
+          {!composing && incoming.length === 0 && (
             <motion.p
               lang={uiLang}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="text-xl max-w-sm leading-relaxed text-muted-foreground"
+              className="text-xl max-w-sm leading-relaxed text-muted-foreground break-keep"
             >
               {L.waiting}
             </motion.p>
           )}
+
+          {composing && latest && (
+            <p
+              lang={languageTag(latest.targetLang)}
+              data-testid={`text-context-${side}`}
+              className="mb-3 text-sm text-muted-foreground truncate"
+            >
+              {latest.translatedText}
+            </p>
+          )}
+          {composing && listening && !typingOpen && (
+            <div lang={uiLang}>
+              <p className="text-sm font-semibold text-muted-foreground">
+                {L.listening}…
+              </p>
+              <p
+                lang={languageTag(lang?.code)}
+                data-testid={`text-dictation-${side}`}
+                className="mt-1 font-display text-2xl font-semibold leading-snug break-keep"
+              >
+                {draft}
+              </p>
+            </div>
+          )}
+          {/* The field stays mounted while the keyboard is allowed, so the
+              keyboard button can focus it inside the tap. */}
+          {keyboardAllowed && (
+            <div className={typingOpen ? undefined : 'hidden'}>
+              <label htmlFor={`draft-${side}`} className="sr-only">
+                {L.message}
+              </label>
+              <textarea
+                ref={draftFieldRef}
+                id={`draft-${side}`}
+                lang={languageTag(lang?.code)}
+                data-testid={`input-draft-${side}`}
+                value={draft}
+                onChange={(e) => onDraftChange(e.target.value)}
+                placeholder={L.placeholder}
+                rows={2}
+                className="w-full resize-none rounded-2xl border-2 border-foreground/80 bg-card px-3 py-2 text-lg sm:text-xl leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground placeholder:text-muted-foreground"
+              />
+            </div>
+          )}
+          {composing && !listening && !typingOpen && trimmed && (
+            <p
+              lang={languageTag(lang?.code)}
+              data-testid={`text-draft-${side}`}
+              className="text-base text-muted-foreground break-keep"
+            >
+              {draft}
+            </p>
+          )}
+          {trimmed && (checking || upToDate || err) && (
+            <div className="mt-3 rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3">
+              {err === 'full' ? (
+                <div
+                  lang={uiLang}
+                  role="alert"
+                  data-testid={`alert-full-${side}`}
+                  className="flex flex-col items-start gap-2 text-sm"
+                >
+                  <span className="flex items-start gap-2">
+                    <AlertCircle className="size-4 mt-0.5 shrink-0" />
+                    <span>{L.conversationFull}</span>
+                  </span>
+                  <button
+                    data-testid={`button-send-new-conversation-${side}`}
+                    onClick={sendInNew}
+                    disabled={sending}
+                    className="h-11 px-4 rounded-full bg-foreground text-background inline-flex items-center gap-2 font-semibold disabled:opacity-40"
+                  >
+                    <Plus className="size-4" />
+                    {L.startNewAndSend}
+                  </button>
+                </div>
+              ) : err ? (
+                <div
+                  lang={uiLang}
+                  role="alert"
+                  data-testid={`alert-error-${side}`}
+                  data-error={err}
+                  className="flex flex-wrap items-center gap-2 text-sm"
+                >
+                  <AlertCircle className="size-4" />
+                  <span>
+                    {err === 'key'
+                      ? L.keyMissing
+                      : err === 'rate'
+                        ? L.rateLimited
+                        : err === 'save'
+                          ? L.saveFailed
+                          : L.serverFailed}
+                  </span>
+                  {(err === 'save' || err === 'fail') && (
+                    <button
+                      data-testid={`button-retry-${side}`}
+                      onClick={retry}
+                      className="h-11 px-3 rounded-full bg-card inline-flex items-center gap-1"
+                    >
+                      <RotateCw className="size-3.5" />
+                      {L.retry}
+                    </button>
+                  )}
+                </div>
+              ) : upToDate && checked ? (
+                <>
+                  <div
+                    lang={uiLang}
+                    className="text-xs font-semibold text-muted-foreground"
+                  >
+                    {L.understood}
+                  </div>
+                  <p
+                    lang={languageTag(lang?.code)}
+                    data-testid={`text-back-translation-${side}`}
+                    className="mt-1 font-display text-2xl font-bold leading-snug break-keep"
+                  >
+                    {checked.back}
+                  </p>
+                </>
+              ) : (
+                <p
+                  lang={uiLang}
+                  data-testid={`text-checking-${side}`}
+                  className="text-lg"
+                >
+                  {L.translating + '...'}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* INPUT: when the half is short, only the check result shrinks (and
-          scrolls inside), so the text field and the buttons stay on screen. */}
-      <div
-        lang={uiLang}
-        className="min-h-0 rounded-3xl bg-card p-4 flex flex-col gap-3 max-sm:p-3 max-sm:gap-2 shadow-[0_1px_3px_hsl(215_25%_15%/0.06)]"
-      >
-        {!SR && <p className="text-sm text-muted-foreground">{L.noSpeech}</p>}
-        <label
-          htmlFor={`draft-${side}`}
-          className="text-sm font-medium text-muted-foreground max-sm:sr-only"
-        >
-          {L.message} · {isTop ? '1' : '2'}
-        </label>
-        <textarea
-          ref={draftFieldRef}
-          id={`draft-${side}`}
-          lang={languageTag(lang?.code)}
-          data-testid={`input-draft-${side}`}
-          value={draft}
-          onChange={(e) => onDraftChange(e.target.value)}
-          placeholder={listening ? L.listening + '...' : L.placeholder}
-          rows={2}
-          className="shrink-0 w-full max-sm:h-7 max-sm:text-base max-sm:[scrollbar-width:none] resize-none rounded-md bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground text-xl leading-snug placeholder:text-muted-foreground"
-        />
-        {micIssue && !listening && (
-          <p
-            role="alert"
-            data-testid={`text-mic-${micIssue}-${side}`}
-            className="flex items-start gap-2 text-sm"
-          >
-            <AlertCircle className="size-4 mt-0.5 shrink-0" />
-            <span>{micIssue === 'blocked' ? L.micBlocked : L.micFailed}</span>
-          </p>
-        )}
-        {micTakenOver && !listening && (
-          <p
-            role="status"
-            data-testid={`text-mic-taken-over-${side}`}
-            className="text-sm text-muted-foreground"
-          >
-            {L.micTakenOver}
-          </p>
-        )}
-        {trimmed && (checking || upToDate || err) && (
-          <div className="min-h-0 overflow-y-auto rounded-2xl bg-[hsl(var(--acc-soft))] px-4 py-3 max-sm:px-3 max-sm:py-2">
-            {err === 'full' ? (
-              <div
-                lang={uiLang}
-                role="alert"
-                data-testid={`alert-full-${side}`}
-                className="flex flex-col items-start gap-2 text-sm mt-1"
-              >
-                <span className="flex items-start gap-2">
-                  <AlertCircle className="size-4 mt-0.5 shrink-0" />
-                  <span>{L.conversationFull}</span>
-                </span>
-                <button
-                  data-testid={`button-send-new-conversation-${side}`}
-                  onClick={sendInNew}
-                  disabled={sending}
-                  className="h-11 px-4 rounded-full bg-foreground text-background inline-flex items-center gap-2 font-semibold disabled:opacity-40"
-                >
-                  <Plus className="size-4" />
-                  {L.startNewAndSend}
-                </button>
-              </div>
-            ) : err ? (
-              <div
-                lang={uiLang}
-                role="alert"
-                data-testid={`alert-error-${side}`}
-                data-error={err}
-                className="flex flex-wrap items-center gap-2 text-sm mt-1"
-              >
-                <AlertCircle className="size-4" />
-                <span>
-                  {err === 'key'
-                    ? L.keyMissing
-                    : err === 'rate'
-                      ? L.rateLimited
-                      : err === 'save'
-                        ? L.saveFailed
-                        : L.serverFailed}
-                </span>
-                {(err === 'save' || err === 'fail') && (
-                  <button
-                    data-testid={`button-retry-${side}`}
-                    onClick={retry}
-                    className="h-9 px-3 rounded-full bg-card inline-flex items-center gap-1"
-                  >
-                    <RotateCw className="size-3.5" />
-                    {L.retry}
-                  </button>
-                )}
-              </div>
-            ) : upToDate && checked ? (
-              <>
-                <div className="text-xs font-medium text-muted-foreground">
-                  {L.understood}
-                </div>
-                <p
-                  lang={languageTag(lang?.code)}
-                  data-testid={`text-back-translation-${side}`}
-                  className="mt-1 text-lg"
-                >
-                  {checked.back}
-                </p>
-                <div className="mt-3 max-sm:mt-1.5 text-xs font-medium text-muted-foreground">
-                  {L.preview}
-                </div>
-                <p
-                  lang={languageTag(checked.targetLang)}
-                  data-testid={`text-preview-${side}`}
-                  className="mt-1 text-sm text-muted-foreground"
-                >
-                  {checked.text}
-                </p>
-              </>
-            ) : (
-              <p
-                lang={uiLang}
-                data-testid={`text-checking-${side}`}
-                className="text-lg"
-              >
-                {L.translating + '...'}
-              </p>
-            )}
-          </div>
-        )}
-        <div className="shrink-0 flex items-center gap-2">
+      {/* CONTROLS: keyboard and clear, the microphone in the middle, and one
+          primary button that checks first and then sends. */}
+      <div lang={uiLang} className="shrink-0 grid grid-cols-3 items-center">
+        <div className="flex items-center gap-1">
+          {keyboardAllowed && !typingOpen && (
+            <button
+              type="button"
+              data-testid={`button-keyboard-${side}`}
+              onClick={openKeyboard}
+              aria-label={L.keyboard}
+              className="size-11 grid place-items-center rounded-full bg-muted text-foreground"
+            >
+              <Keyboard className="size-5" />
+            </button>
+          )}
+          {(typingOpen || !!draft) && (
+            <button
+              type="button"
+              data-testid={`button-clear-${side}`}
+              onClick={clear}
+              aria-label={L.clear}
+              className="size-11 grid place-items-center rounded-full text-muted-foreground"
+            >
+              <X className="size-5" />
+            </button>
+          )}
+        </div>
+        <div className="flex justify-center">
           {SR && (
             <button
+              type="button"
               data-testid={`button-mic-${side}`}
               onClick={() =>
                 listening ? setListeningSide(null) : startListening()
               }
               aria-label={listening ? L.stop : L.speak}
               className={cn(
-                'relative shrink-0 whitespace-nowrap h-14 max-sm:h-12 pl-4 pr-4 rounded-full inline-flex items-center gap-2 font-semibold transition-transform active:scale-95',
+                'relative size-16 shrink-0 rounded-full grid place-items-center transition-transform active:scale-95',
                 listening
                   ? 'bg-[hsl(var(--acc-active))] text-white'
                   : 'bg-[hsl(var(--acc-soft))] text-foreground',
@@ -658,50 +789,39 @@ export function HalfPanel(props: {
                   <span className="mic-ring d2 absolute inset-0 rounded-full bg-[hsl(var(--acc))]" />
                 </>
               )}
-              <span className="relative inline-flex items-center gap-2">
+              <span className="relative">
                 {listening ? (
-                  <Square className="size-4 fill-current" />
+                  <Square className="size-5 fill-current" />
                 ) : (
-                  <Mic className="size-5" />
+                  <Mic className="size-7" />
                 )}
-                {/* Icon only on phones, like the clear button, so the longest
-                    check label fits; the name stays in aria-label. */}
-                <span className="max-sm:hidden">
-                  {listening ? L.stop : L.speak}
-                </span>
               </span>
             </button>
           )}
-          <div className="flex-1" />
-          <button
-            data-testid={`button-clear-${side}`}
-            onClick={clear}
-            disabled={!draft}
-            aria-label={L.clear}
-            className="h-12 min-w-12 max-sm:h-11 max-sm:min-w-11 justify-center px-2 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-1 text-sm text-muted-foreground disabled:opacity-30"
-          >
-            <X className="size-4" />{' '}
-            <span className="max-sm:hidden">{L.clear}</span>
-          </button>
-          {upToDate ? (
-            <button
-              data-testid={`button-approve-${side}`}
-              onClick={primary}
-              disabled={!canSend}
-              className="h-14 max-sm:h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
-            >
-              <Check className="size-5" /> {L.approve}
-            </button>
-          ) : (
-            <button
-              data-testid={`button-check-${side}`}
-              onClick={primary}
-              disabled={!canCheck}
-              className="h-14 max-sm:h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center gap-2 text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
-            >
-              <Languages className="size-5" /> {L.check}
-            </button>
-          )}
+        </div>
+        <div className="flex justify-end">
+          {(trimmed || typingOpen || checking) &&
+            (upToDate ? (
+              <button
+                type="button"
+                data-testid={`button-approve-${side}`}
+                onClick={primary}
+                disabled={!canSend}
+                className="h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+              >
+                {L.approve}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid={`button-check-${side}`}
+                onClick={primary}
+                disabled={!canCheck}
+                className="h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
+              >
+                {L.check}
+              </button>
+            ))}
         </div>
       </div>
     </section>

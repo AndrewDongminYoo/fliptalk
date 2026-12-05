@@ -70,9 +70,9 @@ test(
 
     async function expectConversationScreen() {
       // The composer is only mounted once real conversation data is present.
-      await expect(page.getByTestId('input-draft-top')).toBeVisible();
-      await expect(page.getByTestId('input-draft-bottom')).toBeVisible();
-      await expect(page.getByTestId('input-draft-bottom')).toBeEnabled();
+      await expect(page.getByTestId('select-lang-top')).toBeVisible();
+      await expect(page.getByTestId('button-keyboard-bottom')).toBeVisible();
+      await expect(page.getByTestId('button-keyboard-bottom')).toBeEnabled();
       // Include mount effects and trailing requests, not just the first paint.
       await page.waitForLoadState('networkidle');
     }

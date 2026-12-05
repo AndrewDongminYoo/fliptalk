@@ -151,6 +151,14 @@ async function openApp({
       });
       return;
     }
+    if (path === '/api/conversations/123' && method === 'PATCH') {
+      // Changing a side's language updates the conversation.
+      const body = req.postDataJSON();
+      if (body.topLang) topLang = body.topLang;
+      if (body.bottomLang) state.bottomLang = body.bottomLang;
+      await route.fulfill({ json: {} });
+      return;
+    }
     const responses = {
       '/api/auth/session': {
         authenticated: false,
@@ -166,7 +174,7 @@ async function openApp({
         id: 123,
         title: null,
         topLang,
-        bottomLang: 'KO',
+        bottomLang: state.bottomLang ?? 'KO',
         createdAt: '2026-12-05T09:00:00Z',
         updatedAt: '2026-12-05T09:00:00Z',
         messages: [
@@ -185,8 +193,23 @@ async function openApp({
   });
 
   await page.goto(baseURL);
-  await page.getByTestId('input-draft-bottom').waitFor();
+  await page.getByTestId('button-keyboard-bottom').waitFor();
   return { browser, page, state, errors };
+}
+
+/** Opens the keyboard on `side` when the field is closed, and types `text`. */
+async function typeDraft(page, side, text) {
+  const field = page.getByTestId(`input-draft-${side}`);
+  if (!(await field.isVisible()))
+    await page.getByTestId(`button-keyboard-${side}`).click();
+  await field.fill(text);
+}
+
+/** Dictates `text` on `side` and stops the microphone, which checks it. */
+async function speakDraft(page, side, text) {
+  await page.getByTestId(`button-mic-${side}`).click();
+  await page.evaluate((t) => window.__speak(t), text);
+  await page.getByTestId(`button-mic-${side}`).click();
 }
 
 /** Waits until the draft of `side` shows `value` (React renders asynchronously). */
@@ -201,6 +224,7 @@ function waitForDraft(page, side, value) {
 test('a typed draft is translated only when checked, and the checked text is sent', async () => {
   const { browser, page, state, errors } = await openApp();
   try {
+    await page.getByTestId('button-keyboard-bottom').click();
     const input = page.getByTestId('input-draft-bottom');
     await input.fill('차 좀 빼 주세요');
     // No live translation while typing.
@@ -263,16 +287,19 @@ test('stopping the microphone checks the dictated draft once', async () => {
   }
 });
 
-test('typing while listening stops dictation and ignores late speech results', async () => {
+test('opening the keyboard while listening stops dictation and ignores late speech results', async () => {
   const { browser, page, state, errors } = await openApp();
   try {
     const mic = page.getByTestId('button-mic-bottom');
     await mic.click();
     await page.evaluate(() => window.__speak('안녕하세'));
     await waitForDraft(page, 'bottom', '안녕하세');
-    const input = page.getByTestId('input-draft-bottom');
-    await input.fill('안녕하세요, 반갑습니다');
+    // Opening the keyboard stops dictation; the dictated text is kept.
+    await page.getByTestId('button-keyboard-bottom').click();
     assert.equal(await mic.getAttribute('aria-label'), '말하기');
+    const input = page.getByTestId('input-draft-bottom');
+    assert.equal(await input.inputValue(), '안녕하세');
+    await input.fill('안녕하세요, 반갑습니다');
     await page.evaluate(() => window.__speak('안녕하세요 늦은 결과'));
     // Editing by hand stops dictation without an automatic check.
     await page.waitForTimeout(300);
@@ -332,7 +359,8 @@ test("a blocked microphone is explained in that side's language", async () => {
     );
     assert.equal(await page.getByTestId('text-mic-blocked-bottom').count(), 0);
     // Typing still works.
-    await page.getByTestId('input-draft-top').fill('Hello');
+    // The top side has no keyboard, except when it cannot speak.
+    await typeDraft(page, 'top', 'Hello');
     await page.getByTestId('button-check-top').click();
     await page.getByTestId('text-back-translation-top').waitFor();
     assert.deepEqual(errors, []);
@@ -405,8 +433,7 @@ test('a rate-limited check asks to wait, without an immediate retry', async () =
     failures: { check: [429] },
   });
   try {
-    await page.getByTestId('input-draft-top').fill('Hello');
-    await page.getByTestId('button-check-top').click();
+    await speakDraft(page, 'top', 'Hello');
     const alert = page.getByTestId('alert-error-top');
     await alert.waitFor();
     assert.equal(await alert.getAttribute('data-error'), 'rate');
@@ -424,8 +451,7 @@ test("server errors and the retry button use the side's language", async () => {
     failures: { check: [500] },
   });
   try {
-    await page.getByTestId('input-draft-top').fill('Hello');
-    await page.getByTestId('button-check-top').click();
+    await speakDraft(page, 'top', 'Hello');
     const alert = page.getByTestId('alert-error-top');
     await alert.waitFor();
     assert.equal(await alert.getAttribute('data-error'), 'fail');
@@ -446,7 +472,7 @@ test('retry after a failed save saves again instead of translating again', async
     failures: { save: [500] },
   });
   try {
-    await page.getByTestId('input-draft-bottom').fill('안녕하세요');
+    await typeDraft(page, 'bottom', '안녕하세요');
     await page.getByTestId('button-check-bottom').click();
     await page.getByTestId('button-approve-bottom').click();
     const alert = page.getByTestId('alert-error-bottom');
@@ -559,7 +585,7 @@ test("each half shows the partner's recent messages, newest last (issue #13)", a
 
     // Two messages sent in a row from the bottom both reach the top half.
     for (const text of ['첫 번째', '두 번째']) {
-      await page.getByTestId('input-draft-bottom').fill(text);
+      await typeDraft(page, 'bottom', text);
       await page.getByTestId('button-check-bottom').click();
       await page.getByTestId('button-approve-bottom').click();
       await waitForDraft(page, 'bottom', '');
@@ -619,13 +645,14 @@ test('the newest translation stays in view when earlier messages overflow (issue
     // A tablet makes long earlier messages overflow while the newest still
     // fits; phone sizes are covered by the issue #17 tests below.
     viewport: { width: 768, height: 1024 },
+    // The top side spoke last, so the bottom half (which received) is large.
     messages: [
-      fromTop(1, long(1)),
-      fromTop(2, long(2)),
-      fromTop(3, 'newest from top'),
-      fromBottom(4, long(4)),
-      fromBottom(5, long(5)),
-      fromBottom(6, 'newest from bottom'),
+      fromBottom(1, long(1)),
+      fromBottom(2, long(2)),
+      fromBottom(3, 'newest from bottom'),
+      fromTop(4, long(4)),
+      fromTop(5, long(5)),
+      fromTop(6, 'newest from top'),
     ],
   });
   try {
@@ -633,36 +660,46 @@ test('the newest translation stays in view when earlier messages overflow (issue
     await page.waitForTimeout(700);
     for (const side of ['top', 'bottom']) {
       const g = await outputGeometry(page, side);
-      assert.ok(g.scrollTop > 0, `${side} area overflows and was scrolled`);
       assert.ok(g.latestInView, `${side} newest in view on load`);
     }
+    // The small top half overflows and was scrolled to its newest message.
+    assert.ok(
+      (await outputGeometry(page, 'top')).scrollTop > 0,
+      'top scrolled',
+    );
 
-    // Opening the check panel shrinks the bottom area; the newest message
-    // that was in view is aligned again.
+    // The top side starts speaking, so the bottom half shrinks; the newest
+    // message that was in view is aligned again.
     const before = await outputGeometry(page, 'bottom');
-    await page.getByTestId('input-draft-bottom').fill('하나');
-    await page.getByTestId('button-check-bottom').click();
-    await page.getByTestId('button-approve-bottom').waitFor();
-    await page.waitForTimeout(300);
-    const open = await outputGeometry(page, 'bottom');
-    assert.ok(open.height < before.height, 'the check panel shrank the area');
-    assert.ok(open.scrollTop > before.scrollTop, 'aligned again after resize');
-    assert.ok(open.latestInView, 'bottom newest in view with the panel open');
+    await page.getByTestId('button-mic-top').click();
+    await page.evaluate(() => window.__speak('Yes'));
+    await page.waitForTimeout(500);
+    const shrunk = await outputGeometry(page, 'bottom');
+    assert.ok(shrunk.height < before.height, 'the bottom half shrank');
+    assert.ok(
+      shrunk.scrollTop > before.scrollTop,
+      'aligned again after resize',
+    );
+    assert.ok(shrunk.latestInView, 'bottom newest in view after shrinking');
 
     // A reader who scrolled up to an earlier message keeps that position
     // when the area resizes again.
-    await page.evaluate(() => {
+    const area = await page.evaluate(() => {
       const el = document.querySelector('[data-testid="text-output-bottom"]');
-      el.closest('.overflow-y-auto').scrollTop = 0;
+      const r = el.closest('.overflow-y-auto').getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
     });
-    await page.waitForTimeout(100);
-    await page.getByTestId('button-clear-bottom').click();
+    await page.mouse.move(area.x, area.y);
+    await page.mouse.wheel(0, -5000);
     await page.waitForTimeout(300);
+    assert.equal((await outputGeometry(page, 'bottom')).scrollTop, 0);
+    await page.getByTestId('button-clear-top').click();
+    await page.waitForTimeout(500);
     assert.equal((await outputGeometry(page, 'bottom')).scrollTop, 0);
 
     // Two messages in a row: the first is never shown twice on the top half.
     for (const text of ['첫째', '둘째']) {
-      await page.getByTestId('input-draft-bottom').fill(text);
+      await typeDraft(page, 'bottom', text);
       await page.getByTestId('button-check-bottom').click();
       await page.getByTestId('button-approve-bottom').click();
       await waitForDraft(page, 'bottom', '');
@@ -801,7 +838,7 @@ for (const viewport of [
   test(`at ${size} the approve button stays inside its half with the check panel open (issue #17)`, async () => {
     const { browser, page, errors } = await openApp({ viewport });
     try {
-      // Long enough that the back-translation and preview wrap.
+      // Long enough that the draft and the back-translation wrap.
       for (const [side, text] of [
         [
           'bottom',
@@ -812,8 +849,12 @@ for (const viewport of [
           'How long does it take to walk to the subway station, and is there a convenience store on the way?',
         ],
       ]) {
-        await page.getByTestId(`input-draft-${side}`).fill(text);
-        await page.getByTestId(`button-check-${side}`).click();
+        if (side === 'bottom') {
+          await typeDraft(page, side, text);
+          await page.getByTestId(`button-check-${side}`).click();
+        } else {
+          await speakDraft(page, side, text);
+        }
         await page.getByTestId(`button-approve-${side}`).waitFor();
         await page.waitForTimeout(300);
         assert.equal(
@@ -833,7 +874,7 @@ for (const viewport of [
   });
 }
 
-test('at phone width a long dictation keeps its newest words in the one-line field (issue #17)', async () => {
+test('a long dictation is shown in full while listening (issue #20)', async () => {
   const { browser, page, errors } = await openApp({
     viewport: { width: 390, height: 664 },
   });
@@ -842,16 +883,13 @@ test('at phone width a long dictation keeps its newest words in the one-line fie
     const text =
       '지하철역까지 걸어서 얼마나 걸리는지 그리고 가는 길에 편의점이 있는지 알려 주세요';
     await page.evaluate((t) => window.__speak(t), text);
-    await waitForDraft(page, 'bottom', text);
-    await page.waitForTimeout(100);
-    const field = await page
-      .getByTestId('input-draft-bottom')
-      .evaluate((el) => ({
-        wraps: el.scrollHeight > el.clientHeight,
-        atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 2,
-      }));
-    assert.ok(field.wraps, 'the dictated text wraps past one line');
-    assert.ok(field.atEnd, 'the field shows the newest words');
+    const shown = page.getByTestId('text-dictation-bottom');
+    await shown.waitFor();
+    assert.equal(await shown.textContent(), text);
+    assert.ok(
+      (await visibleHeight(page, 'text-dictation-bottom')) >= 60,
+      'at least two lines of the dictation are visible',
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -880,35 +918,30 @@ test('at iPhone SE width nothing on the conversation screen is cut off or wrappe
   });
   try {
     await page.waitForTimeout(300);
-    // The top side uses the longer English labels.
-    for (const side of ['top', 'bottom']) {
-      for (const id of [`button-mic-${side}`, `button-check-${side}`]) {
-        assert.equal(
-          await overflowOutOfHalf(page, side, id),
-          0,
-          `${id} is inside its half`,
-        );
-      }
-      const field = await page
-        .getByTestId(`input-draft-${side}`)
-        .evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
-      assert.ok(field, `${side} placeholder fits the one-line field`);
+    for (const id of ['button-mic-top', 'button-mic-bottom']) {
+      const side = id.endsWith('top') ? 'top' : 'bottom';
+      assert.equal(await overflowOutOfHalf(page, side, id), 0, id);
     }
     assert.equal(
-      await lineCount(page, 'button-new-conversation'),
-      1,
-      'new conversation label on one line',
+      await overflowOutOfHalf(page, 'bottom', 'button-keyboard-bottom'),
+      0,
+      'button-keyboard-bottom',
     );
-    const bar = await page
-      .getByTestId('button-new-conversation')
-      .evaluate((el) => ({
-        right: el.getBoundingClientRect().right,
-        width: document.documentElement.clientWidth,
-      }));
-    assert.ok(
-      bar.right <= bar.width,
-      'new conversation button fits the screen',
+    // The menu opens from the handle and fits the screen on one line each.
+    await page.getByTestId('button-menu').click();
+    const width = await page.evaluate(
+      () => document.documentElement.clientWidth,
     );
+    for (const id of [
+      'button-new-conversation',
+      'button-open-transcript',
+      'link-history',
+      'link-account',
+    ]) {
+      const box = await page.getByTestId(id).boundingBox();
+      assert.ok(box && box.x >= 0 && box.x + box.width <= width, `${id} fits`);
+      assert.equal(await lineCount(page, id), 1, `${id} label on one line`);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -923,11 +956,12 @@ for (const topLang of ['EN-US', 'DE', 'FR', 'ES', 'JA', 'ZH-HANS', 'VI']) {
         topLang,
       });
       try {
-        await page.getByTestId('input-draft-top').fill('Hello there');
-        for (const id of ['button-mic-top', 'button-check-top']) {
-          assert.equal(await overflowOutOfHalf(page, 'top', id), 0, id);
-        }
-        await page.getByTestId('button-check-top').click();
+        assert.equal(
+          await overflowOutOfHalf(page, 'top', 'button-mic-top'),
+          0,
+          'button-mic-top',
+        );
+        await speakDraft(page, 'top', 'Hello there');
         await page.getByTestId('button-approve-top').waitFor();
         assert.equal(
           await overflowOutOfHalf(page, 'top', 'button-approve-top'),
@@ -941,3 +975,186 @@ for (const topLang of ['EN-US', 'DE', 'FR', 'ES', 'JA', 'ZH-HANS', 'VI']) {
     });
   }
 }
+
+/** Share of the two halves' total height that `side` takes, from 0 to 1. */
+function heightShare(page, side) {
+  return page.evaluate((s) => {
+    const h = (x) =>
+      document
+        .querySelector(`[data-testid="half-${x}"]`)
+        .getBoundingClientRect().height;
+    return h(s) / (h('top') + h('bottom'));
+  }, side);
+}
+
+test('the composing half grows, and after sending the receiving half does (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 390, height: 664 },
+  });
+  try {
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs((await heightShare(page, 'bottom')) - 0.5) < 0.05);
+    await page.getByTestId('button-mic-bottom').click();
+    await page.waitForTimeout(450);
+    assert.ok((await heightShare(page, 'bottom')) > 0.65, 'bottom grew');
+    await page.evaluate(() => window.__speak('안녕하세요'));
+    await page.getByTestId('button-mic-bottom').click();
+    await page.getByTestId('button-approve-bottom').click();
+    await page.getByTestId('text-output-top').waitFor();
+    await page.waitForTimeout(450);
+    assert.ok((await heightShare(page, 'top')) > 0.65, 'the receiver grew');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('only the bottom side has a keyboard, unless the top side cannot speak (issue #20)', async () => {
+  const { browser, page, errors } = await openApp();
+  try {
+    assert.equal(await page.getByTestId('button-keyboard-top').count(), 0);
+    assert.equal(await page.getByTestId('input-draft-top').count(), 0);
+    await page.getByTestId('button-keyboard-bottom').click();
+    const field = page.getByTestId('input-draft-bottom');
+    assert.ok(await field.isVisible());
+    assert.ok(await field.evaluate((el) => el === document.activeElement));
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+  const blocked = await openApp({ micError: 'not-allowed' });
+  try {
+    await blocked.page.getByTestId('button-mic-top').click();
+    await blocked.page.getByTestId('text-mic-blocked-top').waitFor();
+    await blocked.page.getByTestId('button-keyboard-top').waitFor();
+    assert.deepEqual(blocked.errors, []);
+  } finally {
+    await blocked.browser.close();
+  }
+});
+
+test('the handle opens the menu by tap or drag and Escape closes it (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 390, height: 664 },
+  });
+  try {
+    const handle = page.getByTestId('button-menu');
+    await handle.click();
+    await page.getByTestId('link-history').waitFor();
+    assert.ok(
+      await page
+        .getByTestId('button-new-conversation')
+        .evaluate((el) => el === document.activeElement),
+      'focus moves into the menu',
+    );
+    await page.keyboard.press('Escape');
+    await handle.waitFor();
+    assert.equal(await page.getByTestId('link-history').count(), 0);
+    assert.ok(await handle.evaluate((el) => el === document.activeElement));
+
+    // Dragging the handle out to the left opens it too.
+    const box = await handle.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 60, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await page.getByTestId('link-history').waitFor();
+    // A tap outside closes it.
+    await page.mouse.click(40, 600);
+    await page.getByTestId('button-menu').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('the play button reads the newest received translation aloud (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    messages: [fromTop(1, 'Hello'), fromTop(2, 'Where is the station?')],
+  });
+  try {
+    await page.evaluate(() => {
+      window.__spoken = [];
+      window.speechSynthesis.speak = (u) =>
+        window.__spoken.push({ text: u.text, lang: u.lang });
+      window.speechSynthesis.cancel = () => {};
+    });
+    await page.getByTestId('button-play-bottom').click();
+    assert.deepEqual(await page.evaluate(() => window.__spoken), [
+      { text: 'KO(Where is the station?)', lang: 'ko-KR' },
+    ]);
+    // The voice follows the message's language after the side switches.
+    await page.getByTestId('select-lang-bottom').selectOption('DE');
+    await page.getByTestId('button-play-bottom').click();
+    assert.equal(
+      (await page.evaluate(() => window.__spoken)).at(-1).lang,
+      'ko-KR',
+    );
+    // Nothing to play on the side that has not received anything.
+    assert.equal(await page.getByTestId('button-play-top').count(), 0);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Escape closes the menu after focus left it, and a blocked top side keeps its keyboard after clearing (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({ micError: 'not-allowed' });
+  try {
+    await page.getByTestId('button-menu').click();
+    await page.getByTestId('link-history').waitFor();
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+    assert.equal(
+      await page.evaluate(
+        () => !!document.activeElement?.closest('#conversation-menu'),
+      ),
+      false,
+      'focus left the menu',
+    );
+    await page.keyboard.press('Escape');
+    await page.getByTestId('button-menu').waitFor();
+
+    await page.getByTestId('button-mic-top').click();
+    await page.getByTestId('button-keyboard-top').click();
+    await page.getByTestId('input-draft-top').fill('Hello');
+    await page.getByTestId('button-clear-top').click();
+    await page.getByTestId('button-keyboard-top').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('on a short landscape screen both halves keep the same size (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 844, height: 390 },
+  });
+  try {
+    await page.getByTestId('button-mic-bottom').click();
+    await page.waitForTimeout(450);
+    assert.ok(Math.abs((await heightShare(page, 'bottom')) - 0.5) < 0.05);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Escape on the transcript sheet closes only the sheet, not the menu (issue #20)', async () => {
+  const { browser, page, errors } = await openApp();
+  try {
+    await page.getByTestId('button-menu').click();
+    await page.getByTestId('button-open-transcript').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForTimeout(200);
+    assert.equal(await page.getByTestId('button-open-transcript').count(), 1);
+    // A second Escape closes the menu.
+    await page.keyboard.press('Escape');
+    await page.getByTestId('button-menu').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

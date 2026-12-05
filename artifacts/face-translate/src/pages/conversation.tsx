@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 import * as Dialog from '@radix-ui/react-dialog';
 import {
+  ChevronRight,
+  GripVertical,
   History,
   Plus,
   ScrollText,
@@ -32,6 +34,10 @@ import {
   storeLanguagePair,
 } from '@/lib/language-pair';
 
+type Side = 'top' | 'bottom';
+
+const SHORT_SCREEN = '(max-height: 559px)';
+
 /** How many of the partner's messages each half shows. */
 const RECENT_MESSAGES = 3;
 
@@ -46,6 +52,81 @@ export default function ConversationPage() {
     null,
   );
   const [sheet, setSheet] = useState(false);
+  // On a short screen (a phone held sideways) a shrunken half cannot fit its
+  // controls, so both halves keep the same size there.
+  const [shortScreen, setShortScreen] = useState(
+    () => window.matchMedia(SHORT_SCREEN).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(SHORT_SCREEN);
+    const update = () => setShortScreen(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  // The side that is composing grows; when nobody is, the side that received
+  // the last message does (#20).
+  const [composingSide, setComposingSide] = useState<Side | null>(null);
+  const composingNow = useRef<Record<Side, boolean>>({
+    top: false,
+    bottom: false,
+  });
+  const onComposingChange = (side: Side) => (composing: boolean) => {
+    composingNow.current[side] = composing;
+    const other = side === 'top' ? 'bottom' : 'top';
+    if (composing) setComposingSide(side);
+    else
+      setComposingSide((cur) =>
+        cur === side ? (composingNow.current[other] ? other : null) : cur,
+      );
+  };
+  // The menu behind the handle at the right end of the divider (#20).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ x: number } | null>(null);
+  const refocusHandle = useRef(false);
+  // The key event that the transcript sheet used to close itself.
+  const sheetEscape = useRef<KeyboardEvent | null>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    // The transcript sheet is opened from the menu; while it is open the
+    // menu stays, so focus can return to its opener when the sheet closes.
+    const dialogOpen = () => !!document.querySelector('[role="dialog"]');
+    const close = () => {
+      // Return focus to the handle only if it was in the menu.
+      refocusHandle.current = !!menuRef.current?.contains(
+        document.activeElement,
+      );
+      setMenuOpen(false);
+    };
+    const closeOutside = (e: PointerEvent) => {
+      if (menuRef.current?.contains(e.target as Node) || dialogOpen()) return;
+      close();
+    };
+    const closeOnEscape = (e: KeyboardEvent) => {
+      // An Escape that closed the transcript sheet closes only the sheet.
+      if (e.key === 'Escape' && e !== sheetEscape.current && !dialogOpen())
+        close();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuOpen]);
+  // The handle is not rendered while the menu is open, so focus returns to
+  // it after the menu closes.
+  useEffect(() => {
+    if (menuOpen || !refocusHandle.current) return;
+    refocusHandle.current = false;
+    handleRef.current?.focus();
+  }, [menuOpen]);
+  const closeMenu = () => {
+    refocusHandle.current = true;
+    setMenuOpen(false);
+  };
   const status = useGetTranslationStatus();
   const langs = useListLanguages();
   const create = useCreateConversation();
@@ -151,6 +232,15 @@ export default function ConversationPage() {
   // a row does not replace the first one on the other half (#13).
   const recentFrom = (s: 'top' | 'bottom') =>
     messages.filter((m) => m.speaker === s).slice(-RECENT_MESSAGES);
+  // Height shares of the two halves: the composing side, else the side that
+  // received the last message, gets about 70% (#20).
+  const lastSpeaker = messages.at(-1)?.speaker;
+  const grow: Side | null =
+    composingSide ??
+    (lastSpeaker ? (lastSpeaker === 'top' ? 'bottom' : 'top') : null);
+  // Flex weights: equal halves are 1:1; 1.4:0.6 gives about 70:30.
+  const weight = (side: Side) =>
+    grow === null || shortScreen ? 1 : grow === side ? 1.4 : 0.6;
 
   const changeLang = (side: 'top' | 'bottom', code: string) => {
     if (!c) return;
@@ -346,9 +436,13 @@ export default function ConversationPage() {
           onApprove={approve('top')}
           onSendInNewConversation={sendInNewConversation('top')}
           translationReady={ready}
+          weight={weight('top')}
+          onComposingChange={onComposingChange('top')}
         />
 
-        <div className="relative z-10 shrink-0 bg-background border-y border-border">
+        {/* The divider is a thin hinge; its handle at the right end opens
+            the menu by a tap or by dragging it out to the left (#20). */}
+        <div className="relative z-10 shrink-0">
           {!ready && (
             <div
               data-testid="banner-key"
@@ -358,60 +452,106 @@ export default function ConversationPage() {
               번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
             </div>
           )}
-          <div className="flex items-center justify-between px-4 h-14 max-sm:h-12">
-            <span className="inline-flex items-center gap-2 whitespace-nowrap font-semibold tracking-tight">
-              <span className="flex -space-x-1">
-                <span className="size-2.5 rounded-full bg-[hsl(var(--top))]" />
-                <span className="size-2.5 rounded-full bg-[hsl(var(--bottom))]" />
-              </span>
-              <span className="max-[400px]:sr-only">마주보기 번역</span>
-            </span>
-            <span className="hidden sm:block text-[11px] font-mono text-muted-foreground">
-              {messages.length}개의 대화 · {c.topLang} / {c.bottomLang}
-            </span>
-            <div className="flex items-center gap-1">
-              <Dialog.Trigger asChild>
-                <button
-                  data-testid="button-open-transcript"
-                  onClick={() => {
-                    trackEvent('transcript_opened', {
-                      message_count: messages.length,
-                    });
-                  }}
-                  className="size-11 grid place-items-center rounded-full hover:bg-muted"
-                  aria-label="이번 대화 기록"
-                >
-                  <ScrollText className="size-4" />
-                </button>
-              </Dialog.Trigger>
-              <Link
-                href="/account"
-                data-testid="link-account"
-                className="size-11 grid place-items-center rounded-full hover:bg-muted"
-                aria-label={
-                  auth.session?.user
-                    ? `계정: ${auth.session.user.name ?? auth.session.user.email ?? 'Google'} 로그인됨`
-                    : '계정: 게스트로 사용 중'
-                }
-              >
-                <UserRound className="size-4" />
-              </Link>
-              <Link
-                href="/history"
-                data-testid="link-history"
-                className="size-11 grid place-items-center rounded-full hover:bg-muted"
-                aria-label="지난 대화"
-              >
-                <History className="size-4" />
-              </Link>
+          <div className="relative h-px bg-border">
+            {!menuOpen && (
               <button
-                data-testid="button-new-conversation"
-                onClick={() => startNew(c.topLang, c.bottomLang, 'button')}
-                className="ml-1 inline-flex items-center gap-1 h-11 px-4 max-sm:px-3 whitespace-nowrap rounded-full text-sm font-medium bg-muted"
+                ref={handleRef}
+                type="button"
+                data-testid="button-menu"
+                aria-label="메뉴 열기"
+                aria-expanded={false}
+                aria-controls="conversation-menu"
+                onPointerDown={(e) => {
+                  drag.current = { x: e.clientX };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  const d = drag.current;
+                  if (d && d.x - e.clientX > 24) {
+                    // The handle unmounts, so its click never comes.
+                    drag.current = null;
+                    setMenuOpen(true);
+                  }
+                }}
+                onPointerUp={() => {
+                  drag.current = null;
+                }}
+                onPointerCancel={() => {
+                  drag.current = null;
+                }}
+                onClick={() => setMenuOpen(true)}
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-12 rounded-l-2xl bg-muted shadow-[-1px_0_3px_hsl(215_25%_15%/0.12)] grid place-items-center text-muted-foreground touch-none"
               >
-                <Plus className="size-3.5" />새 대화
+                <GripVertical className="size-4" />
               </button>
-            </div>
+            )}
+            {menuOpen && (
+              <div
+                ref={menuRef}
+                id="conversation-menu"
+                role="group"
+                aria-label="메뉴"
+                className="absolute right-0 top-1/2 -translate-y-1/2 h-[72px] flex items-stretch rounded-l-2xl bg-card shadow-[-2px_0_12px_hsl(215_25%_15%/0.16)] pl-2 pr-1 text-[11px] font-medium"
+              >
+                <button
+                  type="button"
+                  data-testid="button-new-conversation"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    startNew(c.topLang, c.bottomLang, 'button');
+                  }}
+                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                >
+                  <Plus className="size-5" />새 대화
+                </button>
+                <Dialog.Trigger asChild>
+                  <button
+                    type="button"
+                    data-testid="button-open-transcript"
+                    onClick={() => {
+                      trackEvent('transcript_opened', {
+                        message_count: messages.length,
+                      });
+                    }}
+                    className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                    aria-label="이번 대화 기록"
+                  >
+                    <ScrollText className="size-5" />
+                    <span aria-hidden="true">이번 대화</span>
+                  </button>
+                </Dialog.Trigger>
+                <Link
+                  href="/history"
+                  data-testid="link-history"
+                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                >
+                  <History className="size-5" />
+                  지난 대화
+                </Link>
+                <Link
+                  href="/account"
+                  data-testid="link-account"
+                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                  aria-label={
+                    auth.session?.user
+                      ? `계정: ${auth.session.user.name ?? auth.session.user.email ?? 'Google'} 로그인됨`
+                      : '계정: 게스트로 사용 중'
+                  }
+                >
+                  <UserRound className="size-5" />
+                  <span aria-hidden="true">계정</span>
+                </Link>
+                <button
+                  type="button"
+                  data-testid="button-close-menu"
+                  onClick={closeMenu}
+                  aria-label="메뉴 닫기"
+                  className="w-11 grid place-items-center rounded-xl text-muted-foreground hover:bg-muted"
+                >
+                  <ChevronRight className="size-5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -427,11 +567,16 @@ export default function ConversationPage() {
           onApprove={approve('bottom')}
           onSendInNewConversation={sendInNewConversation('bottom')}
           translationReady={ready}
+          weight={weight('bottom')}
+          onComposingChange={onComposingChange('bottom')}
         />
 
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/30" />
           <Dialog.Content
+            onEscapeKeyDown={(e) => {
+              sheetEscape.current = e;
+            }}
             lang="ko"
             aria-modal="true"
             aria-describedby={undefined}
