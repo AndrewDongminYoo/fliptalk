@@ -1,4 +1,5 @@
 import { additionalLabels } from './i18n/additional-labels.ts';
+import { soloLabels, type SoloLabels } from './i18n/solo-labels.ts';
 
 export type Labels = {
   speak: string;
@@ -313,8 +314,8 @@ export function languageDirection(code: string | undefined): 'rtl' | 'ltr' {
 
 export function labelsFor(
   code: string | undefined,
-): Labels & { language: string; message: string } {
+): Labels & SoloLabels & { language: string; message: string } {
   const key = labelsKey(code);
   const [language, message] = CONTROL_LABELS[key];
-  return { ...MAP[key], language, message };
+  return { ...MAP[key], ...soloLabels[key], language, message };
 }

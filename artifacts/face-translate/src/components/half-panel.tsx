@@ -22,6 +22,7 @@ import {
   languageTag,
 } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { registerMicrophone, speakTranslation, stopSpeech } from '@/lib/speech';
 
 type Side = 'top' | 'bottom';
 
@@ -51,6 +52,8 @@ function getSR(): Rec | null {
 }
 
 export function HalfPanel(props: {
+  solo?: boolean;
+  ownerLanguage?: string;
   side: Side;
   lang: Language | undefined;
   otherLang: Language | undefined;
@@ -143,8 +146,10 @@ export function HalfPanel(props: {
       box.removeEventListener('scroll', onScroll);
     };
   }, [latestId]);
-  const L = labelsFor(lang?.code);
-  const uiLang = labelsLanguageTag(lang?.code);
+  const labelCode = props.solo ? props.ownerLanguage : lang?.code;
+  const L = labelsFor(labelCode);
+  const uiLang = labelsLanguageTag(labelCode);
+  const partnerTurn = props.solo && side === 'top';
   const isTop = side === 'top';
   const [draft, setDraft] = useState('');
   // The result of the last translation check: the forward translation that is
@@ -155,6 +160,8 @@ export function HalfPanel(props: {
     text: string;
     back: string;
     targetLang: string;
+    sourceLang: string;
+    autoSend: boolean;
   } | null>(null);
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState<PanelError | null>(null);
@@ -177,6 +184,8 @@ export function HalfPanel(props: {
   }, [sent]);
   useEffect(() => {
     draftVersion.current++;
+    reqId.current++;
+    setChecking(false);
     setSent(false);
   }, [lang?.code, otherLang?.code]);
   const [micTakenOver, setMicTakenOver] = useState(false);
@@ -196,7 +205,12 @@ export function HalfPanel(props: {
   const listening = listeningSide === side;
 
   const trimmed = draft.trim();
-  const upToDate = !!checked && checked.forText === trimmed && !!trimmed;
+  const upToDate =
+    !!checked &&
+    checked.forText === trimmed &&
+    !!trimmed &&
+    checked.sourceLang === lang?.code &&
+    checked.targetLang === otherLang?.code;
 
   useEffect(() => {
     setErr(null);
@@ -218,6 +232,8 @@ export function HalfPanel(props: {
           text: r.translatedText,
           back: r.backTranslatedText,
           targetLang: otherLang.code,
+          sourceLang: lang.code,
+          autoSend: !!partnerTurn,
         });
         trackEvent('translation_checked', { side, language: lang.code });
       })
@@ -297,12 +313,16 @@ export function HalfPanel(props: {
       } catch {
         /* noop */
       }
+      recRef.current = null;
     },
     [],
   );
 
   const startListening = () => {
     if (!SR || !lang) return;
+    stopSpeech();
+    if (partnerTurn)
+      trackEvent('partner_turn_started', { language: lang.code });
     draftVersion.current++;
     setSent(false);
     const rec = new SR();
@@ -350,6 +370,13 @@ export function HalfPanel(props: {
       }
     };
     recRef.current = rec;
+    registerMicrophone(() => {
+      if (recRef.current !== rec) return;
+      recRef.current = null;
+      wasListening.current = false;
+      rec.abort();
+      setListeningSide(null);
+    });
     setMicIssue(null);
     setListeningSide(side);
     try {
@@ -435,6 +462,22 @@ export function HalfPanel(props: {
     }
   };
 
+  // Only this turn's fresh translation is sent automatically. Failed saves
+  // remain in the existing retry/full-conversation UI, never an auto retry loop.
+  const attemptedPartnerCheck = useRef<typeof checked>(null);
+  useEffect(() => {
+    if (
+      !partnerTurn ||
+      !checked?.autoSend ||
+      checking ||
+      !canSend ||
+      attemptedPartnerCheck.current === checked
+    )
+      return;
+    attemptedPartnerCheck.current = checked;
+    void send();
+  });
+
   const clear = () => {
     draftVersion.current++;
     setSent(false);
@@ -507,16 +550,27 @@ export function HalfPanel(props: {
   const canPlay =
     typeof window !== 'undefined' && 'speechSynthesis' in window && !!latest;
   /** Reads the newest received translation aloud (a first signal for #18). */
+  const [speechNotice, setSpeechNotice] = useState(false);
   const play = () => {
     if (!latest || !canPlay) return;
-    const utterance = new SpeechSynthesisUtterance(latest.translatedText);
-    // The voice follows the language the message was translated into, even
-    // if this side's language was changed since.
-    utterance.lang =
-      props.languages.find((l) => l.code === latest.targetLang)?.speechLocale ??
-      languageTag(latest.targetLang);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    setSpeechNotice(false);
+    const data = {
+      mode: 'split',
+      automatic: false,
+      language: latest.targetLang,
+    };
+    trackEvent('translation_playback_requested', data);
+    void speakTranslation({
+      text: latest.translatedText,
+      locale:
+        props.languages.find((l) => l.code === latest.targetLang)
+          ?.speechLocale ?? languageTag(latest.targetLang),
+      onStart: () => trackEvent('translation_playback_started', data),
+      onError: (reason) => {
+        setSpeechNotice(true);
+        trackEvent('translation_playback_failed', { ...data, reason });
+      },
+    });
     trackEvent('translation_played', { side, language: latest.targetLang });
   };
 
@@ -532,16 +586,17 @@ export function HalfPanel(props: {
       data-testid={`half-${side}`}
       data-composing={composing ? 'true' : 'false'}
       lang={languageTag(lang?.code)}
-      dir={languageDirection(lang?.code)}
+      dir={languageDirection(labelCode)}
       style={{
         ['--acc' as string]: `var(${acc})`,
         ['--acc-soft' as string]: `var(${accSoft})`,
         ['--acc-active' as string]: `var(${acc}-active)`,
-        flexGrow: props.weight,
+        flexGrow: props.solo ? 0 : props.weight,
       }}
       className={cn(
         'relative basis-0 shrink min-h-0 flex flex-col px-4 sm:px-10 pt-3 pb-3 sm:pt-4 sm:pb-4 gap-2 overflow-hidden bg-background text-foreground transition-[flex-grow] duration-300 ease-out motion-reduce:transition-none',
-        isTop && 'rotate-180',
+        isTop && !props.solo && 'rotate-180',
+        props.solo && 'basis-auto max-h-[65dvh]',
       )}
     >
       {/* Status is implicitly polite. An explicit aria-live would exempt its
@@ -555,6 +610,11 @@ export function HalfPanel(props: {
       >
         {sent ? L.sent : ''}
       </p>
+      {speechNotice && (
+        <p role="status" lang={uiLang}>
+          {L.speechUnavailable}
+        </p>
+      )}
       <header
         lang={uiLang}
         className={cn(
@@ -590,7 +650,7 @@ export function HalfPanel(props: {
             className="pointer-events-none absolute end-4 top-1/2 size-4 -translate-y-1/2 text-foreground"
           />
         </div>
-        {canPlay && !composing && (
+        {canPlay && !composing && !props.solo && (
           <button
             type="button"
             data-testid={`button-play-${side}`}
@@ -632,12 +692,16 @@ export function HalfPanel(props: {
           being composed. Only this area shrinks, so the controls stay. */}
       <div
         ref={outputRef}
-        className="relative flex-1 min-h-0 overflow-y-auto flex flex-col"
+        className={cn(
+          'relative flex-1 min-h-0 overflow-y-auto flex flex-col',
+          props.solo && !composing && 'hidden',
+        )}
       >
         {/* my-auto centres short content and still lets tall content scroll
             from its top, which justify-center would cut off. */}
         <div className="my-auto">
           {!composing &&
+            !props.solo &&
             incoming.map((m) => {
               const isLatest = m.id === latestId;
               // One element per message, so a message that stops being the
@@ -679,7 +743,7 @@ export function HalfPanel(props: {
                 </motion.div>
               );
             })}
-          {!composing && incoming.length === 0 && (
+          {!props.solo && !composing && incoming.length === 0 && (
             <motion.p
               lang={uiLang}
               initial={{ opacity: 0 }}
@@ -707,6 +771,7 @@ export function HalfPanel(props: {
               </p>
               <p
                 lang={languageTag(lang?.code)}
+                dir={languageDirection(lang?.code)}
                 data-testid={`text-dictation-${side}`}
                 className="mt-1 font-display text-2xl font-semibold leading-snug break-keep"
               >
@@ -725,6 +790,7 @@ export function HalfPanel(props: {
                 ref={draftFieldRef}
                 id={`draft-${side}`}
                 lang={languageTag(lang?.code)}
+                dir={languageDirection(lang?.code)}
                 data-testid={`input-draft-${side}`}
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
@@ -739,6 +805,7 @@ export function HalfPanel(props: {
           {composing && !listening && !typingOpen && trimmed && (
             <p
               lang={languageTag(lang?.code)}
+              dir={languageDirection(lang?.code)}
               data-testid={`text-draft-${side}`}
               className="text-base text-muted-foreground break-keep"
             >
@@ -801,7 +868,7 @@ export function HalfPanel(props: {
                     </button>
                   )}
                 </div>
-              ) : upToDate && checked ? (
+              ) : upToDate && checked && !partnerTurn ? (
                 <>
                   <div
                     lang={uiLang}
@@ -811,6 +878,7 @@ export function HalfPanel(props: {
                   </div>
                   <p
                     lang={languageTag(lang?.code)}
+                    dir={languageDirection(lang?.code)}
                     data-testid={`text-back-translation-${side}`}
                     className="mt-1 font-display text-2xl font-bold leading-snug break-keep"
                   >
@@ -837,6 +905,7 @@ export function HalfPanel(props: {
         lang={uiLang}
         className={cn(
           'shrink-0 grid grid-cols-3 items-center',
+          partnerTurn && 'flex justify-between gap-2',
           collapsed && 'hidden',
         )}
       >
@@ -872,9 +941,14 @@ export function HalfPanel(props: {
               onClick={() =>
                 listening ? setListeningSide(null) : startListening()
               }
-              aria-label={listening ? L.stop : L.speak}
+              aria-label={
+                listening ? L.stop : partnerTurn ? L.partnerTurn : L.speak
+              }
               className={cn(
-                'relative size-16 shrink-0 rounded-full grid place-items-center transition-transform active:scale-95',
+                'relative shrink-0 rounded-full transition-transform active:scale-95',
+                partnerTurn
+                  ? 'min-h-11 px-4 flex items-center gap-2'
+                  : 'size-16 grid place-items-center',
                 listening
                   ? 'bg-[hsl(var(--acc-active))] text-white'
                   : 'bg-[hsl(var(--acc-soft))] text-foreground',
@@ -893,6 +967,11 @@ export function HalfPanel(props: {
                   <Mic className="size-7" />
                 )}
               </span>
+              {partnerTurn && (
+                <span className="relative text-sm font-semibold">
+                  {L.partnerTurn}
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -916,7 +995,7 @@ export function HalfPanel(props: {
                 disabled={!canCheck}
                 className="h-12 px-5 shrink-0 whitespace-nowrap rounded-full inline-flex items-center text-base font-semibold bg-foreground text-background transition-all disabled:opacity-20 active:scale-95"
               >
-                {L.check}
+                {partnerTurn ? L.approve : L.check}
               </button>
             ))}
         </div>

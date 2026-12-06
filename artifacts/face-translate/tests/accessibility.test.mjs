@@ -74,6 +74,10 @@ test('every selectable language has a complete catalog in its own language', () 
         'check',
         'understood',
         'waiting',
+        'soloMode',
+        'splitMode',
+        'partnerTurn',
+        'speechUnavailable',
       ]) {
         assert.notEqual(labels[key], english[key], `${code}.${key}`);
       }
@@ -109,9 +113,10 @@ test('Arabic panels are RTL while other panels and mixed-language messages keep 
   }
   assert.equal(languageDirection(undefined), 'ltr');
   const panel = read('../src/components/half-panel.tsx');
+  assert.match(panel, /<section[\s\S]*?dir=\{languageDirection\(labelCode\)\}/);
   assert.match(
     panel,
-    /<section[\s\S]*?dir=\{languageDirection\(lang\?\.code\)\}/,
+    /const labelCode = props\.solo \? props\.ownerLanguage : lang\?\.code/,
   );
   for (const field of ['m.targetLang', 'm.sourceLang', 'latest.targetLang']) {
     assert.ok(panel.includes(`dir={languageDirection(${field})}`), field);

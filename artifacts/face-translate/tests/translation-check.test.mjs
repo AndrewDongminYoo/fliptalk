@@ -1422,6 +1422,12 @@ test('the play button reads the newest received translation aloud (issue #20)', 
       window.speechSynthesis.speak = (u) =>
         window.__spoken.push({ text: u.text, lang: u.lang });
       window.speechSynthesis.cancel = () => {};
+      window.speechSynthesis.getVoices = () => [{ lang: 'ko-KR' }];
+      window.SpeechSynthesisUtterance = class {
+        constructor(text) {
+          this.text = text;
+        }
+      };
     });
     await page.getByTestId('button-play-bottom').click();
     assert.deepEqual(await page.evaluate(() => window.__spoken), [

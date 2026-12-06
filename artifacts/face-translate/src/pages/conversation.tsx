@@ -10,6 +10,7 @@ import {
   X,
   KeyRound,
   UserRound,
+  Volume2,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,9 +24,23 @@ import {
   getListConversationsQueryKey,
   getGetConversationStatsQueryKey,
   type ConversationDetail,
+  type Message,
 } from '@workspace/api-client-react';
 import { HalfPanel } from '@/components/half-panel';
 import { Transcript } from '@/components/transcript';
+import { OnePersonThread } from '@/components/one-person-thread';
+import {
+  labelsFor,
+  languageDirection,
+  labelsLanguageTag,
+  languageTag,
+} from '@/lib/i18n';
+import {
+  readConversationMode,
+  storeConversationMode,
+  type ConversationMode,
+} from '@/lib/conversation-mode';
+import { speakTranslation, stopSpeech } from '@/lib/speech';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY as KEY, useAuth } from '@/lib/auth';
 import {
@@ -42,6 +57,12 @@ const SHORT_SCREEN = '(max-height: 559px)';
 const RECENT_MESSAGES = 3;
 
 export default function ConversationPage() {
+  const [mode, setMode] = useState<ConversationMode>(readConversationMode);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const [playingId, setPlayingId] = useState<number | null>(null);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+  useEffect(() => () => stopSpeech(), []);
   const qc = useQueryClient();
   const auth = useAuth();
   const isCurrentIdentity = auth.useIsCurrentIdentity();
@@ -94,7 +115,9 @@ export default function ConversationPage() {
   const sheetEscape = useRef<KeyboardEvent | null>(null);
   useEffect(() => {
     if (!menuOpen) return;
-    menuRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    menuRef.current
+      ?.querySelector<HTMLElement>('[data-testid="button-new-conversation"]')
+      ?.focus();
     // The transcript sheet is opened from the menu; while it is open the
     // menu stays, so focus can return to its opener when the sheet closes.
     const dialogOpen = () => !!document.querySelector('[role="dialog"]');
@@ -227,6 +250,43 @@ export default function ConversationPage() {
   const topLang = findLang(c?.topLang);
   const bottomLang = findLang(c?.bottomLang);
   const messages = useMemo(() => c?.messages ?? [], [c]);
+  const L = labelsFor(c?.bottomLang);
+  const playback = (message: Message, automatic = false) => {
+    setSpeechNotice(null);
+    stopSpeech();
+    // Stop recognition before manual playback as well as the reverse.
+    setListeningSide(null);
+    setPlayingId(message.id);
+    const data = {
+      mode: modeRef.current,
+      automatic,
+      language: message.targetLang,
+    };
+    trackEvent('translation_playback_requested', data);
+    void speakTranslation({
+      text: message.translatedText,
+      locale:
+        findLang(message.targetLang)?.speechLocale ??
+        languageTag(message.targetLang),
+      onStart: () => trackEvent('translation_playback_started', data),
+      onEnd: () => setPlayingId(null),
+      onError: (reason) => {
+        setPlayingId(null);
+        setSpeechNotice(L.speechUnavailable);
+        trackEvent('translation_playback_failed', { ...data, reason });
+      },
+    });
+  };
+  const switchMode = () => {
+    const next = mode === 'split' ? 'solo' : 'split';
+    stopSpeech();
+    setListeningSide(null);
+    setSpeechNotice(null);
+    setMode(next);
+    storeConversationMode(next);
+    trackEvent('conversation_mode_changed', { from: mode, to: next });
+    closeMenu();
+  };
 
   // Remember the pair in use so the next new conversation starts with it.
   useEffect(() => {
@@ -286,7 +346,7 @@ export default function ConversationPage() {
       input: 'voice' | 'typed',
     ) => {
       if (!c) throw new Error('no_conversation');
-      await add.mutateAsync({
+      const saved = await add.mutateAsync({
         id: c.id,
         data: {
           speaker: side,
@@ -297,6 +357,10 @@ export default function ConversationPage() {
         },
       });
       if (!isCurrentIdentity()) throw new Error('identity_changed');
+      if (modeRef.current === 'solo' && side === 'bottom')
+        playback(saved, true);
+      if (modeRef.current === 'solo' && side === 'top')
+        trackEvent('partner_turn_saved', { input, language: c.topLang });
       trackEvent('message_approved', {
         side,
         input,
@@ -378,6 +442,10 @@ export default function ConversationPage() {
       // A response that arrives after a sign-out/switch belongs to the
       // previous identity: do not touch the shared cache or active state.
       if (!isCurrentIdentity()) throw new Error('identity_changed');
+      if (modeRef.current === 'solo' && side === 'bottom')
+        playback(saved, true);
+      if (modeRef.current === 'solo' && side === 'top')
+        trackEvent('partner_turn_saved', { input, language: sourceLang });
       // Keep the panels mounted across rollover, including their sender
       // feedback and either speaker's in-progress draft.
       qc.setQueryData<ConversationDetail>(
@@ -459,7 +527,23 @@ export default function ConversationPage() {
   return (
     <Dialog.Root open={sheet} onOpenChange={setSheet}>
       <div className="h-[100dvh] flex flex-col overflow-hidden">
+        {mode === 'solo' && (
+          <OnePersonThread
+            messages={messages}
+            ownerLanguage={c.bottomLang}
+            languages={languages}
+            playingId={playingId}
+            onPlay={playback}
+            onStop={() => {
+              stopSpeech();
+              setPlayingId(null);
+            }}
+            notice={speechNotice}
+          />
+        )}
         <HalfPanel
+          solo={mode === 'solo'}
+          ownerLanguage={c.bottomLang}
           side="top"
           lang={topLang}
           otherLang={bottomLang}
@@ -516,7 +600,7 @@ export default function ConversationPage() {
                   drag.current = null;
                 }}
                 onClick={() => setMenuOpen(true)}
-                className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-12 rounded-l-2xl bg-muted shadow-[-1px_0_3px_hsl(215_25%_15%/0.12)] grid place-items-center text-muted-foreground touch-none"
+                className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-12 rounded-l-2xl bg-muted shadow-[-1px_0_3px_hsl(215_25%_15%/0.12)] grid place-items-center text-muted-foreground touch-none"
               >
                 <GripVertical className="size-4" />
               </button>
@@ -546,8 +630,19 @@ export default function ConversationPage() {
                 }}
                 role="group"
                 aria-label="메뉴"
-                className="absolute right-0 top-1/2 -translate-y-1/2 h-[72px] touch-none flex items-stretch rounded-l-2xl bg-card shadow-[-2px_0_12px_hsl(215_25%_15%/0.16)] pl-2 pr-1 text-[11px] font-medium"
+                className="absolute right-0 top-1/2 -translate-y-1/2 min-h-[72px] max-w-[100vw] touch-none flex flex-wrap justify-end items-stretch rounded-l-2xl bg-card shadow-[-2px_0_12px_hsl(215_25%_15%/0.16)] pl-2 pr-1 text-[11px] font-medium"
               >
+                <button
+                  type="button"
+                  data-testid="button-switch-mode"
+                  lang={labelsLanguageTag(c.bottomLang)}
+                  dir={languageDirection(c.bottomLang)}
+                  onClick={switchMode}
+                  className="w-20 shrink-0 min-h-[72px] px-1 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                >
+                  <Volume2 className="size-5" />
+                  {mode === 'split' ? L.soloMode : L.splitMode}
+                </button>
                 <button
                   type="button"
                   data-testid="button-new-conversation"
@@ -555,7 +650,7 @@ export default function ConversationPage() {
                     setMenuOpen(false);
                     startNew(c.topLang, c.bottomLang, 'button');
                   }}
-                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                  className="w-16 shrink-0 min-h-11 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
                 >
                   <Plus className="size-5" />새 대화
                 </button>
@@ -568,7 +663,7 @@ export default function ConversationPage() {
                         message_count: messages.length,
                       });
                     }}
-                    className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                    className="w-16 shrink-0 min-h-11 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
                     aria-label="이번 대화 기록"
                   >
                     <ScrollText className="size-5" />
@@ -578,7 +673,7 @@ export default function ConversationPage() {
                 <Link
                   href="/history"
                   data-testid="link-history"
-                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                  className="w-16 shrink-0 min-h-11 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
                 >
                   <History className="size-5" />
                   지난 대화
@@ -586,7 +681,7 @@ export default function ConversationPage() {
                 <Link
                   href="/account"
                   data-testid="link-account"
-                  className="w-16 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
+                  className="w-16 shrink-0 min-h-11 flex flex-col items-center justify-center gap-1 rounded-xl hover:bg-muted"
                   aria-label={
                     auth.session?.user
                       ? `계정: ${auth.session.user.name ?? auth.session.user.email ?? 'Google'} 로그인됨`
@@ -601,7 +696,7 @@ export default function ConversationPage() {
                   data-testid="button-close-menu"
                   onClick={closeMenu}
                   aria-label="메뉴 닫기"
-                  className="w-11 grid place-items-center rounded-xl text-muted-foreground hover:bg-muted"
+                  className="w-11 shrink-0 min-h-11 grid place-items-center rounded-xl text-muted-foreground hover:bg-muted"
                 >
                   <ChevronRight className="size-5" />
                 </button>
@@ -611,6 +706,8 @@ export default function ConversationPage() {
         </div>
 
         <HalfPanel
+          solo={mode === 'solo'}
+          ownerLanguage={c.bottomLang}
           side="bottom"
           lang={bottomLang}
           otherLang={topLang}

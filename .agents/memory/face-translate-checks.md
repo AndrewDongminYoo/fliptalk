@@ -18,3 +18,15 @@ description: What must be running/built before face-translate typecheck and test
   **How to apply:** Keep the existing system Chromium override, and use the
   localhost proxy for layout checks. Signed-cookie account checks may still
   use the HTTPS development domain.
+
+## Browser speech-synthesis stubs
+
+Stub the utterance constructor together with synthesis and voice enumeration.
+
+**Why:** Native `SpeechSynthesisUtterance.voice` rejects plain-object voice
+fixtures because they are not platform `SpeechSynthesisVoice` instances. A fake
+voice list alone can make an otherwise correct playback test fail before speech
+is queued.
+
+**How to apply:** Keep the constructor and voices in the same test stub, and use
+physical-device checks to establish real voice availability.
