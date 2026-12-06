@@ -1,0 +1,67 @@
+version: "0.2"
+language: en
+useGitignore: true
+enableGlobDot: true
+dictionaryDefinitions:
+  - name: fliptalk-words
+    path: ./.cspell/words.txt
+    addWords: true
+dictionaries:
+  - filetypes
+  - fliptalk-words
+  - fonts
+  - html
+  - node
+  - npm
+  - shellscript
+  - softwareTerms
+  - sql
+  - typescript
+ignorePaths:
+  - .git
+  - artifacts/mockup-sandbox/src/.generated/**
+  - lib/api-client-react/src/generated/**
+  - lib/api-zod/src/generated/**
+  - pnpm-lock.yaml
+  - reports/first-load/**/{new-visitor,request-method-check,returning-visitor}.txt
+patterns:
+  - name: non-English catalogs
+    pattern: '/^  (?![''"]?EN[-''":])[''"]?[A-Z]{2}(?:-[A-Z]+)?[''"]?: (?:\{\r?\n[\s\S]*?^  \},|\[[^\r\n]*\],)/gm'
+  - name: Replit artifact IDs
+    pattern: /^(?:artifactId|id)\s*=\s*["'][\w-]+["']/gm
+  - name: translated test phrases
+    pattern:
+      - /Guten Tag/g
+      - /Mensaje enviado/g
+      - /Message envoyé/g
+      - /Messaggio inviato/g
+      - /Nachricht gesendet/g
+      - /تم إرسال الرسالة/g
+      - /دور الطرف الآخر/g
+      - /مرحبا/g
+overrides:
+  - filename:
+      - .replit
+      - "**/.replit-artifact/artifact.toml"
+    ignoreRegExpList:
+      - Replit artifact IDs
+  - filename: artifacts/api-server/tests/auth.test.ts
+    ignoreRegExpList:
+      - /%[A-Fa-f0-9]{2}/g
+  - filename:
+      - artifacts/face-translate/tests/*.test.mjs
+      - artifacts/mobile/tests/conversation-loader.test.mts
+      - cspell.yaml
+    ignoreRegExpList:
+      - translated test phrases
+  - filename:
+      - lib/shared/src/i18n.ts
+      - lib/shared/src/i18n/*-labels.ts
+    ignoreRegExpList:
+      - non-English catalogs
+  - filename: pnpm-workspace.yaml
+    ignoreRegExpList:
+      - "/\\bGHSA(?:-[a-z0-9]{4}){3}\\b/g"
+  - filename: reports/first-load/**/*.md
+    ignoreRegExpList:
+      - /\bassets\/index-[a-zA-Z0-9_-]+\.(?:css|js)\b/g
