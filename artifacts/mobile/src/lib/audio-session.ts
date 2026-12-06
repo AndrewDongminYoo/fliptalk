@@ -306,6 +306,10 @@ export function createNativeSttAdapter(
       }
       if (nativeSessionId === null) return;
       const sid = nativeSessionId;
+      // Native recognizers still emit `end` after `error`; keep teardown active
+      // until `end` arrives so an immediate retry queues cleanly instead of
+      // being terminated by the previous session's trailing `end`.
+      awaitingNativeEnd = true;
       nativeSessionId = null;
       controller.handleSttError(sid, errorCode);
     });

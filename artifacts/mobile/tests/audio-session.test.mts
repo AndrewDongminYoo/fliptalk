@@ -286,6 +286,85 @@ describe('AudioSessionController', () => {
     assert.deepEqual(bottomDrafts, []);
   });
 
+  it('queues an immediate retry after native error until trailing end arrives', () => {
+    const events: string[] = [];
+    let emitResult: (e: {
+      transcript: string;
+      isFinal: boolean;
+    }) => void = () => {};
+    let emitEnd: () => void = () => {};
+    let emitError: (code: string) => void = () => {};
+
+    let abortHandler: (() => void) | null = null;
+    const controller = createAudioSessionController({
+      stopNativeStt: () => events.push('stop'),
+      abortNativeStt: () => {
+        abortHandler?.();
+      },
+      stopNativeTts: () => events.push('tts.stop'),
+    });
+
+    const adapter = createNativeSttAdapter(
+      {
+        start: (opts: NativeSttStartOptions) =>
+          events.push(`start:${opts.lang}`),
+        stop: () => events.push('stop'),
+        abort: () => events.push('abort'),
+        onResult: (l) => {
+          emitResult = l;
+        },
+        onEnd: (l) => {
+          emitEnd = l;
+        },
+        onError: (l) => {
+          emitError = l;
+        },
+      },
+      controller,
+    );
+    abortHandler = () => adapter.abortNativeIfRunning();
+
+    const firstErrors: string[] = [];
+    adapter.startDictation({
+      side: 'bottom',
+      lang: 'KO',
+      baseDraft: '',
+      onDraft: () => {},
+      onFinalComplete: () => {},
+      onTakenOver: () => {},
+      onError: (e) => firstErrors.push(e),
+      onEnded: () => {},
+    });
+    assert.deepEqual(events, ['start:ko-KR']);
+
+    // Native emits network error before trailing `end`.
+    emitError('network');
+    assert.deepEqual(firstErrors, ['failed']);
+
+    // Immediate retry before `end` must queue rather than launch early.
+    const retryDrafts: string[] = [];
+    const retrySession = adapter.startDictation({
+      side: 'bottom',
+      lang: 'KO',
+      baseDraft: '',
+      onDraft: (t) => retryDrafts.push(t),
+      onFinalComplete: () => {},
+      onTakenOver: () => {},
+      onError: () => {},
+      onEnded: () => {},
+    });
+    assert.ok(retrySession !== null);
+    assert.deepEqual(events, ['start:ko-KR']);
+
+    // Trailing `end` from the errored session launches the queued retry.
+    emitEnd();
+    assert.deepEqual(events, ['start:ko-KR', 'start:ko-KR']);
+    assert.equal(controller.isCurrentStt(retrySession), true);
+
+    emitResult({ transcript: '다시 말해요', isFinal: true });
+    assert.deepEqual(retryDrafts, ['다시 말해요']);
+  });
+
   it('classifies native STT error codes and selects matching TTS voices', () => {
     assert.equal(classifySttError('not-allowed'), 'blocked');
     assert.equal(classifySttError('service-not-allowed'), 'blocked');
