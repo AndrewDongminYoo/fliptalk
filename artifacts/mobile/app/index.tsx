@@ -78,6 +78,11 @@ export default function ConversationScreen() {
   const [permissionPromptOpen, setPermissionPromptOpen] = useState(false);
   const pendingPermissionRef = useRef<PendingPermissionCallbacks | null>(null);
   const creatingRef = useRef(false);
+  const languagesRef = useRef(FALLBACK_LANGUAGES);
+  const fullRolloverRef = useRef<Map<number, Promise<number | null>>>(
+    new Map(),
+  );
+  const fullConvIdBySideRef = useRef<Partial<Record<Side, number>>>({});
 
   const orientation = useScreenOrientationControl();
 
@@ -91,6 +96,7 @@ export default function ConversationScreen() {
         : FALLBACK_LANGUAGES,
     [languagesQuery.data],
   );
+  languagesRef.current = languages;
 
   const createMutation = useCreateConversation();
   const updateMutation = useUpdateConversation();
@@ -108,6 +114,8 @@ export default function ConversationScreen() {
     let active = true;
     setStorageReady(false);
     setCreateFailed(false);
+    fullRolloverRef.current.clear();
+    fullConvIdBySideRef.current = {};
 
     const paramId = params.conversationId
       ? Number.parseInt(params.conversationId, 10)
@@ -120,7 +128,7 @@ export default function ConversationScreen() {
       readStoredLanguagePair(),
     ]).then(([convId, storedPair]) => {
       if (!active) return;
-      const resolved = resolveLanguagePair(storedPair, languages);
+      const resolved = resolveLanguagePair(storedPair, languagesRef.current);
       setTopLang(resolved.topLang);
       setBottomLang(resolved.bottomLang);
       setActiveConvId(convId);
@@ -133,12 +141,7 @@ export default function ConversationScreen() {
     return () => {
       active = false;
     };
-  }, [
-    auth.sessionReady,
-    auth.identityVersion,
-    params.conversationId,
-    languages,
-  ]);
+  }, [auth.sessionReady, auth.identityVersion, params.conversationId]);
 
   const convQuery = useGetConversation(activeConvId ?? 0, {
     query: {
@@ -306,6 +309,7 @@ export default function ConversationScreen() {
           return 'error';
         }
         if (isConversationFullError(err)) {
+          fullConvIdBySideRef.current[senderSide] = convId;
           return 'full';
         }
         if (isInvalidCheckTokenError(err)) {
@@ -334,11 +338,38 @@ export default function ConversationScreen() {
       senderSide: Side,
       turn: CheckedTurn,
     ): Promise<ApproveTurnOutcome> => {
-      const nextId = await startFreshConversation({ topLang, bottomLang });
+      const sourceFullId =
+        fullConvIdBySideRef.current[senderSide] ?? activeConvId;
+      let nextId: number | null;
+      if (sourceFullId !== null) {
+        let pending = fullRolloverRef.current.get(sourceFullId);
+        if (!pending) {
+          pending = startFreshConversation({ topLang, bottomLang }).then(
+            (id) => {
+              if (id === null) fullRolloverRef.current.delete(sourceFullId);
+              return id;
+            },
+          );
+          fullRolloverRef.current.set(sourceFullId, pending);
+        }
+        nextId = await pending;
+      } else {
+        nextId = await startFreshConversation({ topLang, bottomLang });
+      }
       if (nextId === null) return 'error';
-      return saveTurnToConversation(nextId, senderSide, turn);
+      const outcome = await saveTurnToConversation(nextId, senderSide, turn);
+      if (outcome === 'ok') {
+        delete fullConvIdBySideRef.current[senderSide];
+      }
+      return outcome;
     },
-    [bottomLang, saveTurnToConversation, startFreshConversation, topLang],
+    [
+      activeConvId,
+      bottomLang,
+      saveTurnToConversation,
+      startFreshConversation,
+      topLang,
+    ],
   );
 
   const messages: ApprovedMessage[] = useMemo(
