@@ -1214,3 +1214,25 @@ test('sliding the open menu to the right closes it (issue #20)', async () => {
     await browser.close();
   }
 });
+
+test('typing folds the waiting side on a tall screen too (issue #20)', async () => {
+  const { browser, page, errors } = await openApp({
+    viewport: { width: 402, height: 874 },
+    messages: [fromBottom(1, '다리를 다쳤어요.')],
+  });
+  try {
+    await page.getByTestId('button-keyboard-bottom').click();
+    await page.waitForTimeout(450);
+    assert.equal(await page.getByTestId('button-mic-top').isVisible(), false);
+    assert.ok(
+      (await heightShare(page, 'bottom')) > 0.7,
+      'the typing side grew',
+    );
+    // Closing the keyboard by clearing brings the top side back.
+    await page.getByTestId('button-clear-bottom').click();
+    await page.getByTestId('button-mic-top').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

@@ -69,7 +69,10 @@ export function HalfPanel(props: {
   translationReady: boolean;
   /** Share of the screen height; the half that is composing grows (#20). */
   weight: number;
-  /** Tells the page whether this side is composing, and whether by keyboard. */
+  /**
+   * Tells the page whether this side is composing, and whether it is typing
+   * with the on-screen keyboard up (the text field has focus).
+   */
   onComposingChange: (composing: boolean, typing: boolean) => void;
   /**
    * The other side is typing on a short screen (the on-screen keyboard is
@@ -165,6 +168,8 @@ export function HalfPanel(props: {
   const SR = getSR();
   // The text field opens from the keyboard button (#20).
   const [typingOpen, setTypingOpen] = useState(false);
+  // The on-screen keyboard is up only while the field has focus.
+  const [fieldFocused, setFieldFocused] = useState(false);
   const listening = listeningSide === side;
 
   const trimmed = draft.trim();
@@ -439,8 +444,8 @@ export function HalfPanel(props: {
   const onComposingChange = useRef(props.onComposingChange);
   onComposingChange.current = props.onComposingChange;
   useEffect(() => {
-    onComposingChange.current(composing, typingOpen);
-  }, [composing, typingOpen]);
+    onComposingChange.current(composing, typingOpen && fieldFocused);
+  }, [composing, typingOpen, fieldFocused]);
 
   /** Opens the text field, focused inside the tap so iOS shows the keyboard. */
   const openKeyboard = () => {
@@ -659,6 +664,8 @@ export function HalfPanel(props: {
                 data-testid={`input-draft-${side}`}
                 value={draft}
                 onChange={(e) => onDraftChange(e.target.value)}
+                onFocus={() => setFieldFocused(true)}
+                onBlur={() => setFieldFocused(false)}
                 placeholder={L.placeholder}
                 rows={2}
                 className="w-full resize-none rounded-2xl border-2 border-foreground/80 bg-card px-3 py-2 text-lg sm:text-xl leading-snug focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground placeholder:text-muted-foreground"

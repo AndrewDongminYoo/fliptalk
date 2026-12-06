@@ -244,14 +244,12 @@ export default function ConversationPage() {
     composingSide ??
     (lastSpeaker ? (lastSpeaker === 'top' ? 'bottom' : 'top') : null);
   // Flex weights: equal halves are 1:1; 1.4:0.6 gives about 70:30.
-  // On a short screen the halves stay equal, except while one side types:
-  // the keyboard takes about half the screen, so the waiting side folds to
-  // its received messages and the typing side gets the rest.
+  // While one side types, the on-screen keyboard takes about half the
+  // screen, so the waiting side folds to its received messages and the
+  // typing side gets the rest, whatever the screen height. Otherwise a short
+  // screen keeps both halves equal.
   const collapsed = (side: Side) =>
-    shortScreen &&
-    typingSide !== null &&
-    typingSide !== side &&
-    listeningSide !== side;
+    typingSide !== null && typingSide !== side && listeningSide !== side;
   const weight = (side: Side) =>
     collapsed(side)
       ? 0.45
