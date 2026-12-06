@@ -7,15 +7,19 @@ const config: ExpoConfig = {
   slug: 'fliptalk',
   version: '0.1.0',
   scheme: 'fliptalk',
-  orientation: 'portrait',
+  orientation: 'default',
   ios: {
     bundleIdentifier: 'kr.donminzzi.fliptalk',
+    requireFullScreen: true,
     supportsTablet: true,
   },
   android: {
     package: 'kr.donminzzi.fliptalk',
   },
-  plugins: ['expo-router'],
+  plugins: [
+    'expo-router',
+    ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
+  ],
   experiments: {
     typedRoutes: true,
   },
