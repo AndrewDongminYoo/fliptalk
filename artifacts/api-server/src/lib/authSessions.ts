@@ -8,7 +8,7 @@ import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db, authSessionsTable, usersTable, type User } from '@workspace/db';
 
 export const AUTH_COOKIE = '__Host-ft_auth';
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('base64url');
@@ -65,7 +65,7 @@ export async function findSession(
 }
 
 /** How often (at most) a session's last-seen time is written. */
-export const LAST_SEEN_INTERVAL_MS = 5 * 60 * 1000;
+const LAST_SEEN_INTERVAL_MS = 5 * 60 * 1000;
 
 /** Throttled last-seen update so ordinary requests rarely write. */
 async function touchSession(
