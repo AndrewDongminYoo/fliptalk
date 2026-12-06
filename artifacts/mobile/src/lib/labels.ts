@@ -14,6 +14,10 @@ export const PHASE1_LANGUAGES: readonly Phase1Language[] = [
 export type PanelLabels = Readonly<{
   waiting: string;
   placeholder: string;
+  speak: string;
+  stop: string;
+  listening: string;
+  play: string;
   typeButton: string;
   check: string;
   checking: string;
@@ -22,6 +26,13 @@ export type PanelLabels = Readonly<{
   close: string;
   understood: string;
   sent: string;
+  micTakenOver: string;
+  micBlocked: string;
+  micFailed: string;
+  ttsFailed: string;
+  permissionTitle: string;
+  permissionBody: string;
+  permissionAllow: string;
   pickLanguage: string;
   newConversation: string;
   newConversationConfirmTitle: string;
@@ -37,6 +48,10 @@ const LABELS: Record<Phase1LangCode, PanelLabels> = {
   KO: {
     waiting: '상대방이 말하면 여기에 번역되어 나타납니다',
     placeholder: '하고 싶은 말을 입력해 보세요',
+    speak: '말하기',
+    stop: '멈춤',
+    listening: '듣고 있어요...',
+    play: '다시 듣기',
     typeButton: '키보드로 입력',
     check: '뜻 확인',
     checking: '번역 중...',
@@ -45,6 +60,16 @@ const LABELS: Record<Phase1LangCode, PanelLabels> = {
     close: '닫기',
     understood: '번역기가 이해한 뜻',
     sent: '보냈어요',
+    micTakenOver: '상대방이 말하기를 시작해서 마이크가 꺼졌어요',
+    micBlocked:
+      '마이크 또는 음성 인식 권한이 차단되어 있어요. 기기 설정에서 허용하거나 키보드로 입력해 주세요.',
+    micFailed:
+      '음성 입력에 문제가 생겼어요. 다시 시도하거나 키보드로 입력해 주세요.',
+    ttsFailed: '음성 재생을 시작하지 못했어요.',
+    permissionTitle: '마이크와 음성 인식 권한이 필요해요',
+    permissionBody:
+      '목소리로 말한 내용을 번역하려면 기기 소유자 쪽에서 권한을 허용해 주세요.',
+    permissionAllow: '권한 허용',
     pickLanguage: '언어 선택',
     newConversation: '새 대화',
     newConversationConfirmTitle: '새 대화를 시작할까요?',
@@ -65,6 +90,10 @@ const LABELS: Record<Phase1LangCode, PanelLabels> = {
   'EN-US': {
     waiting: 'When they send a message, it appears here in your language',
     placeholder: 'Type what you want to say',
+    speak: 'Speak',
+    stop: 'Stop',
+    listening: 'Listening...',
+    play: 'Play',
     typeButton: 'Type',
     check: 'Check',
     checking: 'Translating...',
@@ -73,6 +102,16 @@ const LABELS: Record<Phase1LangCode, PanelLabels> = {
     close: 'Close',
     understood: 'What the translator understood',
     sent: 'Sent',
+    micTakenOver:
+      'The microphone stopped because the other person started speaking',
+    micBlocked:
+      'Microphone or speech recognition permission is denied. Allow it in device settings, or type instead.',
+    micFailed: 'Voice input ran into a problem. Try again, or type instead.',
+    ttsFailed: "Couldn't play the translation aloud.",
+    permissionTitle: 'Microphone and speech permission needed',
+    permissionBody:
+      'Allow microphone and speech recognition on the device owner side to translate by voice.',
+    permissionAllow: 'Allow permission',
     pickLanguage: 'Choose language',
     newConversation: 'New chat',
     newConversationConfirmTitle: 'Start a new conversation?',

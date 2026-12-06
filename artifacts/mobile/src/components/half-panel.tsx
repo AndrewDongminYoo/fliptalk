@@ -34,6 +34,8 @@ import {
   type ScreenMode,
   type Side,
 } from '../lib/orientation-policy';
+import { cancelDictation, startDictation, stopDictation } from '../lib/stt';
+import { speakTranslation } from '../lib/tts';
 import { LanguagePickerModal } from './language-picker-modal';
 import { UprightEditSheet } from './upright-edit-sheet';
 
@@ -54,6 +56,10 @@ export function HalfPanel(props: {
   onApproveTurn: (side: Side, turn: CheckedTurn) => void;
   onEnterPortraitDown: () => Promise<boolean>;
   onRestorePortraitUp: () => Promise<void>;
+  onRequestVoicePermission: (
+    onGranted: () => void,
+    onDenied: () => void,
+  ) => Promise<void>;
 }) {
   const { side, lang, otherLang, incoming, screenMode } = props;
   const L = labelsFor(lang);
@@ -72,10 +78,42 @@ export function HalfPanel(props: {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sentNotice, setSentNotice] = useState(false);
 
+  const [listening, setListening] = useState(false);
+  const [micTakenOver, setMicTakenOver] = useState(false);
+  const [micIssue, setMicIssue] = useState<'blocked' | 'failed' | null>(null);
+  const [ttsFailed, setTtsFailed] = useState(false);
+  const [playingTurn, setPlayingTurn] = useState<{
+    messageId: number;
+    reqId: number;
+  } | null>(null);
+
+  const sttSessionIdRef = useRef<number | null>(null);
+  const voiceRequestIdRef = useRef(0);
+  const playRequestIdRef = useRef(0);
   const pressingActionRef = useRef(false);
   const prevScreenModeRef = useRef<ScreenMode>(screenMode);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const checkMutation = useCheckTranslation();
+  const mutateRef = useRef(checkMutation.mutateAsync);
+  mutateRef.current = checkMutation.mutateAsync;
+
+  const cancelOwnDictation = (
+    reason: 'abort' | 'manual_edit' | 'send' | 'clear',
+  ) => {
+    // Invalidate any pending async permission callback for this panel as well.
+    voiceRequestIdRef.current++;
+    if (sttSessionIdRef.current !== null) {
+      sttSessionIdRef.current = null;
+      setListening(false);
+      cancelDictation(reason);
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      voiceRequestIdRef.current++;
+    };
+  }, []);
 
   useEffect(() => {
     const prevMode = prevScreenModeRef.current;
@@ -86,6 +124,8 @@ export function HalfPanel(props: {
   }, [screenMode, side]);
 
   useEffect(() => {
+    cancelOwnDictation('abort');
+    setMicTakenOver(false);
     setState((prev) => updateDraftLanguages(prev, lang, otherLang));
   }, [lang, otherLang]);
 
@@ -101,12 +141,15 @@ export function HalfPanel(props: {
     }
   }, [incoming.length]);
 
-  const runCheck = () => {
-    const started = beginTranslationCheck(stateRef.current);
-    if (!started) return;
+  const runCheckOnState = (candidate: DraftState) => {
+    const started = beginTranslationCheck(candidate);
+    if (!started) {
+      setState(candidate);
+      return;
+    }
     setState(started.nextState);
-    void checkMutation
-      .mutateAsync({ data: started.input })
+    void mutateRef
+      .current({ data: started.input })
       .then((res) => {
         setState((prev) =>
           applyTranslationCheckSuccess(prev, started.requestVersion, {
@@ -126,6 +169,10 @@ export function HalfPanel(props: {
       });
   };
 
+  const runCheck = () => {
+    runCheckOnState(stateRef.current);
+  };
+
   const finishEditing = () => {
     setInlineEditing(false);
     setUprightSheetOpen(false);
@@ -135,6 +182,7 @@ export function HalfPanel(props: {
   };
 
   const handleApprove = () => {
+    cancelOwnDictation('send');
     const approved = approveCheckedTurn(stateRef.current);
     if (!approved) return;
     setState(approved.nextState);
@@ -144,12 +192,23 @@ export function HalfPanel(props: {
   };
 
   const handleClear = () => {
+    cancelOwnDictation('clear');
+    setMicTakenOver(false);
+    setMicIssue((prev) => (prev === 'blocked' ? prev : null));
     setState((prev) => clearDraft(prev));
     setSentNotice(false);
   };
 
+  const handleManualDraftChange = (text: string) => {
+    cancelOwnDictation('manual_edit');
+    setMicTakenOver(false);
+    setState((prev) => updateDraftText(prev, text));
+  };
+
   const handleOpenEdit = async () => {
+    cancelOwnDictation('manual_edit');
     setSentNotice(false);
+    setMicTakenOver(false);
     if (side === 'top') {
       const strategy = resolveTopEditStrategy(props.supportsPortraitDown);
       if (strategy.kind === 'invert_screen') {
@@ -163,6 +222,78 @@ export function HalfPanel(props: {
       return;
     }
     setInlineEditing(true);
+  };
+
+  const beginVoiceNow = () => {
+    setSentNotice(false);
+    setMicTakenOver(false);
+    setMicIssue(null);
+    setTtsFailed(false);
+
+    const sessionId = startDictation({
+      side,
+      lang,
+      baseDraft: stateRef.current.draft,
+      onDraft: (text) => {
+        setState((prev) => updateDraftText(prev, text));
+      },
+      onFinalComplete: (finalText) => {
+        const updated = updateDraftText(stateRef.current, finalText);
+        // Automatically check back-translation, never auto-send.
+        runCheckOnState(updated);
+      },
+      onTakenOver: () => {
+        setMicTakenOver(true);
+      },
+      onError: (category) => {
+        if (category === 'blocked') setMicIssue('blocked');
+        else if (category === 'failed') setMicIssue('failed');
+      },
+      onEnded: () => {
+        sttSessionIdRef.current = null;
+        setListening(false);
+      },
+    });
+
+    if (sessionId !== null) {
+      sttSessionIdRef.current = sessionId;
+      setListening(true);
+    }
+  };
+
+  const handleToggleMic = () => {
+    if (listening && sttSessionIdRef.current !== null) {
+      stopDictation(sttSessionIdRef.current);
+      return;
+    }
+    const reqId = ++voiceRequestIdRef.current;
+    void props.onRequestVoicePermission(
+      () => {
+        if (reqId !== voiceRequestIdRef.current) return;
+        beginVoiceNow();
+      },
+      () => {
+        if (reqId !== voiceRequestIdRef.current) return;
+        setMicIssue('blocked');
+      },
+    );
+  };
+
+  const handlePlayMessage = (msg: ApprovedMessage) => {
+    setTtsFailed(false);
+    const reqId = ++playRequestIdRef.current;
+    setPlayingTurn({ messageId: msg.id, reqId });
+    void speakTranslation({
+      text: msg.turn.translatedText,
+      lang: msg.turn.targetLang,
+      onDone: () => {
+        setPlayingTurn((cur) => (cur?.reqId === reqId ? null : cur));
+      },
+      onError: () => {
+        setPlayingTurn((cur) => (cur?.reqId === reqId ? null : cur));
+        setTtsFailed(true);
+      },
+    });
   };
 
   const checking = state.checkingRequestVersion !== null;
@@ -190,7 +321,11 @@ export function HalfPanel(props: {
         >
           <Text style={styles.langChipText}>{langMeta.nativeName} ▾</Text>
         </Pressable>
-        {sentNotice && <Text style={styles.sentBadge}>{L.sent}</Text>}
+        {listening ? (
+          <Text style={styles.listeningBadge}>{L.listening}</Text>
+        ) : sentNotice ? (
+          <Text style={styles.sentBadge}>{L.sent}</Text>
+        ) : null}
       </View>
 
       <ScrollView
@@ -207,13 +342,54 @@ export function HalfPanel(props: {
               <Text style={styles.translatedText}>
                 {msg.turn.translatedText}
               </Text>
-              <Text style={styles.originalSubtext}>
-                {msg.turn.originalText}
-              </Text>
+              <View style={styles.messageFooter}>
+                <Text style={styles.originalSubtext} numberOfLines={2}>
+                  {msg.turn.originalText}
+                </Text>
+                <Pressable
+                  onPress={() => handlePlayMessage(msg)}
+                  style={[
+                    styles.playBtn,
+                    playingTurn?.messageId === msg.id && styles.playBtnActive,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={L.play}
+                >
+                  <Text
+                    style={[
+                      styles.playBtnText,
+                      playingTurn?.messageId === msg.id &&
+                        styles.playBtnTextActive,
+                    ]}
+                  >
+                    {L.play}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           ))
         )}
       </ScrollView>
+
+      {micTakenOver && (
+        <View style={styles.noticeBox}>
+          <Text style={styles.noticeText}>{L.micTakenOver}</Text>
+        </View>
+      )}
+
+      {micIssue && (
+        <View style={styles.errorBox}>
+          <Text style={styles.errorText}>
+            {micIssue === 'blocked' ? L.micBlocked : L.micFailed}
+          </Text>
+        </View>
+      )}
+
+      {ttsFailed && (
+        <View style={styles.noticeBox}>
+          <Text style={styles.noticeText}>{L.ttsFailed}</Text>
+        </View>
+      )}
 
       {displayError && !uprightSheetOpen && (
         <View style={styles.errorBox}>
@@ -240,9 +416,7 @@ export function HalfPanel(props: {
         <View style={styles.editorRow}>
           <TextInput
             value={state.draft}
-            onChangeText={(text) =>
-              setState((prev) => updateDraftText(prev, text))
-            }
+            onChangeText={handleManualDraftChange}
             onBlur={() => {
               if (side === 'top' && !pressingActionRef.current) {
                 finishEditing();
@@ -312,6 +486,16 @@ export function HalfPanel(props: {
       ) : (
         <View style={styles.actionRow}>
           <Pressable
+            onPress={handleToggleMic}
+            style={[styles.micBtn, listening && styles.micBtnActive]}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? L.stop : L.speak}
+          >
+            <Text style={styles.micBtnText}>
+              {listening ? L.stop : L.speak}
+            </Text>
+          </Pressable>
+          <Pressable
             onPress={() => void handleOpenEdit()}
             style={styles.typeBtn}
             accessibilityRole="button"
@@ -324,7 +508,7 @@ export function HalfPanel(props: {
               {state.draft.trim() ? state.draft.trim() : L.typeButton}
             </Text>
           </Pressable>
-          {(canCheck || readyToSend || checking) && (
+          {(canCheck || readyToSend || checking) && !listening && (
             <Pressable
               onPress={readyToSend ? handleApprove : runCheck}
               disabled={checking}
@@ -354,9 +538,7 @@ export function HalfPanel(props: {
       <UprightEditSheet
         visible={uprightSheetOpen}
         state={state}
-        onChangeDraft={(text) =>
-          setState((prev) => updateDraftText(prev, text))
-        }
+        onChangeDraft={handleManualDraftChange}
         onCheck={runCheck}
         onSend={handleApprove}
         onClear={handleClear}
@@ -392,6 +574,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#0f172a',
   },
+  listeningBadge: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
   sentBadge: {
     fontSize: 13,
     fontWeight: '600',
@@ -415,7 +602,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 14,
     backgroundColor: '#f1f5f9',
-    gap: 4,
+    gap: 6,
   },
   translatedText: {
     fontSize: 20,
@@ -423,9 +610,44 @@ const styles = StyleSheet.create({
     lineHeight: 28,
     color: '#0f172a',
   },
+  messageFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   originalSubtext: {
+    flex: 1,
     fontSize: 13,
     color: '#64748b',
+  },
+  playBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#e2e8f0',
+  },
+  playBtnActive: {
+    backgroundColor: '#0f172a',
+  },
+  playBtnText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  playBtnTextActive: {
+    color: '#ffffff',
+  },
+  noticeBox: {
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  noticeText: {
+    fontSize: 13,
+    color: '#92400e',
   },
   errorBox: {
     padding: 10,
@@ -478,6 +700,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  micBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#0f172a',
+  },
+  micBtnActive: {
+    backgroundColor: '#dc2626',
+  },
+  micBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   typeBtn: {
     flex: 1,

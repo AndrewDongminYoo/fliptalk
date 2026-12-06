@@ -279,6 +279,12 @@ importers:
       expo-screen-orientation:
         specifier: ~58.0.4
         version: 58.0.4(expo@58.1.1)(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))
+      expo-speech:
+        specifier: ~58.0.4
+        version: 58.0.4(expo@58.1.1)
+      expo-speech-recognition:
+        specifier: ~58.1.2
+        version: 58.1.2(expo@58.1.1)(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       expo-status-bar:
         specifier: ~58.0.5
         version: 58.0.5(expo@58.1.1)(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
@@ -3914,6 +3920,18 @@ packages:
   expo-server@58.1.1:
     resolution: {integrity: sha512-8ide8YcjOorxVBgTDokQwtq0u3etk/a01pixnosN3SdNVNerDsx3EwoQM47WYUSEn7KEQFh8r85auyvYRkbyQQ==}
     engines: {node: ^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0}
+
+  expo-speech-recognition@58.1.2:
+    resolution: {integrity: sha512-VtP5rQmY8D868wNBEFcSjdIlyQyVdvXI64F+Ue/lmqSqrUPqwjWHe2eQoDLoZihmr/zMzl1Qm+1HX/n6e8CcCQ==}
+    peerDependencies:
+      expo: '*'
+      react: '*'
+      react-native: '*'
+
+  expo-speech@58.0.4:
+    resolution: {integrity: sha512-AOwi6VkWfLh4OVUlK1bpvMqTgXHVMqcb+sqBu+mHfiCp4DZpsdDC7JGJEterXz7jdF9qPFwqwrtIarA2EaDHuQ==}
+    peerDependencies:
+      expo: '*'
 
   expo-status-bar@58.0.5:
     resolution: {integrity: sha512-Lq1h7QpNY2FY7+Dyrn15atrFZs1Yd4IfMfhwyyWb3TqWc+vwtYZH54W9VhhjqXtgitXe+RVAX7YZoCekjbLmug==}
@@ -9188,6 +9206,16 @@ snapshots:
       react-native: 0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
 
   expo-server@58.1.1: {}
+
+  expo-speech-recognition@58.1.2(expo@58.1.1)(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
+    dependencies:
+      expo: 58.1.1(@babel/core@7.29.17(supports-color@8.1.1))(@expo/metro-runtime@58.0.18)(expo-router@58.0.34)(react-dom@19.1.0(react@19.3.0))(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
+      react: 19.3.0
+      react-native: 0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1)
+
+  expo-speech@58.0.4(expo@58.1.1):
+    dependencies:
+      expo: 58.1.1(@babel/core@7.29.17(supports-color@8.1.1))(@expo/metro-runtime@58.0.18)(expo-router@58.0.34)(react-dom@19.1.0(react@19.3.0))(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@5.9.3)
 
   expo-status-bar@58.0.5(expo@58.1.1)(react-native@0.88.1(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0):
     dependencies:
