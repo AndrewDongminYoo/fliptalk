@@ -26,3 +26,18 @@ export function overlayRotationDeg(
 ): 0 | 180 {
   return panelRotationDeg(openedFrom, screenMode);
 }
+
+/**
+ * Closes the top-half inline editor whenever the screen returns from
+ * `portrait_down` to `portrait_up` (for example, on app backgrounding), so a
+ * 180-degree rotated input cannot remain open above an upright system keyboard.
+ */
+export function shouldCloseTopInlineEditor(
+  side: Side,
+  prevMode: ScreenMode,
+  nextMode: ScreenMode,
+): boolean {
+  return (
+    side === 'top' && prevMode === 'portrait_down' && nextMode === 'portrait_up'
+  );
+}

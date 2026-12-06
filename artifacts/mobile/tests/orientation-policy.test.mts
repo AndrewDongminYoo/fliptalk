@@ -4,6 +4,7 @@ import {
   overlayRotationDeg,
   panelRotationDeg,
   resolveTopEditStrategy,
+  shouldCloseTopInlineEditor,
 } from '../src/lib/orientation-policy.ts';
 
 describe('orientation policy', () => {
@@ -23,5 +24,24 @@ describe('orientation policy', () => {
     assert.equal(panelRotationDeg('bottom', 'portrait_down'), 180);
     assert.equal(overlayRotationDeg('top', 'portrait_down'), 0);
     assert.equal(overlayRotationDeg('bottom', 'portrait_down'), 180);
+  });
+
+  it('closes top-half inline editing when screen returns from portrait_down to portrait_up', () => {
+    assert.equal(
+      shouldCloseTopInlineEditor('top', 'portrait_down', 'portrait_up'),
+      true,
+    );
+    assert.equal(
+      shouldCloseTopInlineEditor('top', 'portrait_up', 'portrait_down'),
+      false,
+    );
+    assert.equal(
+      shouldCloseTopInlineEditor('top', 'portrait_up', 'portrait_up'),
+      false,
+    );
+    assert.equal(
+      shouldCloseTopInlineEditor('bottom', 'portrait_down', 'portrait_up'),
+      false,
+    );
   });
 });

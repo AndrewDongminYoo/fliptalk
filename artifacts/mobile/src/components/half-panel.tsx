@@ -30,6 +30,7 @@ import {
   overlayRotationDeg,
   panelRotationDeg,
   resolveTopEditStrategy,
+  shouldCloseTopInlineEditor,
   type ScreenMode,
   type Side,
 } from '../lib/orientation-policy';
@@ -72,8 +73,17 @@ export function HalfPanel(props: {
   const [sentNotice, setSentNotice] = useState(false);
 
   const pressingActionRef = useRef(false);
+  const prevScreenModeRef = useRef<ScreenMode>(screenMode);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const checkMutation = useCheckTranslation();
+
+  useEffect(() => {
+    const prevMode = prevScreenModeRef.current;
+    prevScreenModeRef.current = screenMode;
+    if (shouldCloseTopInlineEditor(side, prevMode, screenMode)) {
+      setInlineEditing(false);
+    }
+  }, [screenMode, side]);
 
   useEffect(() => {
     setState((prev) => updateDraftLanguages(prev, lang, otherLang));
