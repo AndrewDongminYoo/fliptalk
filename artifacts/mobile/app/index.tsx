@@ -83,6 +83,12 @@ export default function ConversationScreen() {
     new Map(),
   );
   const fullConvIdBySideRef = useRef<Partial<Record<Side, number>>>({});
+  const pendingLangPatchRef = useRef<{
+    convId: number;
+    topLang: LangCode;
+    bottomLang: LangCode;
+  } | null>(null);
+  const langPatchRunningRef = useRef(false);
 
   const orientation = useScreenOrientationControl();
 
@@ -118,6 +124,7 @@ export default function ConversationScreen() {
     setCreateFailed(false);
     fullRolloverRef.current.clear();
     fullConvIdBySideRef.current = {};
+    pendingLangPatchRef.current = null;
 
     const paramId = params.conversationId
       ? Number.parseInt(params.conversationId, 10)
@@ -245,6 +252,33 @@ export default function ConversationScreen() {
     pendingPermissionRef.current = null;
   };
 
+  const flushLangPatches = useCallback(async () => {
+    if (langPatchRunningRef.current) return;
+    langPatchRunningRef.current = true;
+    try {
+      while (pendingLangPatchRef.current !== null) {
+        const next = pendingLangPatchRef.current;
+        pendingLangPatchRef.current = null;
+        try {
+          await updateMutation.mutateAsync({
+            id: next.convId,
+            data: { topLang: next.topLang, bottomLang: next.bottomLang },
+          });
+          // Only invalidate after the latest queued selection has landed.
+          if (pendingLangPatchRef.current === null) {
+            await queryClient.invalidateQueries({
+              queryKey: getGetConversationQueryKey(next.convId),
+            });
+          }
+        } catch {
+          // Local selection remains active even if patch fails transiently.
+        }
+      }
+    } finally {
+      langPatchRunningRef.current = false;
+    }
+  }, [queryClient, updateMutation]);
+
   const handleSelectLang = (side: Side, nextCode: LangCode) => {
     let nextTop = topLang;
     let nextBottom = bottomLang;
@@ -261,19 +295,12 @@ export default function ConversationScreen() {
     setBottomLang(nextBottom);
     void storeLanguagePair({ topLang: nextTop, bottomLang: nextBottom });
     if (activeConvId !== null) {
-      void updateMutation
-        .mutateAsync({
-          id: activeConvId,
-          data: { topLang: nextTop, bottomLang: nextBottom },
-        })
-        .then(() =>
-          queryClient.invalidateQueries({
-            queryKey: getGetConversationQueryKey(activeConvId),
-          }),
-        )
-        .catch(() => {
-          // Local selection remains active even if patch fails transiently.
-        });
+      pendingLangPatchRef.current = {
+        convId: activeConvId,
+        topLang: nextTop,
+        bottomLang: nextBottom,
+      };
+      void flushLangPatches();
     }
   };
 
