@@ -126,7 +126,7 @@ export default defineConfig({
         'attached_assets',
       ),
     },
-    dedupe: ['react', 'react-dom'],
+    dedupe: ['@tanstack/react-query', 'react', 'react-dom'],
   },
   root: path.resolve(import.meta.dirname),
   build: {
