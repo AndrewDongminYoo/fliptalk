@@ -1,4 +1,5 @@
 {
+  "css.lint.emptyRules": "ignore",
   "css.lint.unknownAtRules": "ignore",
   "files.associations": {
     ".replit": "toml"
