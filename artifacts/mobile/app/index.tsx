@@ -13,7 +13,7 @@ import {
   FALLBACK_LANGUAGES,
   resolveLanguagePair,
 } from '@workspace/shared';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -102,11 +102,13 @@ export default function ConversationScreen() {
   const updateMutation = useUpdateConversation();
   const addMessageMutation = useAddMessage();
 
-  useEffect(() => {
-    return () => {
-      stopAllAudio();
-    };
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        stopAllAudio();
+      };
+    }, []),
+  );
 
   // Load remembered conversation ID and language pair once session identity is verified.
   useEffect(() => {
@@ -421,7 +423,10 @@ export default function ConversationScreen() {
             </Text>
             <View style={styles.bannerActions}>
               <Pressable
-                onPress={() => router.push('/account')}
+                onPress={() => {
+                  stopAllAudio();
+                  router.push('/account');
+                }}
                 style={styles.bannerBtnPrimary}
                 accessibilityRole="button"
               >
@@ -488,7 +493,10 @@ export default function ConversationScreen() {
 
         <View style={styles.divider}>
           <Pressable
-            onPress={() => router.push('/history')}
+            onPress={() => {
+              stopAllAudio();
+              router.push('/history');
+            }}
             style={styles.dividerBtn}
             accessibilityRole="button"
           >
@@ -513,7 +521,10 @@ export default function ConversationScreen() {
           </View>
 
           <Pressable
-            onPress={() => router.push('/account')}
+            onPress={() => {
+              stopAllAudio();
+              router.push('/account');
+            }}
             style={[styles.dividerBtn, auth.user && styles.dividerBtnSignedIn]}
             accessibilityRole="button"
           >
