@@ -365,6 +365,83 @@ describe('AudioSessionController', () => {
     assert.deepEqual(retryDrafts, ['다시 말해요']);
   });
 
+  it('flushes a queued dictation started after stop()+final result before native end', () => {
+    const events: string[] = [];
+    let emitResult: (e: {
+      transcript: string;
+      isFinal: boolean;
+    }) => void = () => {};
+    let emitEnd: () => void = () => {};
+
+    let abortHandler: (() => void) | null = null;
+    const controller = createAudioSessionController({
+      stopNativeStt: () => events.push('stop'),
+      abortNativeStt: () => {
+        abortHandler?.();
+      },
+      stopNativeTts: () => events.push('tts.stop'),
+    });
+
+    const adapter = createNativeSttAdapter(
+      {
+        start: (opts: NativeSttStartOptions) =>
+          events.push(`start:${opts.lang}`),
+        stop: () => events.push('stop'),
+        abort: () => events.push('abort'),
+        onResult: (l) => {
+          emitResult = l;
+        },
+        onEnd: (l) => {
+          emitEnd = l;
+        },
+        onError: () => {},
+      },
+      controller,
+    );
+    abortHandler = () => adapter.abortNativeIfRunning();
+
+    const firstCompleted: string[] = [];
+    const firstSession = adapter.startDictation({
+      side: 'bottom',
+      lang: 'KO',
+      baseDraft: '',
+      onDraft: () => {},
+      onFinalComplete: (t) => firstCompleted.push(t),
+      onTakenOver: () => {},
+      onError: () => {},
+      onEnded: () => {},
+    });
+    assert.ok(firstSession !== null);
+
+    // Normal stop followed by final result (before native `end`).
+    adapter.stopDictation(firstSession);
+    emitResult({ transcript: '내일은 안 돼요', isFinal: true });
+    assert.deepEqual(firstCompleted, ['내일은 안 돼요']);
+
+    // Partner starts speaking before the first recognizer emits native `end`.
+    const secondDrafts: string[] = [];
+    const secondSession = adapter.startDictation({
+      side: 'top',
+      lang: 'EN-US',
+      baseDraft: '',
+      onDraft: (t) => secondDrafts.push(t),
+      onFinalComplete: () => {},
+      onTakenOver: () => {},
+      onError: () => {},
+      onEnded: () => {},
+    });
+    assert.ok(secondSession !== null);
+    assert.deepEqual(events, ['start:ko-KR', 'stop']);
+
+    // Native `end` of the normally stopped session flushes the queued start.
+    emitEnd();
+    assert.deepEqual(events, ['start:ko-KR', 'stop', 'start:en-US']);
+    assert.equal(controller.isCurrentStt(secondSession), true);
+
+    emitResult({ transcript: 'How about Friday?', isFinal: true });
+    assert.deepEqual(secondDrafts, ['How about Friday?']);
+  });
+
   it('classifies native STT error codes and selects matching TTS voices', () => {
     assert.equal(classifySttError('not-allowed'), 'blocked');
     assert.equal(classifySttError('service-not-allowed'), 'blocked');

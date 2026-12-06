@@ -323,6 +323,9 @@ export function createNativeSttAdapter(
       const sid = nativeSessionId;
       nativeSessionId = null;
       controller.handleSttEnd(sid);
+      // Flush any session queued after a stopped session already finalized on
+      // its trailing result before native `end` arrived.
+      flushPendingAfterEnd();
     });
   };
 
