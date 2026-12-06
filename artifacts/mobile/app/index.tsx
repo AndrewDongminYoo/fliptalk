@@ -328,6 +328,7 @@ export default function ConversationScreen() {
       senderSide: Side,
       turn: CheckedTurn,
     ): Promise<ApproveTurnOutcome> => {
+      if (creatingRef.current) return 'error';
       const targetId = activeConvId ?? (await startFreshConversation());
       if (targetId === null) return 'error';
       return saveTurnToConversation(targetId, senderSide, turn);
@@ -407,7 +408,8 @@ export default function ConversationScreen() {
     !auth.sessionReady ||
     auth.sessionExpiredNotice ||
     loadAction === 'retryable_error' ||
-    createFailed;
+    createFailed ||
+    createMutation.isPending;
 
   return (
     <SafeAreaView style={styles.safeArea}>
