@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -10,19 +10,70 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HalfPanel, type ApprovedMessage } from '../src/components/half-panel';
 import { OrientedModal } from '../src/components/oriented-modal';
+import { stopAllAudio } from '../src/lib/audio-runtime';
 import type { CheckedTurn, Phase1LangCode } from '../src/lib/checked-turn';
 import { labelsFor } from '../src/lib/labels';
 import { overlayRotationDeg, type Side } from '../src/lib/orientation-policy';
+import {
+  getSpeechPermissionStatus,
+  requestSpeechPermission,
+} from '../src/lib/stt';
 import { useScreenOrientationControl } from '../src/lib/use-screen-orientation';
+
+type PendingPermissionCallbacks = {
+  onGranted: () => void;
+  onDenied: () => void;
+};
 
 export default function ConversationScreen() {
   const [topLang, setTopLang] = useState<Phase1LangCode>('EN-US');
   const [bottomLang, setBottomLang] = useState<Phase1LangCode>('KO');
   const [messages, setMessages] = useState<ApprovedMessage[]>([]);
   const [clearConfirmSide, setClearConfirmSide] = useState<Side | null>(null);
+  const [permissionPromptOpen, setPermissionPromptOpen] = useState(false);
+  const pendingPermissionRef = useRef<PendingPermissionCallbacks | null>(null);
   const nextIdRef = useRef(1);
 
   const orientation = useScreenOrientationControl();
+
+  useEffect(() => {
+    return () => {
+      stopAllAudio();
+    };
+  }, []);
+
+  const handleRequestVoicePermission = useCallback(
+    async (onGranted: () => void, onDenied: () => void) => {
+      const status = await getSpeechPermissionStatus();
+      if (status.granted) {
+        onGranted();
+        return;
+      }
+      if (!status.canAskAgain) {
+        onDenied();
+        return;
+      }
+      // Show a bottom-oriented pre-prompt so the OS permission dialog faces the
+      // device owner instead of appearing upside down for the top person.
+      pendingPermissionRef.current = { onGranted, onDenied };
+      setPermissionPromptOpen(true);
+    },
+    [],
+  );
+
+  const handleConfirmPermission = async () => {
+    setPermissionPromptOpen(false);
+    const pending = pendingPermissionRef.current;
+    pendingPermissionRef.current = null;
+    const res = await requestSpeechPermission();
+    if (res.granted) pending?.onGranted();
+    else pending?.onDenied();
+  };
+
+  const handleCancelPermission = () => {
+    setPermissionPromptOpen(false);
+    pendingPermissionRef.current = null;
+  };
 
   const handleSelectLang = (side: Side, nextCode: Phase1LangCode) => {
     if (side === 'top') {
@@ -46,6 +97,7 @@ export default function ConversationScreen() {
 
   const confirmLang = clearConfirmSide === 'top' ? topLang : bottomLang;
   const confirmLabels = labelsFor(confirmLang);
+  const ownerLabels = labelsFor(bottomLang);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -64,6 +116,7 @@ export default function ConversationScreen() {
           onApproveTurn={handleApproveTurn}
           onEnterPortraitDown={orientation.enterPortraitDown}
           onRestorePortraitUp={orientation.restorePortraitUp}
+          onRequestVoicePermission={handleRequestVoicePermission}
         />
 
         <View style={styles.divider}>
@@ -89,7 +142,7 @@ export default function ConversationScreen() {
               accessibilityRole="button"
             >
               <Text style={styles.dividerBtnText}>
-                {labelsFor(bottomLang).newConversation}
+                {ownerLabels.newConversation}
               </Text>
             </Pressable>
           )}
@@ -106,8 +159,36 @@ export default function ConversationScreen() {
           onApproveTurn={handleApproveTurn}
           onEnterPortraitDown={orientation.enterPortraitDown}
           onRestorePortraitUp={orientation.restorePortraitUp}
+          onRequestVoicePermission={handleRequestVoicePermission}
         />
       </KeyboardAvoidingView>
+
+      <OrientedModal
+        visible={permissionPromptOpen}
+        rotationDeg={overlayRotationDeg('bottom', orientation.screenMode)}
+        onRequestClose={handleCancelPermission}
+      >
+        <Text style={styles.dialogTitle}>{ownerLabels.permissionTitle}</Text>
+        <Text style={styles.dialogBody}>{ownerLabels.permissionBody}</Text>
+        <View style={styles.dialogActions}>
+          <Pressable
+            onPress={handleCancelPermission}
+            style={styles.dialogCancelBtn}
+            accessibilityRole="button"
+          >
+            <Text style={styles.dialogCancelText}>{ownerLabels.cancel}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void handleConfirmPermission()}
+            style={styles.dialogPrimaryBtn}
+            accessibilityRole="button"
+          >
+            <Text style={styles.dialogConfirmText}>
+              {ownerLabels.permissionAllow}
+            </Text>
+          </Pressable>
+        </View>
+      </OrientedModal>
 
       <OrientedModal
         visible={clearConfirmSide !== null}
@@ -133,6 +214,7 @@ export default function ConversationScreen() {
           </Pressable>
           <Pressable
             onPress={() => {
+              stopAllAudio();
               setMessages([]);
               setClearConfirmSide(null);
             }}
@@ -208,6 +290,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#334155',
+  },
+  dialogPrimaryBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
   },
   dialogConfirmBtn: {
     flex: 1,

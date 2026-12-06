@@ -19,6 +19,15 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
+    [
+      'expo-speech-recognition',
+      {
+        microphonePermission:
+          'Allow FlipTalk to use the microphone for voice translation.',
+        speechRecognitionPermission:
+          'Allow FlipTalk to recognize speech for translation.',
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,
