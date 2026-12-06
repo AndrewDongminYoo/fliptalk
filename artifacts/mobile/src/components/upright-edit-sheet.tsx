@@ -22,13 +22,16 @@ import { mobileLabelsFor } from '../lib/mobile-labels';
 export function UprightEditSheet(props: {
   visible: boolean;
   state: DraftState;
+  saving?: boolean;
+  saveIssue?: 'full' | 'expired_check' | 'error' | null;
   onChangeDraft: (text: string) => void;
   onCheck: () => void;
   onSend: () => void;
+  onSaveAction?: () => void;
   onClear: () => void;
   onClose: () => void;
 }) {
-  const { state } = props;
+  const { state, saving = false, saveIssue = null } = props;
   const L = mobileLabelsFor(state.sourceLang);
   const sourceInfo = findLanguageInfo(state.sourceLang);
   const targetInfo = findLanguageInfo(state.targetLang);
@@ -89,6 +92,30 @@ export function UprightEditSheet(props: {
               textAlignVertical="top"
             />
 
+            {saveIssue && (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>
+                  {saveIssue === 'full' ? L.conversationFull : L.saveFailed}
+                </Text>
+                {props.onSaveAction && (
+                  <Pressable
+                    onPress={props.onSaveAction}
+                    disabled={saving || checking}
+                    style={styles.saveActionBtn}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.saveActionText}>
+                      {saveIssue === 'full'
+                        ? L.startNewAndSend
+                        : saveIssue === 'expired_check'
+                          ? L.check
+                          : L.retry}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+
             {displayError && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{L.errors[displayError]}</Text>
@@ -122,15 +149,15 @@ export function UprightEditSheet(props: {
             )}
             <Pressable
               onPress={readyToSend ? props.onSend : props.onCheck}
-              disabled={!readyToSend && !canCheck}
+              disabled={saving || (!readyToSend && !canCheck)}
               style={[
                 styles.primaryBtn,
                 readyToSend && styles.sendBtn,
-                !readyToSend && !canCheck && styles.disabledBtn,
+                (saving || (!readyToSend && !canCheck)) && styles.disabledBtn,
               ]}
               accessibilityRole="button"
             >
-              {checking ? (
+              {checking || saving ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
                 <Text style={styles.primaryText}>
@@ -276,6 +303,19 @@ const styles = StyleSheet.create({
   },
   primaryText: {
     fontSize: 16,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  saveActionBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#b91c1c',
+  },
+  saveActionText: {
+    fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
   },

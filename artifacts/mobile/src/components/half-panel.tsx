@@ -205,6 +205,7 @@ export function HalfPanel(props: {
   const handleApprove = async (rollover = false) => {
     if (saving || props.disabled) return;
     cancelOwnDictation('send');
+    const submittedVersion = stateRef.current.version;
     const approved = approveCheckedTurn(stateRef.current);
     if (!approved) return;
     setSaving(true);
@@ -214,15 +215,20 @@ export function HalfPanel(props: {
         rollover && props.onRolloverAndSend
           ? await props.onRolloverAndSend(side, approved.turn)
           : await props.onApproveTurn(side, approved.turn);
+      const unchanged = stateRef.current.version === submittedVersion;
       if (outcome === 'ok') {
-        setState(approved.nextState);
+        setState((cur) =>
+          cur.version === submittedVersion ? clearDraft(cur) : cur,
+        );
         setSentNotice(true);
-        finishEditing();
+        if (unchanged) finishEditing();
       } else if (outcome === 'expired_check') {
         // Keep the draft intact so the speaker can re-check without retyping.
-        setState((prev) => invalidateCheckedTurn(prev));
-        setSaveIssue('expired_check');
-      } else {
+        setState((cur) =>
+          cur.version === submittedVersion ? invalidateCheckedTurn(cur) : cur,
+        );
+        if (unchanged) setSaveIssue('expired_check');
+      } else if (unchanged) {
         setSaveIssue(outcome);
       }
     } finally {
@@ -637,9 +643,19 @@ export function HalfPanel(props: {
       <UprightEditSheet
         visible={uprightSheetOpen}
         state={state}
+        saving={saving}
+        saveIssue={saveIssue}
         onChangeDraft={handleManualDraftChange}
         onCheck={runCheck}
         onSend={() => void handleApprove(false)}
+        onSaveAction={() => {
+          if (saveIssue === 'expired_check') {
+            setSaveIssue(null);
+            runCheck();
+          } else {
+            void handleApprove(saveIssue === 'full');
+          }
+        }}
         onClear={handleClear}
         onClose={finishEditing}
       />
