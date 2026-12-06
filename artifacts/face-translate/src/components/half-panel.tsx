@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import { useCheckTranslation } from '@workspace/api-client-react';
 import type { Language, Message } from '@workspace/api-client-react';
-import { labelsFor, labelsLanguageTag, languageTag } from '@/lib/i18n';
+import {
+  labelsFor,
+  labelsLanguageTag,
+  languageDirection,
+  languageTag,
+} from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 type Side = 'top' | 'bottom';
@@ -488,6 +493,7 @@ export function HalfPanel(props: {
       data-testid={`half-${side}`}
       data-composing={composing ? 'true' : 'false'}
       lang={languageTag(lang?.code)}
+      dir={languageDirection(lang?.code)}
       style={{
         ['--acc' as string]: `var(${acc})`,
         ['--acc-soft' as string]: `var(${accSoft})`,
@@ -516,17 +522,22 @@ export function HalfPanel(props: {
             data-testid={`select-lang-${side}`}
             value={lang?.code ?? ''}
             onChange={(e) => props.onLangChange(e.target.value)}
-            className="h-11 w-full appearance-none rounded-full pl-4 pr-10 text-sm font-semibold bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
+            className="h-11 w-full appearance-none rounded-full ps-4 pe-10 text-sm font-semibold bg-[hsl(var(--acc-soft))] text-foreground outline-none focus-visible:ring-2 ring-[hsl(var(--acc))]"
           >
             {props.languages.map((l) => (
-              <option key={l.code} value={l.code} lang={languageTag(l.code)}>
+              <option
+                key={l.code}
+                value={l.code}
+                lang={languageTag(l.code)}
+                dir={languageDirection(l.code)}
+              >
                 {l.nativeName}
               </option>
             ))}
           </select>
           <ChevronDown
             aria-hidden="true"
-            className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-foreground"
+            className="pointer-events-none absolute end-4 top-1/2 size-4 -translate-y-1/2 text-foreground"
           />
         </div>
         {canPlay && !composing && (
@@ -592,6 +603,7 @@ export function HalfPanel(props: {
                 >
                   <p
                     lang={languageTag(m.targetLang)}
+                    dir={languageDirection(m.targetLang)}
                     data-testid={
                       isLatest ? `text-output-${side}` : `text-earlier-${side}`
                     }
@@ -608,6 +620,7 @@ export function HalfPanel(props: {
                   {isLatest && !compact && (
                     <p
                       lang={languageTag(m.sourceLang)}
+                      dir={languageDirection(m.sourceLang)}
                       className="mt-3 text-base text-muted-foreground"
                     >
                       {m.originalText}
@@ -630,6 +643,7 @@ export function HalfPanel(props: {
           {composing && latest && (
             <p
               lang={languageTag(latest.targetLang)}
+              dir={languageDirection(latest.targetLang)}
               data-testid={`text-context-${side}`}
               className="mb-3 text-sm text-muted-foreground truncate"
             >

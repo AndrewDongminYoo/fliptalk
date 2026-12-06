@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { languageTag, labelsLanguageTag, labelsFor } from '../src/lib/i18n.ts';
+import {
+  languageTag,
+  labelsLanguageTag,
+  labelsFor,
+  languageDirection,
+} from '../src/lib/i18n.ts';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const css = read('../src/index.css');
 const shell = read('../index.html');
+// Read the actual advertised codes without loading the server's DeepL client.
+const languageList = read('../../api-server/src/lib/deepl.ts').match(
+  /export const LANGUAGES[^=]*= \[([\s\S]*?)\n\];/,
+)?.[1];
+assert.ok(languageList, 'the server must expose its selectable language list');
+const LANGUAGES = [...languageList.matchAll(/code: '([^']+)'/g)].map(
+  ([, code]) => ({ code }),
+);
+assert.ok(LANGUAGES.length > 0, 'language coverage must not pass vacuously');
 
 test('page language is Korean and viewport allows browser magnification', () => {
   assert.match(shell, /<html lang="ko">/);
@@ -31,16 +45,72 @@ test('message language tags preserve regions and scripts', () => {
   assert.equal(languageTag('not_a_tag'), 'und');
 });
 
-test('interface tags describe the labels rather than untranslated language choices', () => {
+test('every selectable language has a complete catalog in its own language', () => {
+  const english = labelsFor('EN-US');
+  const keys = Object.keys(english).sort();
+  for (const { code } of LANGUAGES) {
+    const labels = labelsFor(code);
+    assert.deepEqual(Object.keys(labels).sort(), keys, code);
+    for (const [key, value] of Object.entries(labels)) {
+      assert.equal(typeof value, 'string', `${code}.${key}`);
+      assert.ok(value.trim(), `${code}.${key} must not be empty`);
+    }
+    assert.equal(
+      labelsLanguageTag(code).split('-')[0],
+      code.split('-')[0].toLowerCase(),
+      `${code} must not fall back to English`,
+    );
+    if (!code.startsWith('EN')) {
+      for (const key of [
+        'speak',
+        'approve',
+        'check',
+        'understood',
+        'waiting',
+      ]) {
+        assert.notEqual(labels[key], english[key], `${code}.${key}`);
+      }
+    }
+  }
+});
+
+test('interface tags distinguish Chinese scripts and Portuguese regions', () => {
   assert.equal(labelsLanguageTag('KO'), 'ko');
   assert.equal(labelsLanguageTag('EN-US'), 'en');
-  assert.equal(labelsLanguageTag('ZH-HANT'), 'zh-Hans');
-  assert.equal(labelsLanguageTag('IT'), 'en');
-  assert.equal(labelsFor('IT').language, 'Language');
-  for (const code of ['KO', 'EN-US', 'JA', 'ZH-HANS', 'ES', 'FR', 'DE', 'VI']) {
-    assert.ok(labelsFor(code).language);
-    assert.ok(labelsFor(code).message);
+  assert.equal(labelsLanguageTag('ZH-HANS'), 'zh-Hans');
+  assert.equal(labelsLanguageTag('zh-hant'), 'zh-Hant');
+  assert.equal(labelsFor('ZH-HANT').approve, '傳送');
+  assert.equal(labelsFor('ZH-HANT').language, '語言');
+  assert.equal(labelsFor('ZH-HANS').language, '语言');
+  assert.equal(labelsLanguageTag('PT-BR'), 'pt-BR');
+  assert.equal(labelsLanguageTag('PT-PT'), 'pt-PT');
+  assert.notEqual(labelsFor('PT-BR').saveFailed, labelsFor('PT-PT').saveFailed);
+});
+
+test('only unavailable languages fall back to English, including removed Vietnamese', () => {
+  for (const code of [undefined, 'XX', 'VI', 'constructor', '__proto__']) {
+    assert.equal(labelsLanguageTag(code), 'en');
+    assert.deepEqual(labelsFor(code), labelsFor('EN-US'));
   }
+});
+
+test('Arabic panels are RTL while other panels and mixed-language messages keep their direction', () => {
+  assert.equal(languageDirection('AR'), 'rtl');
+  assert.equal(languageDirection('ar-SA'), 'rtl');
+  for (const { code } of LANGUAGES.filter((l) => l.code !== 'AR')) {
+    assert.equal(languageDirection(code), 'ltr', code);
+  }
+  assert.equal(languageDirection(undefined), 'ltr');
+  const panel = read('../src/components/half-panel.tsx');
+  assert.match(
+    panel,
+    /<section[\s\S]*?dir=\{languageDirection\(lang\?\.code\)\}/,
+  );
+  for (const field of ['m.targetLang', 'm.sourceLang', 'latest.targetLang']) {
+    assert.ok(panel.includes(`dir={languageDirection(${field})}`), field);
+  }
+  assert.match(panel, /ps-4 pe-10/);
+  assert.match(panel, /absolute end-4/);
 });
 
 function rgb(h, s, l) {

@@ -1,3 +1,5 @@
+import { additionalLabels } from './i18n/additional-labels.ts';
+
 export type Labels = {
   speak: string;
   stop: string;
@@ -243,35 +245,7 @@ const MAP: Record<string, Labels> = {
       'Zu viele Anfragen. Bitte etwa eine Minute warten und erneut prüfen.',
     retry: 'Erneut versuchen',
   },
-  VI: {
-    speak: 'Nói',
-    stop: 'Dừng',
-    approve: 'Gửi',
-    edit: 'Sửa',
-    clear: 'Xoá',
-    waiting: 'Khi họ nói, lời dịch sẽ hiện ở đây',
-    placeholder: 'Nhập hoặc nói điều bạn muốn nói',
-    listening: 'Đang nghe',
-    translating: 'Đang dịch',
-    check: 'Kiểm tra',
-    keyboard: 'Nhập bằng bàn phím',
-    play: 'Nghe lại',
-    understood: 'Ý mà trình dịch đã hiểu',
-    micTakenOver: 'Micrô đã tắt vì người kia bắt đầu nói',
-    noSpeech: 'Trình duyệt không hỗ trợ giọng nói. Hãy nhập.',
-    original: 'Bản gốc',
-    conversationFull:
-      'Cuộc trò chuyện này đã đầy (500 tin nhắn). Hãy gửi trong cuộc trò chuyện mới.',
-    startNewAndSend: 'Gửi trong cuộc trò chuyện mới',
-    micBlocked:
-      'Micrô đang bị chặn. Hãy cho phép trong cài đặt trình duyệt, hoặc nhập.',
-    micFailed: 'Nhập bằng giọng nói gặp sự cố. Hãy thử lại, hoặc nhập.',
-    keyMissing: 'Khoá dịch chưa được kết nối',
-    saveFailed: 'Không lưu được',
-    serverFailed: 'Máy chủ dịch không phản hồi',
-    rateLimited: 'Quá nhiều yêu cầu. Hãy đợi khoảng một phút rồi kiểm tra lại.',
-    retry: 'Thử lại',
-  },
+  ...additionalLabels,
 };
 
 const CONTROL_LABELS: Record<string, [string, string]> = {
@@ -282,8 +256,27 @@ const CONTROL_LABELS: Record<string, [string, string]> = {
   ES: ['Idioma', 'Tu mensaje'],
   FR: ['Langue', 'Votre message'],
   DE: ['Sprache', 'Ihre Nachricht'],
-  VI: ['Ngôn ngữ', 'Lời của bạn'],
+  'ZH-HANT': ['語言', '你想說的話'],
+  IT: ['Lingua', 'Il tuo messaggio'],
+  PT: ['Idioma', 'Sua mensagem'],
+  'PT-PT': ['Idioma', 'A sua mensagem'],
+  RU: ['Язык', 'Ваше сообщение'],
+  ID: ['Bahasa', 'Pesan Anda'],
+  TR: ['Dil', 'Mesajınız'],
+  NL: ['Taal', 'Uw bericht'],
+  PL: ['Język', 'Twoja wiadomość'],
+  UK: ['Мова', 'Ваше повідомлення'],
+  AR: ['اللغة', 'رسالتك'],
+  SV: ['Språk', 'Ditt meddelande'],
 };
+
+/** All selectable locales have catalogs. Unknown/absent codes use English. */
+function labelsKey(code: string | undefined): string {
+  const normalized = (code ?? 'EN').toUpperCase();
+  if (Object.hasOwn(MAP, normalized)) return normalized;
+  const base = normalized.split('-')[0];
+  return Object.hasOwn(MAP, base) ? base : 'EN';
+}
 
 /** DeepL codes are BCP 47 tags with noncanonical casing. */
 export function languageTag(code: string | undefined): string {
@@ -295,16 +288,22 @@ export function languageTag(code: string | undefined): string {
   }
 }
 
-/** Label translations may fall back to English; Chinese labels use Simplified. */
+/** Reports the language actually used for labels, including script/region. */
 export function labelsLanguageTag(code: string | undefined): string {
-  const base = (code ?? 'EN').split('-')[0].toUpperCase();
-  return base === 'ZH' ? 'zh-Hans' : languageTag(MAP[base] ? base : 'EN');
+  const key = labelsKey(code);
+  if (key === 'ZH') return 'zh-Hans';
+  if (key === 'PT') return 'pt-BR';
+  return languageTag(key);
+}
+
+export function languageDirection(code: string | undefined): 'rtl' | 'ltr' {
+  return code?.split('-')[0].toUpperCase() === 'AR' ? 'rtl' : 'ltr';
 }
 
 export function labelsFor(
   code: string | undefined,
 ): Labels & { language: string; message: string } {
-  const base = (code ?? 'EN').split('-')[0].toUpperCase();
-  const [language, message] = CONTROL_LABELS[base] ?? CONTROL_LABELS.EN;
-  return { ...(MAP[base] ?? MAP.EN), language, message };
+  const key = labelsKey(code);
+  const [language, message] = CONTROL_LABELS[key];
+  return { ...MAP[key], language, message };
 }
