@@ -1,4 +1,4 @@
-import type { Labels } from '../i18n';
+import type { Labels } from '../i18n.ts';
 
 /** Complete catalogs: do not spread English defaults into a translated locale. */
 export const additionalLabels: Record<string, Labels> = {

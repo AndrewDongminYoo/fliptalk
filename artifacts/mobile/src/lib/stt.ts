@@ -5,7 +5,7 @@ import {
   type SttCancelReason,
   type SttErrorCategory,
 } from './audio-session';
-import type { Phase1LangCode } from './checked-turn';
+import type { LangCode } from './checked-turn';
 import type { Side } from './orientation-policy';
 
 export type SpeechPermissionStatus = Readonly<{
@@ -68,7 +68,7 @@ export async function requestSpeechPermission(): Promise<SpeechPermissionStatus>
 
 export function startDictation(options: {
   side: Side;
-  lang: Phase1LangCode;
+  lang: LangCode;
   baseDraft: string;
   onDraft: (text: string) => void;
   onFinalComplete: (text: string) => void;

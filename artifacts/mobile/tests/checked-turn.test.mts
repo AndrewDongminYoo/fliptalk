@@ -31,13 +31,24 @@ describe('CheckedTurn state machine', () => {
 
     const approved = approveCheckedTurn(state);
     assert.ok(approved);
-    assert.deepEqual(approved.turn, {
-      originalText: '내일은 안 되고 모레는 돼요',
-      sourceLang: 'KO',
-      targetLang: 'EN-US',
-      translatedText: "Tomorrow doesn't work, the day after tomorrow does.",
-      backTranslatedText: '내일은 안 되고 모레는 됩니다.',
-    });
+    assert.equal(typeof approved.turn.idempotencyKey, 'string');
+    assert.ok(approved.turn.idempotencyKey.length > 0);
+    assert.deepEqual(
+      {
+        originalText: approved.turn.originalText,
+        sourceLang: approved.turn.sourceLang,
+        targetLang: approved.turn.targetLang,
+        translatedText: approved.turn.translatedText,
+        backTranslatedText: approved.turn.backTranslatedText,
+      },
+      {
+        originalText: '내일은 안 되고 모레는 돼요',
+        sourceLang: 'KO',
+        targetLang: 'EN-US',
+        translatedText: "Tomorrow doesn't work, the day after tomorrow does.",
+        backTranslatedText: '내일은 안 되고 모레는 됩니다.',
+      },
+    );
     assert.equal(Object.isFrozen(approved.turn), true);
     assert.equal(approved.nextState.draft, '');
     assert.equal(approved.nextState.checkedTurn, null);
