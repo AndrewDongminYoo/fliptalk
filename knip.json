@@ -6,5 +6,10 @@
     "artifacts/face-translate/src/components/ui/**": ["exports", "types"]
   },
   "ignoreFiles": ["artifacts/face-translate/scripts/measure-first-load.mjs"],
-  "ignoreWorkspaces": ["artifacts/mockup-sandbox"]
+  "ignoreWorkspaces": ["artifacts/mockup-sandbox"],
+  "workspaces": {
+    "artifacts/mobile": {
+      "ignoreDependencies": ["expo-updates"]
+    }
+  }
 }

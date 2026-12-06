@@ -17,6 +17,7 @@ Only approved messages pass to the other side and into the conversation history.
 artifacts/
   api-server/      Express 5 API: translation proxy, conversations, Google sign-in
   face-translate/  React + Vite web app
+  mobile/          Expo native mobile app
   mockup-sandbox/  Design canvas for UI mockups (development only)
 lib/
   api-spec/        OpenAPI spec and Orval config

@@ -1,0 +1,12 @@
+.expo/
+android/
+ios/
+dist/
+web-build/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.metro-health-check*
