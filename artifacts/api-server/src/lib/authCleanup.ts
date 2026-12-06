@@ -1,5 +1,11 @@
 import { isNotNull, lte, or } from 'drizzle-orm';
-import { db, authLoginAttemptsTable, authSessionsTable } from '@workspace/db';
+import {
+  db,
+  authConsumedAppleTokensTable,
+  authLoginAttemptsTable,
+  authMobileExchangeCodesTable,
+  authSessionsTable,
+} from '@workspace/db';
 import { logger } from './logger';
 
 const AUTH_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -32,6 +38,12 @@ export async function pruneExpiredLoginAttempts(
     .delete(authLoginAttemptsTable)
     .where(lte(authLoginAttemptsTable.expiresAt, now))
     .returning({ stateHash: authLoginAttemptsTable.stateHash });
+  await db
+    .delete(authMobileExchangeCodesTable)
+    .where(lte(authMobileExchangeCodesTable.expiresAt, now));
+  await db
+    .delete(authConsumedAppleTokensTable)
+    .where(lte(authConsumedAppleTokensTable.expiresAt, now));
   return rows.length;
 }
 

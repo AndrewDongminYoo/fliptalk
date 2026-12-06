@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import type { User } from '@workspace/db';
-import { AUTH_COOKIE, findSession } from '../lib/authSessions';
+import { AUTH_COOKIE, findSession, safeEqual } from '../lib/authSessions';
 
 /**
  * Identity resolution.
@@ -20,6 +20,7 @@ import { AUTH_COOKIE, findSession } from '../lib/authSessions';
  */
 
 const SESSION_COOKIE = 'ft_sid';
+const GUEST_TOKEN_HEADER = 'X-Guest-Token';
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +37,10 @@ declare global {
       ownerIsNew?: boolean;
       user?: User;
       authTokenHash?: string;
+      /** Raw account token when authenticated via Authorization: Bearer. */
+      authRawToken?: string;
+      /** How the account session was authenticated, if signed in. */
+      authTransport?: 'cookie' | 'bearer';
       /** Row id of the current account session, when signed in. */
       authSessionId?: number;
       /** An account cookie was sent but it is expired, revoked or unknown. */
@@ -54,22 +59,57 @@ export function requireSessionSecret(): string {
   return secret;
 }
 
+function signGuestToken(ownerId: string): string {
+  const sig = createHmac('sha256', requireSessionSecret())
+    .update(`ft-guest-v1:${ownerId}`)
+    .digest('base64url');
+  return `${ownerId}.${sig}`;
+}
+
+function verifyGuestToken(raw: string): string | null {
+  const dot = raw.indexOf('.');
+  if (dot <= 0) return null;
+  const ownerId = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  if (!UUID_RE.test(ownerId) || !sig) return null;
+  const expected = createHmac('sha256', requireSessionSecret())
+    .update(`ft-guest-v1:${ownerId}`)
+    .digest('base64url');
+  return safeEqual(sig, expected) ? ownerId : null;
+}
+
 export function deviceSession(
   req: Request,
   _res: Response,
   next: NextFunction,
 ): void {
-  const raw: unknown = req.signedCookies?.[SESSION_COOKIE];
-  if (typeof raw === 'string' && UUID_RE.test(raw)) {
-    req.ownerId = raw;
+  const rawCookie: unknown = req.signedCookies?.[SESSION_COOKIE];
+  if (typeof rawCookie === 'string' && UUID_RE.test(rawCookie)) {
+    req.ownerId = rawCookie;
     req.ownerIsNew = false;
-  } else {
-    // Ephemeral id: matches no stored rows and is not persisted unless the
-    // request creates data (persistOwnerCookie).
-    req.ownerId = randomUUID();
-    req.ownerIsNew = true;
+    next();
+    return;
   }
+  const rawHeader = req.get(GUEST_TOKEN_HEADER);
+  const verifiedHeader = rawHeader ? verifyGuestToken(rawHeader.trim()) : null;
+  if (verifiedHeader) {
+    req.ownerId = verifiedHeader;
+    req.ownerIsNew = false;
+    next();
+    return;
+  }
+  // Ephemeral id: matches no stored rows and is not persisted unless the
+  // request creates data (persistOwnerCookie).
+  req.ownerId = randomUUID();
+  req.ownerIsNew = true;
   next();
+}
+
+function parseBearerToken(req: Request): string | null {
+  const header = req.get('authorization');
+  if (!header) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  return match?.[1] ?? null;
 }
 
 /** Resolves the account session (if any) before the guest fallback is used. */
@@ -78,13 +118,24 @@ export async function accountSession(
   _res: Response,
   next: NextFunction,
 ): Promise<void> {
-  const token: unknown = req.cookies?.[AUTH_COOKIE];
-  if (typeof token === 'string' && token) {
+  const cookieToken: unknown = req.cookies?.[AUTH_COOKIE];
+  const bearerToken =
+    typeof cookieToken === 'string' && cookieToken
+      ? null
+      : parseBearerToken(req);
+  const token =
+    typeof cookieToken === 'string' && cookieToken ? cookieToken : bearerToken;
+  const transport =
+    typeof cookieToken === 'string' && cookieToken ? 'cookie' : 'bearer';
+
+  if (token) {
     const session = token.length <= 128 ? await findSession(token) : null;
     if (session) {
       req.user = session.user;
       req.authTokenHash = session.tokenHash;
       req.authSessionId = session.sessionId;
+      req.authTransport = transport;
+      if (transport === 'bearer') req.authRawToken = token;
     } else {
       req.authExpired = true;
     }
@@ -125,6 +176,7 @@ export function persistOwnerCookie(req: Request, res: Response): void {
     path: '/',
     maxAge: ONE_YEAR_MS,
   });
+  res.setHeader(GUEST_TOKEN_HEADER, signGuestToken(req.ownerId));
   req.ownerIsNew = false;
 }
 
@@ -172,7 +224,7 @@ export function privateNoStore(
 ): void {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Vary', 'Cookie');
+  res.setHeader('Vary', 'Cookie, Authorization, X-Guest-Token');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   next();
 }

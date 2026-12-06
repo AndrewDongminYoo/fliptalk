@@ -57,7 +57,8 @@ export const CheckTranslationBody = zod.object({
 export const CheckTranslationResponse = zod.object({
   "translatedText": zod.string().describe('The draft in the partner\'s language; this is what is sent.'),
   "backTranslatedText": zod.string().describe('translatedText translated back to the speaker\'s language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen.'),
-  "detectedSourceLang": zod.string()
+  "detectedSourceLang": zod.string(),
+  "checkToken": zod.string().optional().describe('Short-lived HMAC-signed token binding this checked translation to the caller for verified message persistence.')
 })
 
 
@@ -223,6 +224,11 @@ export const addMessageBodyOriginalTextMax = 5000;
 export const addMessageBodyTranslatedTextMin = 1;
 export const addMessageBodyTranslatedTextMax = 20000;
 
+export const addMessageBodyCheckTokenMax = 512;
+
+export const addMessageBodyIdempotencyKeyMin = 1;
+export const addMessageBodyIdempotencyKeyMax = 128;
+
 
 
 export const AddMessageBody = zod.object({
@@ -230,7 +236,9 @@ export const AddMessageBody = zod.object({
   "originalText": zod.string().min(addMessageBodyOriginalTextMin).max(addMessageBodyOriginalTextMax),
   "translatedText": zod.string().min(addMessageBodyTranslatedTextMin).max(addMessageBodyTranslatedTextMax),
   "sourceLang": zod.string(),
-  "targetLang": zod.string()
+  "targetLang": zod.string(),
+  "checkToken": zod.string().max(addMessageBodyCheckTokenMax).optional().describe('Optional token from POST /translate/check verifying that the saved payload matches a server-checked translation.'),
+  "idempotencyKey": zod.string().min(addMessageBodyIdempotencyKeyMin).max(addMessageBodyIdempotencyKeyMax).optional().describe('Optional client-generated key so retrying after a lost response returns the existing message instead of creating a duplicate.')
 })
 
 export const AddMessageResponse = zod.object({
@@ -363,7 +371,7 @@ export const GoogleSignInCallbackResponse = zod.void()
  * @summary Revoke the current account session
  */
 export const LogoutBody = zod.object({
-  "csrfToken": zod.string()
+  "csrfToken": zod.string().optional()
 })
 
 export const LogoutResponse = zod.void()
@@ -373,7 +381,7 @@ export const LogoutResponse = zod.void()
  * @summary Revoke every session of the signed-in account on all devices (including this one)
  */
 export const LogoutAllDevicesBody = zod.object({
-  "csrfToken": zod.string()
+  "csrfToken": zod.string().optional()
 })
 
 export const LogoutAllDevicesResponse = zod.object({
@@ -408,7 +416,7 @@ export const RevokeAuthSessionParams = zod.object({
 })
 
 export const RevokeAuthSessionBody = zod.object({
-  "csrfToken": zod.string()
+  "csrfToken": zod.string().optional()
 })
 
 export const RevokeAuthSessionResponse = zod.void()
@@ -418,7 +426,7 @@ export const RevokeAuthSessionResponse = zod.void()
  * @summary Permanently delete the signed-in account, all its sessions and all its conversations
  */
 export const DeleteAccountBody = zod.object({
-  "csrfToken": zod.string(),
+  "csrfToken": zod.string().optional(),
   "confirm": zod.boolean().describe('Must be true; the user explicitly confirmed permanent deletion')
 })
 
@@ -426,15 +434,62 @@ export const DeleteAccountResponse = zod.void()
 
 
 /**
- * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
+ * @summary Move this browser's or mobile device's guest conversations into the signed-in account (explicit consent required)
  */
 export const ImportGuestHistoryBody = zod.object({
-  "csrfToken": zod.string(),
+  "csrfToken": zod.string().optional(),
   "consent": zod.boolean().describe('Must be true; the user explicitly agreed to move this browser\'s guest history into the account')
 })
 
 export const ImportGuestHistoryResponse = zod.object({
   "imported": zod.int()
+})
+
+
+/**
+ * @summary Exchange a short-lived mobile OAuth code and PKCE verifier for a Bearer session token
+ */
+export const exchangeMobileAuthCodeBodyCodeMin = 16;
+export const exchangeMobileAuthCodeBodyCodeMax = 256;
+
+export const exchangeMobileAuthCodeBodyCodeVerifierMin = 43;
+export const exchangeMobileAuthCodeBodyCodeVerifierMax = 128;
+
+
+
+export const ExchangeMobileAuthCodeBody = zod.object({
+  "code": zod.string().min(exchangeMobileAuthCodeBodyCodeMin).max(exchangeMobileAuthCodeBodyCodeMax),
+  "codeVerifier": zod.string().min(exchangeMobileAuthCodeBodyCodeVerifierMin).max(exchangeMobileAuthCodeBodyCodeVerifierMax)
+})
+
+export const ExchangeMobileAuthCodeResponse = zod.object({
+  "token": zod.string(),
+  "expiresAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Verify a Sign in with Apple identity token from the native iOS app and issue a Bearer session token
+ */
+export const signInWithAppleMobileBodyIdentityTokenMin = 20;
+export const signInWithAppleMobileBodyIdentityTokenMax = 8192;
+
+export const signInWithAppleMobileBodyNonceMin = 16;
+export const signInWithAppleMobileBodyNonceMax = 256;
+
+export const signInWithAppleMobileBodyFullNameMax = 200;
+
+
+
+export const SignInWithAppleMobileBody = zod.object({
+  "identityToken": zod.string().min(signInWithAppleMobileBodyIdentityTokenMin).max(signInWithAppleMobileBodyIdentityTokenMax),
+  "nonce": zod.string().min(signInWithAppleMobileBodyNonceMin).max(signInWithAppleMobileBodyNonceMax),
+  "fullName": zod.string().max(signInWithAppleMobileBodyFullNameMax).optional()
+})
+
+export const SignInWithAppleMobileResponse = zod.object({
+  "token": zod.string(),
+  "expiresAt": zod.coerce.date()
 })
 
 

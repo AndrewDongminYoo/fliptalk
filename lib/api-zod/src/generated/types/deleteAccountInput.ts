@@ -7,7 +7,7 @@
  */
 
 export interface DeleteAccountInput {
-  csrfToken: string;
+  csrfToken?: string;
   /** Must be true; the user explicitly confirmed permanent deletion */
   confirm: boolean;
 }

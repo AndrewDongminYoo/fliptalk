@@ -12,4 +12,6 @@ export interface TranslationCheck {
   /** translatedText translated back to the speaker's language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen. */
   backTranslatedText: string;
   detectedSourceLang: string;
+  /** Short-lived HMAC-signed token binding this checked translation to the caller for verified message persistence. */
+  checkToken?: string;
 }

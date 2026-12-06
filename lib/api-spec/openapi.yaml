@@ -11,7 +11,9 @@ servers:
 # Operations accept an account session, a guest session or no session unless they declare their own security.
 security:
   - accountSession: []
+  - bearerAuth: []
   - guestSession: []
+  - guestToken: []
   - {}
 tags:
   - name: health
@@ -286,6 +288,12 @@ paths:
             schema:
               $ref: "#/components/schemas/MessageInput"
       responses:
+        "200":
+          description: Existing message returned for a repeated idempotencyKey
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
         "201":
           description: Created
           content:
@@ -427,6 +435,7 @@ paths:
       tags: [auth]
       security:
         - accountSession: []
+        - bearerAuth: []
       summary: Revoke every session of the signed-in account on all devices (including this one)
       requestBody:
         required: true
@@ -459,6 +468,7 @@ paths:
       tags: [auth]
       security:
         - accountSession: []
+        - bearerAuth: []
       summary: List the signed-in account's active sessions (devices)
       responses:
         "200":
@@ -479,6 +489,7 @@ paths:
       tags: [auth]
       security:
         - accountSession: []
+        - bearerAuth: []
       summary: Sign out one other device of the signed-in account
       parameters:
         - name: sessionId
@@ -525,6 +536,7 @@ paths:
       tags: [auth]
       security:
         - accountSession: []
+        - bearerAuth: []
       summary: Permanently delete the signed-in account, all its sessions and all its conversations
       requestBody:
         required: true
@@ -561,7 +573,10 @@ paths:
         - accountSession: []
           guestSession: []
         - accountSession: []
-      summary: Move this browser's guest conversations into the signed-in account (explicit consent required)
+        - bearerAuth: []
+          guestToken: []
+        - bearerAuth: []
+      summary: Move this browser's or mobile device's guest conversations into the signed-in account (explicit consent required)
       requestBody:
         required: true
         content:
@@ -593,6 +608,62 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /auth/mobile/exchange:
+    post:
+      operationId: exchangeMobileAuthCode
+      tags: [auth]
+      security: []
+      summary: Exchange a short-lived mobile OAuth code and PKCE verifier for a Bearer session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileExchangeInput"
+      responses:
+        "200":
+          description: Issued mobile Bearer session token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileSessionResult"
+        "400":
+          description: Invalid or expired exchange code or PKCE verifier
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /auth/apple/mobile:
+    post:
+      operationId: signInWithAppleMobile
+      tags: [auth]
+      security: []
+      summary: Verify a Sign in with Apple identity token from the native iOS app and issue a Bearer session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppleMobileSignInInput"
+      responses:
+        "200":
+          description: Issued mobile Bearer session token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileSessionResult"
+        "400":
+          description: Invalid Apple identity token or nonce
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Sign in with Apple is not configured on this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   securitySchemes:
     accountSession:
@@ -604,6 +675,12 @@ components:
         (OIDC authorization code flow with PKCE). Expires after 30 days and
         can be revoked. State-changing account operations also need the
         `csrfToken` from `GET /auth/session` in the request body.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        Opaque account session token for native mobile clients, issued by
+        `POST /auth/mobile/exchange` or `POST /auth/apple/mobile`.
     guestSession:
       type: apiKey
       in: cookie
@@ -611,6 +688,13 @@ components:
       description: >
         Signed anonymous guest id. Issued when a guest creates a conversation;
         it owns the guest conversations of that browser.
+    guestToken:
+      type: apiKey
+      in: header
+      name: X-Guest-Token
+      description: >
+        HMAC-signed anonymous guest id for native mobile clients. Returned in
+        the `X-Guest-Token` response header when a mobile guest creates data.
   schemas:
     HealthStatus:
       type: object
@@ -674,7 +758,6 @@ components:
             - type: "null"
     CsrfInput:
       type: object
-      required: [csrfToken]
       properties:
         csrfToken: { type: string }
     AuthSessionInfo:
@@ -714,7 +797,7 @@ components:
           description: Number of sessions that were revoked
     DeleteAccountInput:
       type: object
-      required: [csrfToken, confirm]
+      required: [confirm]
       properties:
         csrfToken: { type: string }
         confirm:
@@ -722,7 +805,7 @@ components:
           description: Must be true; the user explicitly confirmed permanent deletion
     GuestImportInput:
       type: object
-      required: [csrfToken, consent]
+      required: [consent]
       properties:
         csrfToken: { type: string }
         consent:
@@ -733,6 +816,25 @@ components:
       required: [imported]
       properties:
         imported: { type: integer }
+    MobileExchangeInput:
+      type: object
+      required: [code, codeVerifier]
+      properties:
+        code: { type: string, minLength: 16, maxLength: 256 }
+        codeVerifier: { type: string, minLength: 43, maxLength: 128 }
+    AppleMobileSignInInput:
+      type: object
+      required: [identityToken, nonce]
+      properties:
+        identityToken: { type: string, minLength: 20, maxLength: 8192 }
+        nonce: { type: string, minLength: 16, maxLength: 256 }
+        fullName: { type: string, maxLength: 200 }
+    MobileSessionResult:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token: { type: string }
+        expiresAt: { type: string, format: date-time }
     TranslationStatus:
       type: object
       required: [configured]
@@ -774,6 +876,9 @@ components:
           type: string
           description: translatedText translated back to the speaker's language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen.
         detectedSourceLang: { type: string }
+        checkToken:
+          type: string
+          description: Short-lived HMAC-signed token binding this checked translation to the caller for verified message persistence.
     Speaker:
       type: string
       enum: [top, bottom]
@@ -844,6 +949,15 @@ components:
         translatedText: { type: string, minLength: 1, maxLength: 20000 }
         sourceLang: { type: string }
         targetLang: { type: string }
+        checkToken:
+          type: string
+          maxLength: 512
+          description: Optional token from POST /translate/check verifying that the saved payload matches a server-checked translation.
+        idempotencyKey:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Optional client-generated key so retrying after a lost response returns the existing message instead of creating a duplicate.
     Message:
       type: object
       required:

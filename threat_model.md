@@ -8,37 +8,42 @@ Only speaker-approved messages are saved to a conversation history.
 
 Tech stack:
 
-- **API server** (`artifacts/api-server`): Express 5, TypeScript, Drizzle ORM over PostgreSQL. Proxies DeepL translation, stores conversations and messages, and runs optional Google sign-in. This is the only server-side trust boundary. Mounted under `/api`.
+- **API server** (`artifacts/api-server`): Express 5, TypeScript, Drizzle ORM over PostgreSQL. Proxies DeepL translation, stores conversations and messages, and runs optional Google and Sign in with Apple authentication. This is the only server-side trust boundary. Mounted under `/api`.
 - **Frontend** (`artifacts/face-translate`): React + Vite SPA, served in production by `server.mjs` (static files plus the `/privacy` page). Uses the browser Web Speech API for input.
+- **Mobile app** (`artifacts/mobile`): Expo React Native client communicating with `artifacts/api-server` over HTTPS using `Authorization: Bearer` and `X-Guest-Token`.
 - **Mockup sandbox** (`artifacts/mockup-sandbox`): design-only canvas, dev tooling. Not production-reachable.
 - **Shared libs** (`lib/db`, `lib/api-zod`, `lib/api-spec`, `lib/api-client-react`): schema, OpenAPI spec, generated Zod validators and client hooks.
 
-Secrets: `DEEPL_API_KEY`, `DATABASE_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-All of them are read from the server environment and never sent to the browser.
+Secrets: `DEEPL_API_KEY`, `DATABASE_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APPLE_CLIENT_IDS`.
+All of them are read from the server environment and never sent to the browser or mobile client.
 
 ## Assets
 
 - **Conversation history**: `conversations` and `messages` rows that hold the original and translated text of private face-to-face conversations. This is personal and sensitive content.
-- **Accounts**: `users` rows from Google sign-in (issuer, subject, email, name, picture URL) and `auth_sessions` rows (hash of the session token, the sign-in User-Agent, timestamps).
+- **Accounts**: `users` rows from Google or Apple sign-in (issuer, subject, email, name, picture URL) and `auth_sessions` rows (hash of the session token, the sign-in User-Agent, timestamps).
 - **DeepL quota**: the DeepL key is a metered, billable credential. `/api/translate` spends quota on behalf of the operator.
 - **Application secrets**: listed above.
 
 ## Trust Boundaries
 
 - **Public deployment**: the published deployment has no password gate, so every route is reachable from the internet.
-- **Browser → API**: every request crosses this boundary. The server identifies the caller as one of two owners. The OpenAPI spec declares both as cookie security schemes (`accountSession`, `guestSession`) and marks which operations are public, which accept either owner, and which require an account:
-  - Guest: an anonymous id in the signed, httpOnly `ft_sid` cookie (signed with `SESSION_SECRET`). The cookie is issued only when a guest creates a conversation.
-  - Account: an opaque random token in the `__Host-ft_auth` cookie. The database stores only its SHA-256 hash. Sessions expire after 30 days and can be revoked.
-  - Both cookies are `Secure`, `HttpOnly` and `SameSite=Lax`.
-- **API → Google**: OIDC authorization code flow with PKCE, `state` and `nonce`, using the `openid`, `email` and `profile` scopes only.
+- **Browser / Mobile → API**: every request crosses this boundary. The server identifies the caller as one of two owners. The OpenAPI spec declares cookie and header security schemes (`accountSession`, `bearerAuth`, `guestSession`, `guestToken`) and marks which operations are public, which accept either owner, and which require an account:
+  - Guest (web): an anonymous id in the signed, httpOnly `ft_sid` cookie (signed with `SESSION_SECRET`). The cookie is issued only when a guest creates a conversation.
+  - Guest (mobile): an HMAC-SHA256 signed `X-Guest-Token` header (`<uuid>.<sig>`, signed with `SESSION_SECRET`), issued on the same guest conversation creation path and stored in device secure storage.
+  - Account (web): an opaque random token in the `__Host-ft_auth` cookie.
+  - Account (mobile): the same opaque random session token sent in `Authorization: Bearer <token>`. The database stores only its SHA-256 hash. Sessions expire after 30 days and can be revoked.
+  - Both web cookies are `Secure`, `HttpOnly` and `SameSite=Lax`.
+- **API → Google**: OIDC authorization code flow with PKCE, `state` and `nonce`, using the `openid`, `email` and `profile` scopes only. Mobile Google sign-in restricts `redirect_uri` to an explicit allowlist (`fliptalk://auth/callback` or `ALLOWED_MOBILE_REDIRECT_URIS`), returns a short-lived single-use opaque code, and requires a matching PKCE `codeVerifier` at `POST /api/auth/mobile/exchange`.
+- **API → Apple**: `POST /api/auth/apple/mobile` verifies Apple identity tokens against Apple's JWKS (`https://appleid.apple.com/auth/keys`), checking issuer, `APPLE_CLIENT_IDS` audience, expiry, and SHA-256 `nonce`, and records each consumed token hash until expiry to prevent replay.
 - **API → DeepL**: server-side calls with the secret key.
 - **API → PostgreSQL**: Drizzle ORM with parameterized queries.
 
 ## Controls
 
 - **Ownership**: every conversation query filters by the resolved owner (`user_id` for accounts, `owner_id` for guests). A row has at most one owner. Rows of another owner return 404. Rows with no owner are unreachable.
-- **Expired sessions**: an expired, revoked or forged account cookie makes conversation routes return 401 `session_expired` instead of falling back to the guest identity.
-- **CSRF**: state-changing requests with a foreign `Origin` header are rejected. Logout, logout of all devices, single-session revocation, account deletion and guest-history import also require a per-session CSRF token, and some of them require a trusted `Origin` header.
+- **Expired sessions**: an expired, revoked or forged account cookie or `Authorization: Bearer` token makes conversation routes return 401 `session_expired` instead of falling back to the guest identity.
+- **CSRF**: state-changing requests with a foreign `Origin` header are rejected (including Bearer requests). Cookie-authenticated logout, logout of all devices, single-session revocation, account deletion and guest-history import require a per-session CSRF token, and sensitive routes require a trusted `Origin` header. Native mobile `Authorization: Bearer` requests do not rely on ambient browser cookies and omit `csrfToken` while still requiring explicit `consent: true` / `confirm: true`.
+- **Check-to-save binding and idempotency**: `POST /api/translate/check` issues a short-lived HMAC-signed `checkToken` bound to the caller's owner key, language pair, `originalText` and `translatedText`. When supplied to `POST /api/conversations/:id/messages`, tampering or expiry returns 400 `invalid_check_token`. Repeating a save with the same `(conversationId, idempotencyKey)` returns the existing message with HTTP 200 without duplicating rows or double-counting against the 500-message cap.
 - **CORS**: only the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`) receive CORS headers.
 - **Rate limits** (in memory, `artifacts/api-server/src/middlewares/rateLimit.ts`): a general per-IP request limit, per-session and per-IP translation limits by requests and characters, a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`), and a per-IP limit on Google sign-in starts.
 - **Input limits**: request bodies are capped at 100 KB, and `/api/translate` accepts at most 5000 characters per request. A saved message's `originalText` is at most 5000 characters (the translation input limit) and its `translatedText` at most 20000 characters (translations can be longer than their source); longer text is rejected with 400. The largest valid message still fits the 100 KB body limit.

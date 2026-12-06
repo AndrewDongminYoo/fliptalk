@@ -1,13 +1,18 @@
+import { createHash } from 'node:crypto';
 import { Router, type IRouter, type Request, type Response } from 'express';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import {
   db,
+  authConsumedAppleTokensTable,
   authLoginAttemptsTable,
+  authMobileExchangeCodesTable,
   authSessionsTable,
   conversationsTable,
   usersTable,
 } from '@workspace/db';
 import {
+  ExchangeMobileAuthCodeBody,
+  ExchangeMobileAuthCodeResponse,
   GetAuthSessionQueryParams,
   GetAuthSessionResponse,
   ImportGuestHistoryBody,
@@ -19,8 +24,15 @@ import {
   ListAuthSessionsResponse,
   RevokeAuthSessionBody,
   RevokeAuthSessionParams,
+  SignInWithAppleMobileBody,
+  SignInWithAppleMobileResponse,
   StartAuthSessionBody,
 } from '@workspace/api-zod';
+import {
+  AppleNotConfiguredError,
+  AppleTokenError,
+  verifyAppleIdentityToken,
+} from '../lib/apple';
 import {
   AUTH_COOKIE,
   createSession,
@@ -64,6 +76,26 @@ router.use('/auth', privateNoStore);
 const BROWSER_COOKIE = 'ft_oauth';
 const BROWSER_COOKIE_PATH = '/api/auth/google';
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
+const MOBILE_EXCHANGE_TTL_MS = 60 * 1000;
+const PKCE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+const DEFAULT_MOBILE_REDIRECT_URI = 'fliptalk://auth/callback';
+
+function allowedMobileRedirectUris(): Set<string> {
+  const extra = (process.env['ALLOWED_MOBILE_REDIRECT_URIS'] ?? '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return new Set([DEFAULT_MOBILE_REDIRECT_URI, ...extra]);
+}
+
+function sha256Base64Url(value: string): string {
+  return createHash('sha256').update(value).digest('base64url');
+}
+
+function appendQuery(baseUrl: string, key: string, value: string): string {
+  const sep = baseUrl.includes('?') ? '&' : '?';
+  return `${baseUrl}${sep}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+}
 
 /** Only these same-origin app paths may be returned to after sign-in. */
 function safeReturnTo(value: unknown): string {
@@ -72,13 +104,24 @@ function safeReturnTo(value: unknown): string {
   return '/account';
 }
 
-function authErrorRedirect(res: Response, code: string): void {
+function authErrorRedirect(
+  res: Response,
+  code: string,
+  mobileRedirectUri?: string | null,
+): void {
+  if (mobileRedirectUri) {
+    res.redirect(303, appendQuery(mobileRedirectUri, 'auth_error', code));
+    return;
+  }
   res.redirect(303, `/account?auth_error=${encodeURIComponent(code)}`);
 }
 
-function csrfOk(req: Request, token: string): boolean {
+function csrfOk(req: Request, token: string | undefined): boolean {
+  if (req.authTransport === 'bearer') return true;
   return (
-    !!req.authTokenHash && safeEqual(token, csrfTokenFor(req.authTokenHash))
+    typeof token === 'string' &&
+    !!req.authTokenHash &&
+    safeEqual(token, csrfTokenFor(req.authTokenHash))
   );
 }
 
@@ -176,32 +219,66 @@ router.post('/auth/session', async (req, res): Promise<void> => {
 });
 
 router.get('/auth/google/start', async (req, res): Promise<void> => {
+  const isMobile = req.query['client'] === 'mobile';
+  const rawMobileRedirect =
+    typeof req.query['redirect_uri'] === 'string'
+      ? req.query['redirect_uri'].trim()
+      : '';
+  const rawMobileChallenge =
+    typeof req.query['code_challenge'] === 'string'
+      ? req.query['code_challenge'].trim()
+      : '';
+  let mobileRedirectUri: string | null = null;
+  let mobileCodeChallenge: string | null = null;
+
+  if (isMobile) {
+    if (
+      !allowedMobileRedirectUris().has(rawMobileRedirect) ||
+      !PKCE_CHALLENGE_RE.test(rawMobileChallenge)
+    ) {
+      res.status(400).json({
+        error: 'Invalid mobile sign-in redirect_uri or code_challenge',
+        code: 'invalid_mobile_auth',
+      });
+      return;
+    }
+    mobileRedirectUri = rawMobileRedirect;
+    mobileCodeChallenge = rawMobileChallenge;
+  }
+
   const returnTo = safeReturnTo(req.query['returnTo']);
-  if (!isGoogleConfigured()) return authErrorRedirect(res, 'unconfigured');
+  if (!isGoogleConfigured())
+    return authErrorRedirect(res, 'unconfigured', mobileRedirectUri);
 
   // The browser-binding cookie must be set on the same host Google redirects
   // back to, so bounce to the canonical origin first if needed.
   const origin = new URL(publicOrigin()!);
   if (req.hostname && req.hostname !== origin.hostname) {
-    res.redirect(
-      303,
-      `${origin.origin}/api/auth/google/start?returnTo=${encodeURIComponent(returnTo)}`,
-    );
+    const bounce = new URL('/api/auth/google/start', origin.origin);
+    if (isMobile && mobileRedirectUri && mobileCodeChallenge) {
+      bounce.searchParams.set('client', 'mobile');
+      bounce.searchParams.set('redirect_uri', mobileRedirectUri);
+      bounce.searchParams.set('code_challenge', mobileCodeChallenge);
+    } else {
+      bounce.searchParams.set('returnTo', returnTo);
+    }
+    res.redirect(303, bounce.href);
     return;
   }
-  if (!consumeLoginAttempt(req)) return authErrorRedirect(res, 'rate_limited');
+  if (!consumeLoginAttempt(req))
+    return authErrorRedirect(res, 'rate_limited', mobileRedirectUri);
 
   let config: oidc.Configuration;
   try {
     config = await getGoogleConfig();
   } catch (err) {
     if (err instanceof GoogleNotConfiguredError)
-      return authErrorRedirect(res, 'unconfigured');
+      return authErrorRedirect(res, 'unconfigured', mobileRedirectUri);
     req.log.warn(
       { err: { name: (err as Error).name } },
       'Google discovery failed',
     );
-    return authErrorRedirect(res, 'provider');
+    return authErrorRedirect(res, 'provider', mobileRedirectUri);
   }
 
   // Reuse the binding value so parallel sign-in tabs don't invalidate each other.
@@ -223,6 +300,8 @@ router.get('/auth/google/start', async (req, res): Promise<void> => {
     codeVerifier,
     nonce,
     returnTo,
+    mobileRedirectUri,
+    mobileCodeChallenge,
     expiresAt: new Date(Date.now() + ATTEMPT_TTL_MS),
   });
 
@@ -260,10 +339,12 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
         .returning()
     : [];
 
+  const mobileRedirect = attempt?.mobileRedirectUri ?? null;
   if (providerError) {
     return authErrorRedirect(
       res,
       providerError === 'access_denied' ? 'cancelled' : 'provider',
+      mobileRedirect,
     );
   }
   const binding: unknown = req.cookies?.[BROWSER_COOKIE];
@@ -273,7 +354,7 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
     typeof binding !== 'string' ||
     !safeEqual(sha256(binding), attempt.browserHash)
   ) {
-    return authErrorRedirect(res, 'invalid');
+    return authErrorRedirect(res, 'invalid', mobileRedirect);
   }
 
   let claims: oidc.IDToken | undefined;
@@ -292,7 +373,7 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
     claims = tokens.claims();
   } catch (err) {
     if (err instanceof GoogleNotConfiguredError)
-      return authErrorRedirect(res, 'unconfigured');
+      return authErrorRedirect(res, 'unconfigured', mobileRedirect);
     // Never log codes, tokens or provider response bodies.
     const e = err as { name?: string; code?: string };
     req.log.warn(
@@ -303,9 +384,14 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
       e.name === 'TypeError' ||
       e.name === 'AbortError' ||
       e.name === 'TimeoutError';
-    return authErrorRedirect(res, network ? 'provider' : 'invalid');
+    return authErrorRedirect(
+      res,
+      network ? 'provider' : 'invalid',
+      mobileRedirect,
+    );
   }
-  if (!claims?.sub || !claims.iss) return authErrorRedirect(res, 'invalid');
+  if (!claims?.sub || !claims.iss)
+    return authErrorRedirect(res, 'invalid', mobileRedirect);
 
   const str = (v: unknown) =>
     typeof v === 'string' && v ? v.slice(0, 500) : null;
@@ -323,31 +409,175 @@ router.get('/auth/google/callback', async (req, res): Promise<void> => {
     })
     .returning();
 
-  // Rotate: any previous session on this browser is revoked, a fresh token issued.
-  const previous: unknown = req.cookies?.[AUTH_COOKIE];
-  if (typeof previous === 'string' && previous)
-    await revokeSessionByToken(previous);
-  const session = await createSession(user!.id, req.get('user-agent'));
-  res.cookie(AUTH_COOKIE, session.token, authCookieOptions(session.expiresAt));
   res.clearCookie(BROWSER_COOKIE, {
     httpOnly: true,
     secure: true,
     sameSite: 'lax',
     path: BROWSER_COOKIE_PATH,
   });
+
+  if (attempt.mobileRedirectUri && attempt.mobileCodeChallenge) {
+    const code = randomToken();
+    await db.insert(authMobileExchangeCodesTable).values({
+      codeHash: sha256(code),
+      userId: user!.id,
+      codeChallenge: attempt.mobileCodeChallenge,
+      userAgent: req.get('user-agent')?.slice(0, 300) ?? null,
+      expiresAt: new Date(Date.now() + MOBILE_EXCHANGE_TTL_MS),
+    });
+    res.redirect(303, appendQuery(attempt.mobileRedirectUri, 'code', code));
+    return;
+  }
+
+  // Rotate: any previous session on this browser is revoked, a fresh token issued.
+  const previous: unknown = req.cookies?.[AUTH_COOKIE];
+  if (typeof previous === 'string' && previous)
+    await revokeSessionByToken(previous);
+  const session = await createSession(user!.id, req.get('user-agent'));
+  res.cookie(AUTH_COOKIE, session.token, authCookieOptions(session.expiresAt));
   // Lets the client record a completed sign-in; it strips the marker on load.
   res.redirect(303, `${attempt.returnTo}?auth=signed_in`);
 });
 
+router.post('/auth/mobile/exchange', async (req, res): Promise<void> => {
+  const parsed = ExchangeMobileAuthCodeBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Invalid exchange code or verifier',
+      code: 'invalid_exchange',
+    });
+    return;
+  }
+  const expectedChallenge = sha256Base64Url(parsed.data.codeVerifier);
+  const [row] = await db
+    .delete(authMobileExchangeCodesTable)
+    .where(
+      and(
+        eq(authMobileExchangeCodesTable.codeHash, sha256(parsed.data.code)),
+        eq(authMobileExchangeCodesTable.codeChallenge, expectedChallenge),
+        gt(authMobileExchangeCodesTable.expiresAt, new Date()),
+      ),
+    )
+    .returning();
+  if (!row) {
+    res.status(400).json({
+      error: 'Invalid or expired exchange code',
+      code: 'invalid_exchange',
+    });
+    return;
+  }
+  const session = await createSession(
+    row.userId,
+    req.get('user-agent') ?? row.userAgent ?? undefined,
+  );
+  res.json(
+    ExchangeMobileAuthCodeResponse.parse({
+      token: session.token,
+      expiresAt: session.expiresAt,
+    }),
+  );
+});
+
+router.post('/auth/apple/mobile', async (req, res): Promise<void> => {
+  if (!consumeLoginAttempt(req)) {
+    res.status(429).json({
+      error: 'Too many sign-in attempts. Please wait and try again.',
+      code: 'rate_limited',
+    });
+    return;
+  }
+  const parsed = SignInWithAppleMobileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: 'Invalid Apple sign-in payload',
+      code: 'invalid_apple_token',
+    });
+    return;
+  }
+  let verified;
+  try {
+    verified = await verifyAppleIdentityToken(
+      parsed.data.identityToken,
+      parsed.data.nonce,
+    );
+  } catch (err) {
+    if (err instanceof AppleNotConfiguredError) {
+      res.status(503).json({
+        error: 'Sign in with Apple is not configured',
+        code: 'unconfigured',
+      });
+      return;
+    }
+    if (err instanceof AppleTokenError) {
+      res.status(400).json({
+        error: 'Invalid Apple identity token',
+        code: 'invalid_apple_token',
+      });
+      return;
+    }
+    throw err;
+  }
+
+  await pruneExpiredLoginAttempts();
+  const consumed = await db
+    .insert(authConsumedAppleTokensTable)
+    .values({
+      tokenHash: sha256(
+        `${verified.issuer}\0${verified.subject}\0${verified.nonceHash}`,
+      ),
+      expiresAt: verified.expiresAt,
+    })
+    .onConflictDoNothing()
+    .returning({ tokenHash: authConsumedAppleTokensTable.tokenHash });
+  if (consumed.length === 0) {
+    res.status(400).json({
+      error: 'Apple identity token has already been used',
+      code: 'invalid_apple_token',
+    });
+    return;
+  }
+
+  const trimmedName = parsed.data.fullName?.trim() || null;
+  const [user] = await db
+    .insert(usersTable)
+    .values({
+      issuer: verified.issuer,
+      subject: verified.subject,
+      email: verified.email,
+      name: trimmedName,
+      picture: null,
+    })
+    .onConflictDoUpdate({
+      target: [usersTable.issuer, usersTable.subject],
+      set: {
+        ...(verified.email !== null ? { email: verified.email } : {}),
+        ...(trimmedName !== null ? { name: trimmedName } : {}),
+        updatedAt: new Date(),
+      },
+    })
+    .returning();
+
+  const session = await createSession(user!.id, req.get('user-agent'));
+  res.json(
+    SignInWithAppleMobileResponse.parse({
+      token: session.token,
+      expiresAt: session.expiresAt,
+    }),
+  );
+});
+
 router.post('/auth/logout', async (req, res): Promise<void> => {
-  const parsed = LogoutBody.safeParse(req.body);
-  const token: unknown = req.cookies?.[AUTH_COOKIE];
+  const parsed = LogoutBody.safeParse(req.body ?? {});
+  const token =
+    req.authTransport === 'bearer'
+      ? req.authRawToken
+      : req.cookies?.[AUTH_COOKIE];
   if (req.authTokenHash) {
     if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
       res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
       return;
     }
-    if (typeof token === 'string') await revokeSessionByToken(token);
+    if (typeof token === 'string' && token) await revokeSessionByToken(token);
   }
   // No live session: nothing to revoke, just make sure the cookie is gone.
   clearAuthCookie(res);
@@ -369,7 +599,7 @@ router.post(
   requireSameOrigin,
   async (req, res): Promise<void> => {
     if (!requireSignedIn(req, res)) return;
-    const parsed = LogoutAllDevicesBody.safeParse(req.body);
+    const parsed = LogoutAllDevicesBody.safeParse(req.body ?? {});
     if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
       res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
       return;
@@ -402,7 +632,7 @@ router.delete(
   requireSameOrigin,
   async (req, res): Promise<void> => {
     if (!requireSignedIn(req, res)) return;
-    const parsed = RevokeAuthSessionBody.safeParse(req.body);
+    const parsed = RevokeAuthSessionBody.safeParse(req.body ?? {});
     if (!parsed.success || !csrfOk(req, parsed.data.csrfToken)) {
       res.status(403).json({ error: 'CSRF check failed', code: 'csrf_failed' });
       return;

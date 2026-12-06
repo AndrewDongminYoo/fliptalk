@@ -7,7 +7,7 @@
  */
 
 export interface GuestImportInput {
-  csrfToken: string;
+  csrfToken?: string;
   /** Must be true; the user explicitly agreed to move this browser's guest history into the account */
   consent: boolean;
 }

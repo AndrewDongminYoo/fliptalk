@@ -21,4 +21,15 @@ export interface MessageInput {
   translatedText: string;
   sourceLang: string;
   targetLang: string;
+  /**
+     * Optional token from POST /translate/check verifying that the saved payload matches a server-checked translation.
+     * @maxLength 512
+     */
+  checkToken?: string;
+  /**
+     * Optional client-generated key so retrying after a lost response returns the existing message instead of creating a duplicate.
+     * @minLength 1
+     * @maxLength 128
+     */
+  idempotencyKey?: string;
 }

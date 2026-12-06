@@ -78,7 +78,7 @@ export interface AuthSession {
 }
 
 export interface CsrfInput {
-  csrfToken: string;
+  csrfToken?: string;
 }
 
 export interface AuthSessionInfo {
@@ -111,19 +111,52 @@ export interface LogoutAllResult {
 }
 
 export interface DeleteAccountInput {
-  csrfToken: string;
+  csrfToken?: string;
   /** Must be true; the user explicitly confirmed permanent deletion */
   confirm: boolean;
 }
 
 export interface GuestImportInput {
-  csrfToken: string;
+  csrfToken?: string;
   /** Must be true; the user explicitly agreed to move this browser's guest history into the account */
   consent: boolean;
 }
 
 export interface GuestImportResult {
   imported: number;
+}
+
+export interface MobileExchangeInput {
+  /**
+     * @minLength 16
+     * @maxLength 256
+     */
+  code: string;
+  /**
+     * @minLength 43
+     * @maxLength 128
+     */
+  codeVerifier: string;
+}
+
+export interface AppleMobileSignInInput {
+  /**
+     * @minLength 20
+     * @maxLength 8192
+     */
+  identityToken: string;
+  /**
+     * @minLength 16
+     * @maxLength 256
+     */
+  nonce: string;
+  /** @maxLength 200 */
+  fullName?: string;
+}
+
+export interface MobileSessionResult {
+  token: string;
+  expiresAt: string;
 }
 
 export interface TranslationStatus {
@@ -161,6 +194,8 @@ export interface TranslationCheck {
   /** translatedText translated back to the speaker's language. It shows what the translator understood; it cannot reveal which sense of a homonym was chosen. */
   backTranslatedText: string;
   detectedSourceLang: string;
+  /** Short-lived HMAC-signed token binding this checked translation to the caller for verified message persistence. */
+  checkToken?: string;
 }
 
 export interface ConversationInput {
@@ -196,6 +231,17 @@ export interface MessageInput {
   translatedText: string;
   sourceLang: string;
   targetLang: string;
+  /**
+     * Optional token from POST /translate/check verifying that the saved payload matches a server-checked translation.
+     * @maxLength 512
+     */
+  checkToken?: string;
+  /**
+     * Optional client-generated key so retrying after a lost response returns the existing message instead of creating a duplicate.
+     * @minLength 1
+     * @maxLength 128
+     */
+  idempotencyKey?: string;
 }
 
 export type ConversationStatsTopLanguagePairsItem = {
