@@ -18,6 +18,7 @@ import {
   type DraftState,
 } from '../lib/checked-turn';
 import { mobileLabelsFor } from '../lib/mobile-labels';
+import { cjkTextProps } from '../lib/text-wrap';
 
 export function UprightEditSheet(props: {
   visible: boolean;
@@ -73,7 +74,9 @@ export function UprightEditSheet(props: {
           </View>
 
           <View style={styles.cueBanner}>
-            <Text style={styles.cueText}>{L.turnDeviceCue}</Text>
+            <Text {...cjkTextProps(state.sourceLang)} style={styles.cueText}>
+              {L.turnDeviceCue}
+            </Text>
           </View>
 
           <ScrollView
@@ -84,7 +87,7 @@ export function UprightEditSheet(props: {
             <TextInput
               value={state.draft}
               onChangeText={props.onChangeDraft}
-              placeholder={L.placeholder}
+              placeholder={L.keyboardPlaceholder}
               placeholderTextColor="#94a3b8"
               multiline
               autoFocus
@@ -126,6 +129,7 @@ export function UprightEditSheet(props: {
               <View style={styles.checkBox}>
                 <Text style={styles.checkLabel}>{L.understood}</Text>
                 <Text
+                  {...cjkTextProps(state.sourceLang)}
                   style={[
                     styles.backText,
                     { writingDirection: dir, textAlign },

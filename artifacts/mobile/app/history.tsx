@@ -29,6 +29,7 @@ import {
   readRememberedConversationId,
   storeRememberedConversationId,
 } from '../src/lib/storage';
+import { cjkTextProps } from '../src/lib/text-wrap';
 
 const PAGE_LIMIT = 100;
 
@@ -266,7 +267,7 @@ export default function HistoryScreen() {
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.pairBadge}>
-                    {topMeta.nativeName} ↔ {bottomMeta.nativeName}
+                    {bottomMeta.nativeName} ↔ {topMeta.nativeName}
                   </Text>
                   <Text style={styles.dateText}>
                     {formatDate(item.updatedAt)}
@@ -282,6 +283,7 @@ export default function HistoryScreen() {
                 {preview ? (
                   <View style={styles.previewBox}>
                     <Text
+                      {...cjkTextProps(preview.sourceLang)}
                       style={[
                         styles.previewOriginal,
                         {
@@ -293,7 +295,11 @@ export default function HistoryScreen() {
                     >
                       {preview.originalText}
                     </Text>
-                    <Text style={styles.previewTranslated} numberOfLines={1}>
+                    <Text
+                      {...cjkTextProps(preview.targetLang)}
+                      style={styles.previewTranslated}
+                      numberOfLines={1}
+                    >
                       {preview.translatedText}
                     </Text>
                   </View>
@@ -357,13 +363,15 @@ const styles = StyleSheet.create({
     color: '#0f172a',
   },
   backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
   },
   backBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#334155',
   },
@@ -477,13 +485,15 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   deleteBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 6,
+    minHeight: 36,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 8,
     backgroundColor: '#fee2e2',
+    justifyContent: 'center',
   },
   deleteBtnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: '#b91c1c',
   },
