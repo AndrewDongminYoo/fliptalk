@@ -11,12 +11,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { findLanguageInfo, languageDirection } from '@workspace/shared';
 import {
   canApproveTurn,
   isDraftTooLong,
   type DraftState,
 } from '../lib/checked-turn';
-import { labelsFor, languageInfo } from '../lib/labels';
+import { mobileLabelsFor } from '../lib/mobile-labels';
 
 export function UprightEditSheet(props: {
   visible: boolean;
@@ -28,9 +29,11 @@ export function UprightEditSheet(props: {
   onClose: () => void;
 }) {
   const { state } = props;
-  const L = labelsFor(state.sourceLang);
-  const sourceInfo = languageInfo(state.sourceLang);
-  const targetInfo = languageInfo(state.targetLang);
+  const L = mobileLabelsFor(state.sourceLang);
+  const sourceInfo = findLanguageInfo(state.sourceLang);
+  const targetInfo = findLanguageInfo(state.targetLang);
+  const dir = languageDirection(state.sourceLang);
+  const textAlign = dir === 'rtl' ? 'right' : 'left';
   const checking = state.checkingRequestVersion !== null;
   const tooLong = isDraftTooLong(state);
   const displayError = tooLong ? 'too_long' : state.error;
@@ -54,7 +57,7 @@ export function UprightEditSheet(props: {
             <View>
               <Text style={styles.heading}>{L.editHeading}</Text>
               <Text style={styles.pair}>
-                {sourceInfo.shortName} → {targetInfo.shortName}
+                {sourceInfo.nativeName} → {targetInfo.nativeName}
               </Text>
             </View>
             <Pressable
@@ -82,7 +85,7 @@ export function UprightEditSheet(props: {
               placeholderTextColor="#94a3b8"
               multiline
               autoFocus
-              style={styles.input}
+              style={[styles.input, { writingDirection: dir, textAlign }]}
               textAlignVertical="top"
             />
 
@@ -95,7 +98,12 @@ export function UprightEditSheet(props: {
             {state.checkedTurn && (
               <View style={styles.checkBox}>
                 <Text style={styles.checkLabel}>{L.understood}</Text>
-                <Text style={styles.backText}>
+                <Text
+                  style={[
+                    styles.backText,
+                    { writingDirection: dir, textAlign },
+                  ]}
+                >
                   {state.checkedTurn.backTranslatedText}
                 </Text>
               </View>

@@ -1,4 +1,5 @@
-import type { Phase1LangCode } from './checked-turn';
+import { findLanguageInfo } from '@workspace/shared';
+import type { LangCode } from './checked-turn';
 import type { Side } from './orientation-policy';
 
 export type SttErrorCategory = 'blocked' | 'quiet' | 'failed';
@@ -49,8 +50,8 @@ type ActiveTts = {
 const BLOCKED_ERRORS = new Set(['not-allowed', 'service-not-allowed']);
 const QUIET_ERRORS = new Set(['aborted', 'no-speech', 'speech-timeout']);
 
-export function speechLocaleFor(code: Phase1LangCode): string {
-  return code === 'KO' ? 'ko-KR' : 'en-US';
+export function speechLocaleFor(code: LangCode): string {
+  return findLanguageInfo(code).speechLocale;
 }
 
 export function classifySttError(code: string): SttErrorCategory {
@@ -339,7 +340,7 @@ export function createNativeSttAdapter(
 
   const startDictation = (options: {
     side: Side;
-    lang: Phase1LangCode;
+    lang: LangCode;
     baseDraft: string;
     onDraft: (text: string) => void;
     onFinalComplete: (text: string) => void;

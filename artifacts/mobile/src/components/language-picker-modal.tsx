@@ -1,16 +1,27 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Phase1LangCode } from '../lib/checked-turn';
-import { labelsFor, PHASE1_LANGUAGES } from '../lib/labels';
+import {
+  FALLBACK_LANGUAGES,
+  languageDirection,
+  type LanguageInfo,
+} from '@workspace/shared';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { LangCode } from '../lib/checked-turn';
+import { mobileLabelsFor } from '../lib/mobile-labels';
 import { OrientedModal } from './oriented-modal';
 
 export function LanguagePickerModal(props: {
   visible: boolean;
   rotationDeg: 0 | 180;
-  currentLang: Phase1LangCode;
-  onSelect: (code: Phase1LangCode) => void;
+  currentLang: LangCode;
+  languages?: readonly LanguageInfo[];
+  onSelect: (code: LangCode) => void;
   onClose: () => void;
 }) {
-  const L = labelsFor(props.currentLang);
+  const L = mobileLabelsFor(props.currentLang);
+  const dir = languageDirection(props.currentLang);
+  const items =
+    props.languages && props.languages.length > 0
+      ? props.languages
+      : FALLBACK_LANGUAGES;
 
   return (
     <OrientedModal
@@ -18,10 +29,25 @@ export function LanguagePickerModal(props: {
       rotationDeg={props.rotationDeg}
       onRequestClose={props.onClose}
     >
-      <Text style={styles.title}>{L.pickLanguage}</Text>
-      <View style={styles.list}>
-        {PHASE1_LANGUAGES.map((lang) => {
+      <Text
+        style={[
+          styles.title,
+          {
+            writingDirection: dir,
+            textAlign: dir === 'rtl' ? 'right' : 'left',
+          },
+        ]}
+      >
+        {L.pickLanguage}
+      </Text>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator
+      >
+        {items.map((lang) => {
           const selected = lang.code === props.currentLang;
+          const itemDir = languageDirection(lang.code);
           return (
             <Pressable
               key={lang.code}
@@ -33,19 +59,32 @@ export function LanguagePickerModal(props: {
               accessibilityRole="button"
               accessibilityState={{ selected }}
             >
-              <Text
-                style={[
-                  styles.optionText,
-                  selected && styles.optionTextSelected,
-                ]}
-              >
-                {lang.nativeName}
-              </Text>
+              <View style={styles.optionLabels}>
+                <Text
+                  style={[
+                    styles.optionText,
+                    selected && styles.optionTextSelected,
+                    { writingDirection: itemDir },
+                  ]}
+                >
+                  {lang.nativeName}
+                </Text>
+                {lang.name !== lang.nativeName && (
+                  <Text
+                    style={[
+                      styles.optionSubText,
+                      selected && styles.optionSubTextSelected,
+                    ]}
+                  >
+                    {lang.name}
+                  </Text>
+                )}
+              </View>
               {selected && <Text style={styles.checkMark}>✓</Text>}
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
       <Pressable
         onPress={props.onClose}
         style={styles.closeButton}
@@ -62,7 +101,10 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     color: '#0f172a',
-    marginBottom: 14,
+    marginBottom: 12,
+  },
+  scroll: {
+    maxHeight: 340,
   },
   list: {
     gap: 8,
@@ -71,26 +113,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     borderRadius: 12,
     backgroundColor: '#f1f5f9',
   },
   optionSelected: {
     backgroundColor: '#0f172a',
   },
+  optionLabels: {
+    flexShrink: 1,
+    gap: 2,
+  },
   optionText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: '#0f172a',
   },
   optionTextSelected: {
     color: '#ffffff',
   },
+  optionSubText: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  optionSubTextSelected: {
+    color: '#cbd5e1',
+  },
   checkMark: {
     fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
+    marginLeft: 10,
   },
   closeButton: {
     marginTop: 14,

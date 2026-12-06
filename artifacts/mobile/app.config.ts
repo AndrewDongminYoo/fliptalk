@@ -12,12 +12,15 @@ const config: ExpoConfig = {
     bundleIdentifier: 'kr.donminzzi.fliptalk',
     requireFullScreen: true,
     supportsTablet: true,
+    usesAppleSignIn: true,
   },
   android: {
     package: 'kr.donminzzi.fliptalk',
   },
   plugins: [
+    'expo-apple-authentication',
     'expo-router',
+    'expo-secure-store',
     ['expo-screen-orientation', { initialOrientation: 'PORTRAIT_UP' }],
     [
       'expo-speech-recognition',

@@ -1,5 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  getGetConversationQueryKey,
+  getListConversationsQueryKey,
+  useAddMessage,
+  useCreateConversation,
+  useGetConversation,
+  useListLanguages,
+  useUpdateConversation,
+} from '@workspace/api-client-react';
+import {
+  DEFAULT_LANGUAGE_PAIR,
+  FALLBACK_LANGUAGES,
+  resolveLanguagePair,
+} from '@workspace/shared';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,12 +25,29 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { HalfPanel, type ApprovedMessage } from '../src/components/half-panel';
+import {
+  HalfPanel,
+  type ApprovedMessage,
+  type ApproveTurnOutcome,
+} from '../src/components/half-panel';
 import { OrientedModal } from '../src/components/oriented-modal';
 import { stopAllAudio } from '../src/lib/audio-runtime';
-import type { CheckedTurn, Phase1LangCode } from '../src/lib/checked-turn';
-import { labelsFor } from '../src/lib/labels';
+import { useAuth } from '../src/lib/auth';
+import type { CheckedTurn, LangCode } from '../src/lib/checked-turn';
+import {
+  isConversationFullError,
+  isInvalidCheckTokenError,
+  isSessionExpiredError,
+  resolveConversationLoadAction,
+} from '../src/lib/conversation-loader';
+import { mobileLabelsFor } from '../src/lib/mobile-labels';
 import { overlayRotationDeg, type Side } from '../src/lib/orientation-policy';
+import {
+  readRememberedConversationId,
+  readStoredLanguagePair,
+  storeLanguagePair,
+  storeRememberedConversationId,
+} from '../src/lib/storage';
 import {
   getSpeechPermissionStatus,
   requestSpeechPermission,
@@ -26,21 +60,154 @@ type PendingPermissionCallbacks = {
 };
 
 export default function ConversationScreen() {
-  const [topLang, setTopLang] = useState<Phase1LangCode>('EN-US');
-  const [bottomLang, setBottomLang] = useState<Phase1LangCode>('KO');
-  const [messages, setMessages] = useState<ApprovedMessage[]>([]);
+  const router = useRouter();
+  const params = useLocalSearchParams<{ conversationId?: string }>();
+  const queryClient = useQueryClient();
+  const auth = useAuth();
+
+  const [topLang, setTopLang] = useState<LangCode>(
+    DEFAULT_LANGUAGE_PAIR.topLang,
+  );
+  const [bottomLang, setBottomLang] = useState<LangCode>(
+    DEFAULT_LANGUAGE_PAIR.bottomLang,
+  );
+  const [storageReady, setStorageReady] = useState(false);
+  const [activeConvId, setActiveConvId] = useState<number | null>(null);
+  const [createFailed, setCreateFailed] = useState(false);
   const [clearConfirmSide, setClearConfirmSide] = useState<Side | null>(null);
   const [permissionPromptOpen, setPermissionPromptOpen] = useState(false);
   const pendingPermissionRef = useRef<PendingPermissionCallbacks | null>(null);
-  const nextIdRef = useRef(1);
+  const creatingRef = useRef(false);
 
   const orientation = useScreenOrientationControl();
+
+  const languagesQuery = useListLanguages({
+    query: { staleTime: 60 * 60 * 1000 },
+  });
+  const languages = useMemo(
+    () =>
+      languagesQuery.data && languagesQuery.data.length > 0
+        ? languagesQuery.data
+        : FALLBACK_LANGUAGES,
+    [languagesQuery.data],
+  );
+
+  const createMutation = useCreateConversation();
+  const updateMutation = useUpdateConversation();
+  const addMessageMutation = useAddMessage();
 
   useEffect(() => {
     return () => {
       stopAllAudio();
     };
   }, []);
+
+  // Load remembered conversation ID and language pair once session identity is verified.
+  useEffect(() => {
+    if (!auth.sessionReady) return;
+    let active = true;
+    setStorageReady(false);
+    setCreateFailed(false);
+
+    const paramId = params.conversationId
+      ? Number.parseInt(params.conversationId, 10)
+      : NaN;
+
+    void Promise.all([
+      Number.isInteger(paramId) && paramId > 0
+        ? Promise.resolve(paramId)
+        : readRememberedConversationId(),
+      readStoredLanguagePair(),
+    ]).then(([convId, storedPair]) => {
+      if (!active) return;
+      const resolved = resolveLanguagePair(storedPair, languages);
+      setTopLang(resolved.topLang);
+      setBottomLang(resolved.bottomLang);
+      setActiveConvId(convId);
+      if (Number.isInteger(paramId) && paramId > 0) {
+        void storeRememberedConversationId(paramId);
+      }
+      setStorageReady(true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    auth.sessionReady,
+    auth.identityVersion,
+    params.conversationId,
+    languages,
+  ]);
+
+  const convQuery = useGetConversation(activeConvId ?? 0, {
+    query: {
+      enabled: auth.sessionReady && storageReady && activeConvId !== null,
+      retry: false,
+    },
+  });
+
+  const loadAction = useMemo(
+    () =>
+      resolveConversationLoadAction({
+        rememberedId: activeConvId,
+        queryStatus: convQuery.status,
+        error: convQuery.error,
+      }),
+    [activeConvId, convQuery.status, convQuery.error],
+  );
+
+  // Sync language pair when a server conversation finishes loading.
+  useEffect(() => {
+    if (!convQuery.data) return;
+    setTopLang(convQuery.data.topLang);
+    setBottomLang(convQuery.data.bottomLang);
+  }, [convQuery.data]);
+
+  const startFreshConversation = useCallback(
+    async (pair?: { topLang: LangCode; bottomLang: LangCode }) => {
+      if (creatingRef.current) return null;
+      creatingRef.current = true;
+      setCreateFailed(false);
+      const nextTop = pair?.topLang ?? topLang;
+      const nextBottom = pair?.bottomLang ?? bottomLang;
+      try {
+        const created = await createMutation.mutateAsync({
+          data: { topLang: nextTop, bottomLang: nextBottom },
+        });
+        setActiveConvId(created.id);
+        await storeRememberedConversationId(created.id);
+        queryClient.setQueryData(getGetConversationQueryKey(created.id), {
+          ...created,
+          messages: [],
+        });
+        return created.id;
+      } catch (err) {
+        if (isSessionExpiredError(err)) {
+          await auth.handleSessionExpired();
+        } else {
+          setCreateFailed(true);
+        }
+        return null;
+      } finally {
+        creatingRef.current = false;
+      }
+    },
+    [auth, bottomLang, createMutation, queryClient, topLang],
+  );
+
+  // Error-aware bootstrap: ONLY auto-create when there is no remembered ID or 404.
+  useEffect(() => {
+    if (!auth.sessionReady || !storageReady || auth.sessionExpiredNotice)
+      return;
+    if (loadAction === 'session_expired') {
+      void auth.handleSessionExpired();
+      return;
+    }
+    if (loadAction === 'create_new' && !createFailed && !creatingRef.current) {
+      void startFreshConversation();
+    }
+  }, [auth, createFailed, loadAction, startFreshConversation, storageReady]);
 
   const handleRequestVoicePermission = useCallback(
     async (onGranted: () => void, onDenied: () => void) => {
@@ -53,8 +220,6 @@ export default function ConversationScreen() {
         onDenied();
         return;
       }
-      // Show a bottom-oriented pre-prompt so the OS permission dialog faces the
-      // device owner instead of appearing upside down for the top person.
       pendingPermissionRef.current = { onGranted, onDenied };
       setPermissionPromptOpen(true);
     },
@@ -75,29 +240,141 @@ export default function ConversationScreen() {
     pendingPermissionRef.current = null;
   };
 
-  const handleSelectLang = (side: Side, nextCode: Phase1LangCode) => {
+  const handleSelectLang = (side: Side, nextCode: LangCode) => {
+    let nextTop = topLang;
+    let nextBottom = bottomLang;
     if (side === 'top') {
       if (nextCode === topLang) return;
-      if (nextCode === bottomLang) setBottomLang(topLang);
-      setTopLang(nextCode);
+      if (nextCode === bottomLang) nextBottom = topLang;
+      nextTop = nextCode;
     } else {
       if (nextCode === bottomLang) return;
-      if (nextCode === topLang) setTopLang(bottomLang);
-      setBottomLang(nextCode);
+      if (nextCode === topLang) nextTop = bottomLang;
+      nextBottom = nextCode;
+    }
+    setTopLang(nextTop);
+    setBottomLang(nextBottom);
+    void storeLanguagePair({ topLang: nextTop, bottomLang: nextBottom });
+    if (activeConvId !== null) {
+      void updateMutation
+        .mutateAsync({
+          id: activeConvId,
+          data: { topLang: nextTop, bottomLang: nextBottom },
+        })
+        .then(() =>
+          queryClient.invalidateQueries({
+            queryKey: getGetConversationQueryKey(activeConvId),
+          }),
+        )
+        .catch(() => {
+          // Local selection remains active even if patch fails transiently.
+        });
     }
   };
 
-  const handleApproveTurn = (senderSide: Side, turn: CheckedTurn) => {
-    const id = nextIdRef.current++;
-    setMessages((prev) => [...prev, { id, senderSide, turn }]);
-  };
+  const saveTurnToConversation = useCallback(
+    async (
+      convId: number,
+      senderSide: Side,
+      turn: CheckedTurn,
+    ): Promise<ApproveTurnOutcome> => {
+      try {
+        await addMessageMutation.mutateAsync({
+          id: convId,
+          data: {
+            speaker: senderSide,
+            originalText: turn.originalText,
+            translatedText: turn.translatedText,
+            sourceLang: turn.sourceLang,
+            targetLang: turn.targetLang,
+            ...(turn.checkToken ? { checkToken: turn.checkToken } : {}),
+            idempotencyKey: turn.idempotencyKey,
+          },
+        });
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: getGetConversationQueryKey(convId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: getListConversationsQueryKey(),
+          }),
+        ]);
+        return 'ok';
+      } catch (err) {
+        if (isSessionExpiredError(err)) {
+          await auth.handleSessionExpired();
+          return 'error';
+        }
+        if (isConversationFullError(err)) {
+          return 'full';
+        }
+        if (isInvalidCheckTokenError(err)) {
+          return 'expired_check';
+        }
+        return 'error';
+      }
+    },
+    [addMessageMutation, auth, queryClient],
+  );
 
-  const topIncoming = messages.filter((m) => m.senderSide === 'bottom');
-  const bottomIncoming = messages.filter((m) => m.senderSide === 'top');
+  const handleApproveTurn = useCallback(
+    async (
+      senderSide: Side,
+      turn: CheckedTurn,
+    ): Promise<ApproveTurnOutcome> => {
+      const targetId = activeConvId ?? (await startFreshConversation());
+      if (targetId === null) return 'error';
+      return saveTurnToConversation(targetId, senderSide, turn);
+    },
+    [activeConvId, saveTurnToConversation, startFreshConversation],
+  );
+
+  const handleRolloverAndSend = useCallback(
+    async (
+      senderSide: Side,
+      turn: CheckedTurn,
+    ): Promise<ApproveTurnOutcome> => {
+      const nextId = await startFreshConversation({ topLang, bottomLang });
+      if (nextId === null) return 'error';
+      return saveTurnToConversation(nextId, senderSide, turn);
+    },
+    [bottomLang, saveTurnToConversation, startFreshConversation, topLang],
+  );
+
+  const messages: ApprovedMessage[] = useMemo(
+    () =>
+      (convQuery.data?.messages ?? []).map((m) => ({
+        id: m.id,
+        senderSide: m.speaker === 'top' ? 'top' : 'bottom',
+        turn: {
+          originalText: m.originalText,
+          sourceLang: m.sourceLang,
+          targetLang: m.targetLang,
+          translatedText: m.translatedText,
+          backTranslatedText: m.originalText,
+          idempotencyKey: `saved-${m.id}`,
+        },
+      })),
+    [convQuery.data?.messages],
+  );
+
+  const topIncoming = useMemo(
+    () => messages.filter((m) => m.senderSide === 'bottom'),
+    [messages],
+  );
+  const bottomIncoming = useMemo(
+    () => messages.filter((m) => m.senderSide === 'top'),
+    [messages],
+  );
 
   const confirmLang = clearConfirmSide === 'top' ? topLang : bottomLang;
-  const confirmLabels = labelsFor(confirmLang);
-  const ownerLabels = labelsFor(bottomLang);
+  const confirmLabels = mobileLabelsFor(confirmLang);
+  const ownerLabels = mobileLabelsFor(bottomLang);
+  const controlsDisabled =
+    !auth.sessionReady ||
+    auth.sessionExpiredNotice ||
+    loadAction === 'retryable_error' ||
+    createFailed;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -105,15 +382,74 @@ export default function ConversationScreen() {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        {auth.sessionExpiredNotice && (
+          <View style={styles.bannerWarn}>
+            <Text style={styles.bannerText}>
+              로그인 세션이 만료되었어요. 다시 로그인하거나 게스트로 계속할 수
+              있어요.
+            </Text>
+            <View style={styles.bannerActions}>
+              <Pressable
+                onPress={() => router.push('/account')}
+                style={styles.bannerBtnPrimary}
+                accessibilityRole="button"
+              >
+                <Text style={styles.bannerBtnPrimaryText}>다시 로그인</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  auth.dismissSessionExpired();
+                  void startFreshConversation();
+                }}
+                style={styles.bannerBtnSecondary}
+                accessibilityRole="button"
+              >
+                <Text style={styles.bannerBtnSecondaryText}>게스트로 계속</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
+        {(auth.sessionFailed ||
+          loadAction === 'retryable_error' ||
+          createFailed) &&
+          !auth.sessionExpiredNotice && (
+            <View style={styles.bannerError}>
+              <Text style={styles.bannerText}>
+                {auth.sessionFailed
+                  ? '계정 세션을 확인하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
+                  : '대화를 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.'}
+              </Text>
+              <Pressable
+                onPress={() => {
+                  if (auth.sessionFailed) {
+                    void auth.refreshSession();
+                  } else if (createFailed) {
+                    void startFreshConversation();
+                  } else {
+                    void convQuery.refetch();
+                  }
+                }}
+                style={styles.bannerBtnPrimary}
+                accessibilityRole="button"
+              >
+                <Text style={styles.bannerBtnPrimaryText}>다시 시도</Text>
+              </Pressable>
+            </View>
+          )}
+
         <HalfPanel
           side="top"
           lang={topLang}
           otherLang={bottomLang}
+          languages={languages}
           incoming={topIncoming}
           screenMode={orientation.screenMode}
           supportsPortraitDown={orientation.supportsPortraitDown}
+          disabled={controlsDisabled}
           onSelectLang={(code) => handleSelectLang('top', code)}
           onApproveTurn={handleApproveTurn}
+          onRolloverAndSend={handleRolloverAndSend}
           onEnterPortraitDown={orientation.enterPortraitDown}
           onRestorePortraitUp={orientation.restorePortraitUp}
           onRequestVoicePermission={handleRequestVoicePermission}
@@ -121,23 +457,21 @@ export default function ConversationScreen() {
 
         <View style={styles.divider}>
           <Pressable
-            onPress={() => {
-              setTopLang(bottomLang);
-              setBottomLang(topLang);
-            }}
+            onPress={() => router.push('/history')}
             style={styles.dividerBtn}
             accessibilityRole="button"
-            accessibilityLabel="Swap languages"
           >
-            <Text style={styles.dividerBtnText}>⇅</Text>
+            <Text style={styles.dividerBtnText}>기록</Text>
           </Pressable>
-          {messages.length > 0 && (
+
+          <View style={styles.dividerCenter}>
+            {(!storageReady ||
+              loadAction === 'loading' ||
+              createMutation.isPending) && (
+              <ActivityIndicator size="small" color="#94a3b8" />
+            )}
             <Pressable
-              onPress={() =>
-                setClearConfirmSide(
-                  orientation.screenMode === 'portrait_down' ? 'top' : 'bottom',
-                )
-              }
+              onPress={() => setClearConfirmSide('bottom')}
               style={styles.dividerBtn}
               accessibilityRole="button"
             >
@@ -145,18 +479,31 @@ export default function ConversationScreen() {
                 {ownerLabels.newConversation}
               </Text>
             </Pressable>
-          )}
+          </View>
+
+          <Pressable
+            onPress={() => router.push('/account')}
+            style={[styles.dividerBtn, auth.user && styles.dividerBtnSignedIn]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.dividerBtnText}>
+              {auth.user ? (auth.user.name ?? '계정') : '계정'}
+            </Text>
+          </Pressable>
         </View>
 
         <HalfPanel
           side="bottom"
           lang={bottomLang}
           otherLang={topLang}
+          languages={languages}
           incoming={bottomIncoming}
           screenMode={orientation.screenMode}
           supportsPortraitDown={orientation.supportsPortraitDown}
+          disabled={controlsDisabled}
           onSelectLang={(code) => handleSelectLang('bottom', code)}
           onApproveTurn={handleApproveTurn}
+          onRolloverAndSend={handleRolloverAndSend}
           onEnterPortraitDown={orientation.enterPortraitDown}
           onRestorePortraitUp={orientation.restorePortraitUp}
           onRequestVoicePermission={handleRequestVoicePermission}
@@ -164,65 +511,64 @@ export default function ConversationScreen() {
       </KeyboardAvoidingView>
 
       <OrientedModal
-        visible={permissionPromptOpen}
-        rotationDeg={overlayRotationDeg('bottom', orientation.screenMode)}
-        onRequestClose={handleCancelPermission}
+        visible={clearConfirmSide !== null}
+        rotationDeg={
+          clearConfirmSide
+            ? overlayRotationDeg(clearConfirmSide, orientation.screenMode)
+            : 0
+        }
+        onRequestClose={() => setClearConfirmSide(null)}
       >
-        <Text style={styles.dialogTitle}>{ownerLabels.permissionTitle}</Text>
-        <Text style={styles.dialogBody}>{ownerLabels.permissionBody}</Text>
-        <View style={styles.dialogActions}>
+        <Text style={styles.modalTitle}>{confirmLabels.clearConfirmTitle}</Text>
+        <Text style={styles.modalBody}>{confirmLabels.clearConfirmBody}</Text>
+        <View style={styles.modalActions}>
           <Pressable
-            onPress={handleCancelPermission}
-            style={styles.dialogCancelBtn}
+            onPress={() => setClearConfirmSide(null)}
+            style={styles.modalCancel}
             accessibilityRole="button"
           >
-            <Text style={styles.dialogCancelText}>{ownerLabels.cancel}</Text>
+            <Text style={styles.modalCancelText}>{confirmLabels.cancel}</Text>
           </Pressable>
           <Pressable
-            onPress={() => void handleConfirmPermission()}
-            style={styles.dialogPrimaryBtn}
+            onPress={() => {
+              stopAllAudio();
+              setClearConfirmSide(null);
+              void startFreshConversation();
+            }}
+            style={styles.modalConfirm}
             accessibilityRole="button"
           >
-            <Text style={styles.dialogConfirmText}>
-              {ownerLabels.permissionAllow}
+            <Text style={styles.modalConfirmText}>
+              {confirmLabels.clearConfirmAction}
             </Text>
           </Pressable>
         </View>
       </OrientedModal>
 
       <OrientedModal
-        visible={clearConfirmSide !== null}
-        rotationDeg={overlayRotationDeg(
-          clearConfirmSide ?? 'bottom',
-          orientation.screenMode,
-        )}
-        onRequestClose={() => setClearConfirmSide(null)}
+        visible={permissionPromptOpen}
+        rotationDeg={overlayRotationDeg('bottom', orientation.screenMode)}
+        onRequestClose={handleCancelPermission}
       >
-        <Text style={styles.dialogTitle}>
-          {confirmLabels.newConversationConfirmTitle}
+        <Text style={styles.modalTitle}>
+          {ownerLabels.voicePermissionTitle}
         </Text>
-        <Text style={styles.dialogBody}>
-          {confirmLabels.newConversationConfirmBody}
-        </Text>
-        <View style={styles.dialogActions}>
+        <Text style={styles.modalBody}>{ownerLabels.voicePermissionBody}</Text>
+        <View style={styles.modalActions}>
           <Pressable
-            onPress={() => setClearConfirmSide(null)}
-            style={styles.dialogCancelBtn}
+            onPress={handleCancelPermission}
+            style={styles.modalCancel}
             accessibilityRole="button"
           >
-            <Text style={styles.dialogCancelText}>{confirmLabels.cancel}</Text>
+            <Text style={styles.modalCancelText}>{ownerLabels.cancel}</Text>
           </Pressable>
           <Pressable
-            onPress={() => {
-              stopAllAudio();
-              setMessages([]);
-              setClearConfirmSide(null);
-            }}
-            style={styles.dialogConfirmBtn}
+            onPress={() => void handleConfirmPermission()}
+            style={styles.modalConfirmPrimary}
             accessibilityRole="button"
           >
-            <Text style={styles.dialogConfirmText}>
-              {confirmLabels.confirm}
+            <Text style={styles.modalConfirmText}>
+              {ownerLabels.continueLabel}
             </Text>
           </Pressable>
         </View>
@@ -234,79 +580,133 @@ export default function ConversationScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: '#0f172a',
   },
   flex: {
     flex: 1,
   },
+  bannerWarn: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fde68a',
+  },
+  bannerError: {
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fecaca',
+  },
+  bannerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1e293b',
+    lineHeight: 18,
+  },
+  bannerActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  bannerBtnPrimary: {
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#0f172a',
+  },
+  bannerBtnPrimaryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
+  bannerBtnSecondary: {
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  bannerBtnSecondaryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
   divider: {
+    height: 44,
+    backgroundColor: '#0f172a',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    paddingVertical: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#f1f5f9',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  dividerCenter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   dividerBtn: {
+    paddingVertical: 6,
     paddingHorizontal: 12,
-    paddingVertical: 5,
     borderRadius: 999,
-    backgroundColor: '#ffffff',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#cbd5e1',
+    backgroundColor: '#1e293b',
+  },
+  dividerBtnSignedIn: {
+    backgroundColor: '#1d4ed8',
   },
   dividerBtnText: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
+    color: '#e2e8f0',
+    maxWidth: 110,
   },
-  dialogTitle: {
-    fontSize: 18,
+  modalTitle: {
+    fontSize: 17,
     fontWeight: '700',
     color: '#0f172a',
     marginBottom: 8,
   },
-  dialogBody: {
+  modalBody: {
     fontSize: 14,
-    lineHeight: 20,
     color: '#475569',
-    marginBottom: 18,
+    lineHeight: 20,
+    marginBottom: 16,
   },
-  dialogActions: {
+  modalActions: {
     flexDirection: 'row',
-    gap: 10,
+    justifyContent: 'flex-end',
+    gap: 8,
   },
-  dialogCancelBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
-    alignItems: 'center',
+  modalCancel: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#e2e8f0',
   },
-  dialogCancelText: {
-    fontSize: 15,
+  modalCancelText: {
+    fontSize: 14,
     fontWeight: '600',
     color: '#334155',
   },
-  dialogPrimaryBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: '#0f172a',
-    alignItems: 'center',
-  },
-  dialogConfirmBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
+  modalConfirm: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#dc2626',
-    alignItems: 'center',
   },
-  dialogConfirmText: {
-    fontSize: 15,
+  modalConfirmPrimary: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: '#0f172a',
+  },
+  modalConfirmText: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#ffffff',
   },

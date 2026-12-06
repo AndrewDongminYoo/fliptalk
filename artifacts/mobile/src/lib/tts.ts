@@ -1,11 +1,11 @@
 import * as Speech from 'expo-speech';
 import { audioSession } from './audio-runtime';
 import { selectVoiceIdentifier, speechLocaleFor } from './audio-session';
-import type { Phase1LangCode } from './checked-turn';
+import type { LangCode } from './checked-turn';
 
 export async function speakTranslation(options: {
   text: string;
-  lang: Phase1LangCode;
+  lang: LangCode;
   onDone?: () => void;
   onError?: () => void;
 }): Promise<void> {
