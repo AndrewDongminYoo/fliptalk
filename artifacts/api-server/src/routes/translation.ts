@@ -14,6 +14,7 @@ import {
 } from '../lib/deepl';
 import { quotaKey } from '../middlewares/session';
 import { consumeTranslationQuota } from '../middlewares/rateLimit';
+import { signCheckToken } from '../lib/checkToken';
 
 const router: IRouter = Router();
 
@@ -63,11 +64,23 @@ router.post('/translate/check', async (req, res): Promise<void> => {
       targetLang,
       sourceLang,
     );
+    const hasDurableOwner = Boolean(req.user) || !req.ownerIsNew;
     res.json(
       CheckTranslationResponse.parse({
         translatedText: forward.translatedText,
         backTranslatedText: back.translatedText,
         detectedSourceLang: forward.detectedSourceLang,
+        ...(hasDurableOwner
+          ? {
+              checkToken: signCheckToken({
+                ownerKey: key,
+                originalText: text,
+                translatedText: forward.translatedText,
+                sourceLang,
+                targetLang,
+              }),
+            }
+          : {}),
       }),
     );
   } catch (err) {

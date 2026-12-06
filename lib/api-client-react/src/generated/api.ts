@@ -25,6 +25,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AppleMobileSignInInput,
   AuthSession,
   AuthSessionList,
   Conversation,
@@ -45,6 +46,8 @@ import type {
   LogoutAllResult,
   Message,
   MessageInput,
+  MobileExchangeInput,
+  MobileSessionResult,
   StartGoogleSignInParams,
   TranslationCheck,
   TranslationInput,
@@ -1908,7 +1911,7 @@ export const getImportGuestHistoryUrl = () => {
 }
 
 /**
- * @summary Move this browser's guest conversations into the signed-in account (explicit consent required)
+ * @summary Move this browser's or mobile device's guest conversations into the signed-in account (explicit consent required)
  */
 export const importGuestHistory = async (guestImportInput: GuestImportInput, options?: Parameters<typeof customFetch>[1]): Promise<GuestImportResult> => {
 
@@ -1959,7 +1962,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ImportGuestHistoryMutationError = ErrorType<ErrorResponse>
     export type ImportGuestHistoryMutationVariables = {data: BodyType<GuestImportInput>}
 
-    /** @summary Move this browser's guest conversations into the signed-in account (explicit consent required) */
+    /** @summary Move this browser's or mobile device's guest conversations into the signed-in account (explicit consent required) */
 export const useImportGuestHistory = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importGuestHistory>>, TError,ImportGuestHistoryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
@@ -1969,5 +1972,149 @@ export const useImportGuestHistory = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getImportGuestHistoryMutationOptions(options), queryClient);
+    }
+
+export const getExchangeMobileAuthCodeUrl = () => {
+
+
+
+
+  return `/api/auth/mobile/exchange`
+}
+
+/**
+ * @summary Exchange a short-lived mobile OAuth code and PKCE verifier for a Bearer session token
+ */
+export const exchangeMobileAuthCode = async (mobileExchangeInput: MobileExchangeInput, options?: Parameters<typeof customFetch>[1]): Promise<MobileSessionResult> => {
+
+  return customFetch<MobileSessionResult>(getExchangeMobileAuthCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mobileExchangeInput)
+  }
+);}
+
+
+
+
+
+export const getExchangeMobileAuthCodeMutationKey = () => ['exchangeMobileAuthCode'] as const;
+
+export const getExchangeMobileAuthCodeMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof exchangeMobileAuthCode>>, TError,ExchangeMobileAuthCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof exchangeMobileAuthCode>>, TError,ExchangeMobileAuthCodeMutationVariables, TContext> => {
+
+const mutationKey = getExchangeMobileAuthCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof exchangeMobileAuthCode>>, ExchangeMobileAuthCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  exchangeMobileAuthCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ExchangeMobileAuthCodeMutationResult = NonNullable<Awaited<ReturnType<typeof exchangeMobileAuthCode>>>
+    export type ExchangeMobileAuthCodeMutationBody = BodyType<MobileExchangeInput>
+    export type ExchangeMobileAuthCodeMutationError = ErrorType<ErrorResponse>
+    export type ExchangeMobileAuthCodeMutationVariables = {data: BodyType<MobileExchangeInput>}
+
+    /** @summary Exchange a short-lived mobile OAuth code and PKCE verifier for a Bearer session token */
+export const useExchangeMobileAuthCode = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof exchangeMobileAuthCode>>, TError,ExchangeMobileAuthCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof exchangeMobileAuthCode>>,
+        TError,
+        ExchangeMobileAuthCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getExchangeMobileAuthCodeMutationOptions(options), queryClient);
+    }
+
+export const getSignInWithAppleMobileUrl = () => {
+
+
+
+
+  return `/api/auth/apple/mobile`
+}
+
+/**
+ * @summary Verify a Sign in with Apple identity token from the native iOS app and issue a Bearer session token
+ */
+export const signInWithAppleMobile = async (appleMobileSignInInput: AppleMobileSignInInput, options?: Parameters<typeof customFetch>[1]): Promise<MobileSessionResult> => {
+
+  return customFetch<MobileSessionResult>(getSignInWithAppleMobileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(appleMobileSignInInput)
+  }
+);}
+
+
+
+
+
+export const getSignInWithAppleMobileMutationKey = () => ['signInWithAppleMobile'] as const;
+
+export const getSignInWithAppleMobileMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInWithAppleMobile>>, TError,SignInWithAppleMobileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof signInWithAppleMobile>>, TError,SignInWithAppleMobileMutationVariables, TContext> => {
+
+const mutationKey = getSignInWithAppleMobileMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof signInWithAppleMobile>>, SignInWithAppleMobileMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  signInWithAppleMobile(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SignInWithAppleMobileMutationResult = NonNullable<Awaited<ReturnType<typeof signInWithAppleMobile>>>
+    export type SignInWithAppleMobileMutationBody = BodyType<AppleMobileSignInInput>
+    export type SignInWithAppleMobileMutationError = ErrorType<ErrorResponse>
+    export type SignInWithAppleMobileMutationVariables = {data: BodyType<AppleMobileSignInInput>}
+
+    /** @summary Verify a Sign in with Apple identity token from the native iOS app and issue a Bearer session token */
+export const useSignInWithAppleMobile = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof signInWithAppleMobile>>, TError,SignInWithAppleMobileMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof signInWithAppleMobile>>,
+        TError,
+        SignInWithAppleMobileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSignInWithAppleMobileMutationOptions(options), queryClient);
     }
 

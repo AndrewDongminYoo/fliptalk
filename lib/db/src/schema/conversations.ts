@@ -5,6 +5,7 @@ import {
   integer,
   timestamp,
   index,
+  uniqueIndex,
   check,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -62,12 +63,17 @@ export const messagesTable = pgTable(
     translatedText: text('translated_text').notNull(),
     sourceLang: text('source_lang').notNull(),
     targetLang: text('target_lang').notNull(),
+    idempotencyKey: text('idempotency_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
     index('messages_conversation_idx').on(t.conversationId, t.createdAt),
+    uniqueIndex('messages_conv_idempotency_uq').on(
+      t.conversationId,
+      t.idempotencyKey,
+    ),
     // Trigram indexes (pg_trgm) so history search's ILIKE '%q%' over message
     // text can use an index instead of scanning every message the owner has.
     index('messages_original_text_trgm_idx').using(

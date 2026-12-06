@@ -33,9 +33,11 @@ import {
   getOwner,
   persistOwnerCookie,
   privateNoStore,
+  quotaKey,
   rejectExpiredSession,
   type Owner,
 } from '../middlewares/session';
+import { verifyCheckToken } from '../lib/checkToken';
 
 /** Bounds declared as `maxItems` in lib/api-spec/openapi.yaml; keep in sync. */
 export const MAX_LISTED_CONVERSATIONS = 100;
@@ -381,7 +383,9 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const { checkToken, idempotencyKey, ...messageFields } = parsed.data;
   const owner = getOwner(req);
+  const ownerKey = quotaKey(req);
   // Lock the conversation row so concurrent adds cannot overshoot the cap.
   const result = await db.transaction(async (tx) => {
     const [conv] = await tx
@@ -390,6 +394,30 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
       .where(owned(owner, params.data.id))
       .for('update');
     if (!conv) return { status: 'missing' as const };
+    if (idempotencyKey !== undefined) {
+      const [existing] = await tx
+        .select()
+        .from(messagesTable)
+        .where(
+          and(
+            eq(messagesTable.conversationId, conv.id),
+            eq(messagesTable.idempotencyKey, idempotencyKey),
+          ),
+        );
+      if (existing) return { status: 'duplicate' as const, msg: existing };
+    }
+    if (
+      checkToken !== undefined &&
+      !verifyCheckToken(checkToken, {
+        ownerKey,
+        sourceLang: messageFields.sourceLang,
+        targetLang: messageFields.targetLang,
+        originalText: messageFields.originalText,
+        translatedText: messageFields.translatedText,
+      })
+    ) {
+      return { status: 'invalid_check_token' as const };
+    }
     const [count] = await tx
       .select({ n: sql<number>`count(*)::int` })
       .from(messagesTable)
@@ -402,12 +430,23 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
       .where(eq(conversationsTable.id, conv.id));
     const [msg] = await tx
       .insert(messagesTable)
-      .values({ conversationId: conv.id, ...parsed.data })
+      .values({
+        conversationId: conv.id,
+        ...messageFields,
+        idempotencyKey: idempotencyKey ?? null,
+      })
       .returning();
     return { status: 'ok' as const, msg };
   });
   if (result.status === 'missing') {
     res.status(404).json({ error: 'Conversation not found' });
+    return;
+  }
+  if (result.status === 'invalid_check_token') {
+    res.status(400).json({
+      error: 'Invalid or expired translation check token',
+      code: 'invalid_check_token',
+    });
     return;
   }
   if (result.status === 'full') {
@@ -417,7 +456,9 @@ router.post('/conversations/:id/messages', async (req, res): Promise<void> => {
     });
     return;
   }
-  res.status(201).json(AddMessageResponse.parse(result.msg));
+  res
+    .status(result.status === 'duplicate' ? 200 : 201)
+    .json(AddMessageResponse.parse(result.msg));
 });
 
 export default router;

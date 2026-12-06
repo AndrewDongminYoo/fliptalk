@@ -41,7 +41,14 @@ export function requireSameOrigin(
   res: Response,
   next: NextFunction,
 ): void {
+  // Native mobile clients authenticate with an explicit Authorization: Bearer
+  // header and do not send a browser Origin header. If an Origin header is
+  // present, it must still be trusted.
   const origin = req.get('origin');
+  if (req.authTransport === 'bearer' && !origin) {
+    next();
+    return;
+  }
   if (!origin || !isTrustedOrigin(req, origin)) {
     res
       .status(403)

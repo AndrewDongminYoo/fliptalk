@@ -7,6 +7,7 @@ export type ErrorType<T = unknown> = ApiError<T>;
 export type BodyType<T> = T;
 
 export type AuthTokenGetter = () => Promise<string | null> | string | null;
+export type GuestTokenSetter = (token: string) => Promise<void> | void;
 
 const NO_BODY_STATUS = new Set([204, 205, 304]);
 const DEFAULT_JSON_ACCEPT = 'application/json, application/problem+json';
@@ -17,6 +18,8 @@ const DEFAULT_JSON_ACCEPT = 'application/json, application/problem+json';
 
 let _baseUrl: string | null = null;
 let _authTokenGetter: AuthTokenGetter | null = null;
+let _guestTokenGetter: AuthTokenGetter | null = null;
+let _guestTokenSetter: GuestTokenSetter | null = null;
 
 /**
  * Set a base URL that is prepended to every relative request URL
@@ -42,6 +45,14 @@ export function setBaseUrl(url: string | null): void {
  */
 export function setAuthTokenGetter(getter: AuthTokenGetter | null): void {
   _authTokenGetter = getter;
+}
+
+export function setGuestTokenGetter(getter: AuthTokenGetter | null): void {
+  _guestTokenGetter = getter;
+}
+
+export function setGuestTokenSetter(setter: GuestTokenSetter | null): void {
+  _guestTokenSetter = setter;
 }
 
 function isRequest(input: RequestInfo | URL): input is Request {
@@ -371,9 +382,21 @@ export async function customFetch<T = unknown>(
     }
   }
 
+  if (_guestTokenGetter && !headers.has('x-guest-token')) {
+    const guestToken = await _guestTokenGetter();
+    if (guestToken) {
+      headers.set('x-guest-token', guestToken);
+    }
+  }
+
   const requestInfo = { method, url: resolveUrl(input) };
 
   const response = await fetch(input, { ...init, method, headers });
+
+  const issuedGuestToken = response.headers.get('x-guest-token');
+  if (issuedGuestToken && _guestTokenSetter) {
+    await _guestTokenSetter(issuedGuestToken);
+  }
 
   if (!response.ok) {
     const errorData = await parseErrorBody(response, method);

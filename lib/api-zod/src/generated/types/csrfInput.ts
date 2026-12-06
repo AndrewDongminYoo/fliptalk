@@ -7,5 +7,5 @@
  */
 
 export interface CsrfInput {
-  csrfToken: string;
+  csrfToken?: string;
 }

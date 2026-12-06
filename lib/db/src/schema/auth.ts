@@ -73,9 +73,43 @@ export const authLoginAttemptsTable = pgTable(
     codeVerifier: text('code_verifier').notNull(),
     nonce: text('nonce').notNull(),
     returnTo: text('return_to').notNull(),
+    mobileRedirectUri: text('mobile_redirect_uri'),
+    mobileCodeChallenge: text('mobile_code_challenge'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   },
   (t) => [index('auth_login_attempts_expires_idx').on(t.expiresAt)],
+);
+
+/**
+ * Short-lived, single-use exchange codes issued by the mobile Google OAuth
+ * callback and redeemed once via PKCE at POST /api/auth/mobile/exchange.
+ */
+export const authMobileExchangeCodesTable = pgTable(
+  'auth_mobile_exchange_codes',
+  {
+    codeHash: text('code_hash').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => usersTable.id, { onDelete: 'cascade' }),
+    codeChallenge: text('code_challenge').notNull(),
+    userAgent: text('user_agent'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('auth_mobile_exchange_codes_expires_idx').on(t.expiresAt)],
+);
+
+/**
+ * Single-use replay cache for verified Sign in with Apple identity tokens.
+ * Each token hash is inserted atomically before issuing a session and pruned
+ * after the JWT's expiry.
+ */
+export const authConsumedAppleTokensTable = pgTable(
+  'auth_consumed_apple_tokens',
+  {
+    tokenHash: text('token_hash').primaryKey(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('auth_consumed_apple_tokens_expires_idx').on(t.expiresAt)],
 );
 
 export type User = typeof usersTable.$inferSelect;

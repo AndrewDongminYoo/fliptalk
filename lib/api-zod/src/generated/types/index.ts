@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './appleMobileSignInInput';
 export * from './authSession';
 export * from './authSessionInfo';
 export * from './authSessionList';
@@ -29,6 +30,8 @@ export * from './listConversationsParams';
 export * from './logoutAllResult';
 export * from './message';
 export * from './messageInput';
+export * from './mobileExchangeInput';
+export * from './mobileSessionResult';
 export * from './speaker';
 export * from './startGoogleSignInParams';
 export * from './translationCheck';
