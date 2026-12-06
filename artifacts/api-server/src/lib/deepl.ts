@@ -114,22 +114,27 @@ async function deeplFetch(path: string, init: RequestInit): Promise<unknown> {
   const key = getKey();
   if (!key)
     throw new DeepLNotConfiguredError('DeepL API key is not configured');
-  const res = await fetch(`${baseUrl(key)}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `DeepL-Auth-Key ${key}`,
-      'Content-Type': 'application/json',
-      ...(init.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => '');
-    throw new DeepLRequestError(
-      `DeepL request failed (${res.status}): ${body.slice(0, 200)}`,
-      res.status,
-    );
+  try {
+    const res = await fetch(`${baseUrl(key)}${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        Authorization: `DeepL-Auth-Key ${key}`,
+        'Content-Type': 'application/json',
+        ...(init.headers ?? {}),
+      },
+    });
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new DeepLRequestError('DeepL request failed', res.status);
+    }
+    return await res.json();
+  } catch (err) {
+    if (err instanceof DeepLRequestError) throw err;
+    // Transport, timeout and malformed response errors are provider failures,
+    // not evidence that the visitor's connection is offline.
+    throw new DeepLRequestError('DeepL request could not complete', 502);
   }
-  return res.json();
 }
 
 export async function translate(
@@ -144,9 +149,12 @@ export async function translate(
       source_lang: toSourceLang(sourceLang),
       target_lang: targetLang.toUpperCase(),
     }),
-  })) as { translations: { text: string; detected_source_language: string }[] };
-  const t = data.translations[0];
-  if (!t) throw new DeepLRequestError('DeepL returned no translation', 502);
+  })) as {
+    translations?: { text?: string; detected_source_language?: string }[];
+  } | null;
+  const t = data?.translations?.[0];
+  if (!t || typeof t.text !== 'string' || !t.text.trim())
+    throw new DeepLRequestError('DeepL returned no translation', 502);
   return {
     translatedText: t.text,
     detectedSourceLang: t.detected_source_language,

@@ -10,8 +10,8 @@ magick -size 1200x630 xc:'#f7f7f3' \
 	-fill '#e06447' -draw 'circle 105,77 121,77' \
 	-font "${font}" -fill '#242b35' -pointsize 28 -annotate +145+88 '마주보기 번역' \
 	-pointsize 56 -annotate +65+225 '한 기기로,' -annotate +65+305 '서로의 언어로.' \
-	-fill '#505864' -pointsize 25 -annotate +68+385 '마주 앉아 나누는 실시간 번역' \
-	-pointsize 22 -annotate +68+435 '번역을 확인하고, 승인한 말만 전달하세요.' \
+	-fill '#505864' -pointsize 25 -annotate +68+385 '뜻을 확인하고 보내는 대면 번역' \
+	-pointsize 22 -annotate +68+435 '내 언어로 다시 번역된 뜻을 확인하고 보내세요.' \
 	-fill '#385bbd' -draw 'roundrectangle 65,500 340,560 30,30' \
 	-fill white -pointsize 22 -annotate +97+538 '화면은 둘, 기기는 하나' \
 	-fill '#242b35' -draw 'roundrectangle 765,65 1110,565 36,36' \

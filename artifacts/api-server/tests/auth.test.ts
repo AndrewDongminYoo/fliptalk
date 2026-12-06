@@ -19,6 +19,19 @@ const createdUsers = new Set<number>();
 const createdConvs = new Set<number>();
 const runId = Math.random().toString(36).slice(2);
 
+async function populateConversations(ids: number[]) {
+  await dbm.db.insert(dbm.messagesTable).values(
+    ids.map((conversationId) => ({
+      conversationId,
+      speaker: 'bottom' as const,
+      originalText: 'hello',
+      translatedText: '안녕',
+      sourceLang: 'EN-US',
+      targetLang: 'KO',
+    })),
+  );
+}
+
 /** Minimal browser: a cookie jar plus fetch without automatic redirects. */
 class Browser {
   jar = new Map<string, string>();
@@ -800,8 +813,10 @@ describe('ownership', () => {
   test('after logout the same browser is a guest that cannot see account data', async () => {
     const b = new Browser();
     const guestConv = await b.createConversation();
+    await populateConversations([guestConv]);
     await b.signIn({ sub: `sub-shared-${runId}` });
     const accountConv = await b.createConversation();
+    await populateConversations([accountConv]);
     const accountList = await b.json('/api/conversations');
     assert.deepEqual(
       accountList.body.map((c: { id: number }) => c.id),
@@ -908,8 +923,11 @@ describe('ownership', () => {
     assert.equal(b.jar.get('ft_sid'), cookie);
     const list = await b.json('/api/conversations');
     const ids = list.body.map((c: { id: number }) => c.id);
-    assert.ok(
-      ids.includes(guestConv) && ids.includes(second.body.conversation.id),
+    assert.deepEqual(ids, [], 'empty conversations are not history');
+    assert.equal(
+      (await b.json(`/api/conversations/${second.body.conversation.id}`))
+        .status,
+      200,
     );
 
     // Invalid input creates nothing.
@@ -986,6 +1004,7 @@ describe('guest history import', () => {
     const b = new Browser();
     const g1 = await b.createConversation();
     const g2 = await b.createConversation();
+    await populateConversations([g1, g2]);
     const otherGuest = new Browser();
     const foreign = await otherGuest.createConversation();
     const [legacy] = await db
@@ -1089,6 +1108,56 @@ describe('guest history import', () => {
 });
 
 describe('guest compatibility', () => {
+  test('empty history stays hidden until the first save without hiding the active conversation', async () => {
+    const b = new Browser();
+    const start = await b.post('/api/auth/session', {
+      topLang: 'EN-US',
+      bottomLang: 'KO',
+    });
+    const id = start.body.conversation.id;
+    createdConvs.add(id);
+    await b.json(`/api/conversations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title: 'named empty' }),
+    });
+    for (const path of ['/api/conversations', '/api/conversations?q=named']) {
+      assert.deepEqual((await b.json(path)).body, []);
+    }
+    assert.deepEqual((await b.json('/api/conversations/stats')).body, {
+      totalConversations: 0,
+      totalMessages: 0,
+      topLanguagePairs: [],
+    });
+    assert.equal((await b.json(`/api/conversations/${id}`)).status, 200);
+    assert.equal(
+      (await new Browser().json(`/api/conversations/${id}`)).status,
+      404,
+    );
+    const saved = await b.post(`/api/conversations/${id}/messages`, {
+      speaker: 'bottom',
+      originalText: 'first',
+      translatedText: '처음',
+      sourceLang: 'KO',
+      targetLang: 'EN-US',
+    });
+    assert.equal(saved.status, 201);
+    assert.deepEqual(
+      (await b.json('/api/conversations?q=named')).body.map((c: any) => c.id),
+      [id],
+    );
+    assert.deepEqual((await b.json('/api/conversations/stats')).body, {
+      totalConversations: 1,
+      totalMessages: 1,
+      topLanguagePairs: [{ topLang: 'EN-US', bottomLang: 'KO', count: 1 }],
+    });
+    assert.deepEqual((await new Browser().json('/api/conversations')).body, []);
+    assert.equal(
+      (await new Browser().json('/api/conversations/stats')).body
+        .totalConversations,
+      0,
+    );
+  });
+
   test('concurrent first-visit requests leave one durable guest owner', async () => {
     const b = new Browser();
     const [, , created] = await Promise.all([
@@ -1098,6 +1167,7 @@ describe('guest compatibility', () => {
     ]);
     createdConvs.add(created.body.id);
     assert.ok(b.jar.has('ft_sid'));
+    await populateConversations([created.body.id]);
     const list = await b.json('/api/conversations');
     assert.deepEqual(
       list.body.map((c: { id: number }) => c.id),
@@ -1315,6 +1385,7 @@ describe('list bounds declared in the OpenAPI spec', () => {
       )
       .returning({ id: conversationsTable.id });
     rows.forEach((r) => createdConvs.add(r.id));
+    await populateConversations(rows.map((r) => r.id));
     const list = await b.json('/api/conversations');
     assert.equal(list.status, 200);
     assert.equal(list.body.length, MAX_LISTED_CONVERSATIONS);
@@ -1349,6 +1420,30 @@ describe('list bounds declared in the OpenAPI spec', () => {
       )
       .returning({ id: conversationsTable.id });
     rows.forEach((r) => createdConvs.add(r.id));
+    await populateConversations(rows.map((r) => r.id));
+
+    // Empty matches straddle all cursor boundaries and exceed a whole page.
+    // They must be removed before LIMIT, not filtered from a limited page.
+    const empties = await db
+      .insert(conversationsTable)
+      .values(
+        Array.from({ length: total + 2 }, (_, i) => ({
+          userId,
+          title: 'named empty',
+          topLang: 'JA',
+          bottomLang: 'FR',
+          updatedAt: new Date(base + Math.floor(i / 3) * 1000 + 1),
+        })),
+      )
+      .returning({ id: conversationsTable.id });
+    empties.forEach((r) => createdConvs.add(r.id));
+    assert.deepEqual((await b.json('/api/conversations?q=named')).body, []);
+    const stats = (await b.json('/api/conversations/stats')).body;
+    assert.equal(stats.totalConversations, total);
+    assert.equal(stats.totalMessages, total);
+    assert.deepEqual(stats.topLanguagePairs, [
+      { topLang: 'EN-US', bottomLang: 'KO', count: total },
+    ]);
 
     const seen: number[] = [];
     let path = '/api/conversations';
@@ -1372,6 +1467,7 @@ describe('list bounds declared in the OpenAPI spec', () => {
     // Another owner using the same cursor sees only their own rows.
     const other = new Browser();
     const otherConv = await other.createConversation();
+    await populateConversations([otherConv]);
     const far = `/api/conversations?beforeUpdatedAt=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}&beforeId=2147483000`;
     const otherList = await other.json(far);
     assert.deepEqual(
@@ -1432,6 +1528,7 @@ describe('list bounds declared in the OpenAPI spec', () => {
     await db
       .insert(messagesTable)
       .values([
+        msg(byTitle!.id, 'title-only match', '제목으로 찾기'),
         msg(byOriginal!.id, 'unrelated', '무관'),
         msg(byOriginal!.id, `I saw a ${word}`, '얼룩말을 봤어요'),
         msg(byTranslated!.id, 'hello', `안녕 ${word}`),
@@ -1495,6 +1592,16 @@ describe('list bounds declared in the OpenAPI spec', () => {
       )
       .returning({ id: conversationsTable.id });
     many.forEach((r) => createdConvs.add(r.id));
+    await populateConversations(many.map((r) => r.id));
+    const emptyMatches = await db
+      .insert(conversationsTable)
+      .values(
+        Array.from({ length: MAX_LISTED_CONVERSATIONS + 3 }, (_, i) =>
+          conv(`${word} page`, 10 + i),
+        ),
+      )
+      .returning({ id: conversationsTable.id });
+    emptyMatches.forEach((r) => createdConvs.add(r.id));
     const q = encodeURIComponent(`${word} PAGE`);
     const first = await b.json(`/api/conversations?q=${q}`);
     assert.equal(first.body.length, MAX_LISTED_CONVERSATIONS);

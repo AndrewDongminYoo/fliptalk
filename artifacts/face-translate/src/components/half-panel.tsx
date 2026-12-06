@@ -29,7 +29,7 @@ type Side = 'top' | 'bottom';
  * Half-panel error states. `rate` (HTTP 429) asks the speaker to wait,
  * because the server sends Retry-After: 60, so it has no immediate retry.
  */
-type PanelError = 'key' | 'rate' | 'fail' | 'save' | 'full';
+type PanelError = 'key' | 'rate' | 'fail' | 'connection' | 'save' | 'full';
 
 /** Speech recognition errors meaning the microphone permission is denied. */
 const MIC_BLOCKED_ERRORS = new Set(['not-allowed', 'service-not-allowed']);
@@ -161,6 +161,24 @@ export function HalfPanel(props: {
   // Which save failed, so that retry repeats that save (not the translation).
   const lastSave = useRef<'send' | 'new'>('send');
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const draftVersion = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = setTimeout(() => setSent(false), 3500);
+    return () => clearTimeout(timer);
+  }, [sent]);
+  useEffect(() => {
+    draftVersion.current++;
+    setSent(false);
+  }, [lang?.code, otherLang?.code]);
   const [micTakenOver, setMicTakenOver] = useState(false);
   // Why voice input stopped: the permission is denied, or it failed otherwise.
   const [micIssue, setMicIssue] = useState<'blocked' | 'failed' | null>(null);
@@ -210,7 +228,9 @@ export function HalfPanel(props: {
             ? 'key'
             : e?.status === 429
               ? 'rate_limited'
-              : 'fail';
+              : e instanceof TypeError && e?.status === undefined
+                ? 'connection'
+                : 'fail';
         trackEvent('translation_failed', {
           side,
           reason,
@@ -222,7 +242,9 @@ export function HalfPanel(props: {
             ? 'key'
             : reason === 'rate_limited'
               ? 'rate'
-              : 'fail',
+              : reason === 'connection'
+                ? 'connection'
+                : 'fail',
         );
       })
       .finally(() => {
@@ -281,6 +303,8 @@ export function HalfPanel(props: {
 
   const startListening = () => {
     if (!SR || !lang) return;
+    draftVersion.current++;
+    setSent(false);
     const rec = new SR();
     rec.lang = lang.speechLocale;
     rec.interimResults = true;
@@ -350,8 +374,10 @@ export function HalfPanel(props: {
 
   const send = async () => {
     if (!canSend || !checked) return;
+    const version = draftVersion.current;
     lastSave.current = 'send';
     setSending(true);
+    setSent(false);
     stopOwnMicQuietly();
     try {
       await props.onApprove(
@@ -359,12 +385,15 @@ export function HalfPanel(props: {
         checked.text,
         usedVoice.current ? 'voice' : 'typed',
       );
+      if (!mounted.current || version !== draftVersion.current) return;
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
       setTypingOpen(false);
       setChecked(null);
+      setSent(true);
     } catch (e) {
+      if (!mounted.current || version !== draftVersion.current) return;
       const full = (e as { status?: number })?.status === 409;
       trackEvent('message_save_failed', {
         side,
@@ -378,8 +407,10 @@ export function HalfPanel(props: {
 
   const sendInNew = async () => {
     if (!upToDate || !checked || sending) return;
+    const version = draftVersion.current;
     lastSave.current = 'new';
     setSending(true);
+    setSent(false);
     stopOwnMicQuietly();
     try {
       await props.onSendInNewConversation(
@@ -387,13 +418,16 @@ export function HalfPanel(props: {
         checked.text,
         usedVoice.current ? 'voice' : 'typed',
       );
+      if (!mounted.current || version !== draftVersion.current) return;
       usedVoice.current = false;
       reqId.current++;
       setDraft('');
       setTypingOpen(false);
       setChecked(null);
       setErr(null);
+      setSent(true);
     } catch {
+      if (!mounted.current || version !== draftVersion.current) return;
       trackEvent('message_save_failed', { side, reason: 'new_conversation' });
       setErr('save');
     } finally {
@@ -402,6 +436,8 @@ export function HalfPanel(props: {
   };
 
   const clear = () => {
+    draftVersion.current++;
+    setSent(false);
     if (trimmed) trackEvent('draft_cleared', { side });
     usedVoice.current = false;
     stopOwnMicQuietly();
@@ -434,6 +470,8 @@ export function HalfPanel(props: {
   };
 
   const onDraftChange = (value: string) => {
+    draftVersion.current++;
+    setSent(false);
     // Typing while listening would be overwritten by the next speech result,
     // so editing by hand ends dictation first, without an automatic check.
     stopOwnMicQuietly();
@@ -454,6 +492,7 @@ export function HalfPanel(props: {
 
   /** Opens the text field, focused inside the tap so iOS shows the keyboard. */
   const openKeyboard = () => {
+    setSent(false);
     stopOwnMicQuietly();
     setMicTakenOver(false);
     flushSync(() => setTypingOpen(true));
@@ -505,6 +544,17 @@ export function HalfPanel(props: {
         isTop && 'rotate-180',
       )}
     >
+      {/* Status is implicitly polite. An explicit aria-live would exempt its
+          ancestors from the transcript modal's background hiding. */}
+      <p
+        role="status"
+        aria-atomic="true"
+        lang={uiLang}
+        data-testid={`text-sent-${side}`}
+        className={cn('shrink-0 text-sm text-foreground', !sent && 'sr-only')}
+      >
+        {sent ? L.sent : ''}
+      </p>
       <header
         lang={uiLang}
         className={cn(
@@ -734,9 +784,13 @@ export function HalfPanel(props: {
                         ? L.rateLimited
                         : err === 'save'
                           ? L.saveFailed
-                          : L.serverFailed}
+                          : err === 'connection'
+                            ? L.connectionFailed
+                            : L.serverFailed}
                   </span>
-                  {(err === 'save' || err === 'fail') && (
+                  {(err === 'save' ||
+                    err === 'fail' ||
+                    err === 'connection') && (
                     <button
                       data-testid={`button-retry-${side}`}
                       onClick={retry}

@@ -2,12 +2,12 @@
 
 A face-to-face translator for two people who share one phone or tablet.
 The screen is split in two, and the top half is rotated 180° so that each person reads their own side.
-Each side speaks or types a draft, sees a live DeepL translation, and approves it.
+Each side speaks or types a draft, checks a DeepL back-translation in their own language, and sends it when the meaning is right.
 Only approved messages pass to the other side and into the conversation history.
 
 ## Features
 
-- Speech input through the browser Web Speech API, with live translation through DeepL.
+- Speech input through the browser Web Speech API, with DeepL translation and back-translation when speech stops or Check is pressed.
 - A conversation history for each guest browser, with no sign-in required.
 - Optional Google sign-in to keep history across devices, with sign-out of other devices and account deletion.
 

@@ -6,3 +6,4 @@
 - [face-translate check prerequisites](face-translate-checks.md) — stale lib types, unbuilt dist, or stopped API server cause false test/typecheck failures.
 - [First-load latency budget](first-load-latency.md) — each published request costs 0.25–1.4 s and the proxy doesn't compress; avoid serial first-screen requests.
 - [UI language coverage](ui-language-policy.md) — all selectable languages get complete labels; separate Chinese scripts, Arabic RTL, no unused Vietnamese catalog.
+- [Trunk commit hooks](trunk-commit-hooks.md) — redirect captured-shell commit output when terminal detection fails; keep hooks enabled.

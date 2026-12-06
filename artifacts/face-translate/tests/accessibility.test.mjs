@@ -55,6 +55,13 @@ test('every selectable language has a complete catalog in its own language', () 
       assert.equal(typeof value, 'string', `${code}.${key}`);
       assert.ok(value.trim(), `${code}.${key} must not be empty`);
     }
+    for (const key of ['sent', 'connectionFailed', 'serverFailed']) {
+      assert.ok(labels[key], `${code}.${key}`);
+      if (!code.startsWith('EN'))
+        assert.notEqual(labels[key], english[key], `${code}.${key}`);
+    }
+    assert.equal('edit' in labels, false);
+    assert.equal('original' in labels, false);
     assert.equal(
       labelsLanguageTag(code).split('-')[0],
       code.split('-')[0].toLowerCase(),

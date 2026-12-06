@@ -23,7 +23,8 @@ test('built homepage contains Korean product explanation without JavaScript or A
   assert.match(html, /<html lang="ko">/);
   assert.match(html, /<h1[^>]*>\s*마주보기 번역/);
   assert.match(html, /180도/);
-  assert.match(html, /실시간 번역/);
+  assert.match(html, /다시 번역된 뜻을 확인/);
+  assert.doesNotMatch(html, /실시간/);
   assert.match(html, /승인한 메시지만/);
   assert.match(html, /<ol>[\s\S]*언어를\s+선택[\s\S]*<\/ol>/);
   assert.doesNotMatch(html, /built on Replit|Update this description/);
@@ -38,6 +39,7 @@ test('built homepage contains Korean product explanation without JavaScript or A
   );
   assert.equal(schema['@type'], 'WebApplication');
   assert.equal(schema.url, `${production}/`);
+  assert.match(schema.description, /다시 번역된 뜻을 확인/);
 });
 
 test('social tags point to a real branded 1200 × 630 raster image', async () => {

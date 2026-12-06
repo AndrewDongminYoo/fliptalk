@@ -285,7 +285,7 @@ export default function ConversationPage() {
       translatedText: string,
       input: 'voice' | 'typed',
     ) => {
-      if (!c) return;
+      if (!c) throw new Error('no_conversation');
       await add.mutateAsync({
         id: c.id,
         data: {
@@ -296,6 +296,7 @@ export default function ConversationPage() {
           targetLang: side === 'top' ? c.bottomLang : c.topLang,
         },
       });
+      if (!isCurrentIdentity()) throw new Error('identity_changed');
       trackEvent('message_approved', {
         side,
         input,
@@ -364,7 +365,7 @@ export default function ConversationPage() {
       }
       const sourceLang = side === 'top' ? target.topLang : target.bottomLang;
       const targetLang = side === 'top' ? target.bottomLang : target.topLang;
-      await add.mutateAsync({
+      const saved = await add.mutateAsync({
         id: target.id,
         data: {
           speaker: side,
@@ -377,6 +378,21 @@ export default function ConversationPage() {
       // A response that arrives after a sign-out/switch belongs to the
       // previous identity: do not touch the shared cache or active state.
       if (!isCurrentIdentity()) throw new Error('identity_changed');
+      // Keep the panels mounted across rollover, including their sender
+      // feedback and either speaker's in-progress draft.
+      qc.setQueryData<ConversationDetail>(
+        getGetConversationQueryKey(target.id),
+        (previous) => ({
+          ...target,
+          title: previous?.title ?? null,
+          createdAt: previous?.createdAt ?? saved.createdAt,
+          updatedAt: saved.createdAt,
+          messages: [
+            ...(previous?.messages ?? []).filter((m) => m.id !== saved.id),
+            saved,
+          ],
+        }),
+      );
       trackEvent('message_approved', {
         side,
         input,

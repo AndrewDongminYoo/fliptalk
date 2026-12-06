@@ -19,6 +19,7 @@ process.env['TRANSLATE_DAILY_CHAR_CAP'] = '15000';
 type DeepLCall = { text: string; source_lang: string; target_lang: string };
 const deeplCalls: DeepLCall[] = [];
 const realFetch = globalThis.fetch;
+let providerFailure: number | 'transport' | 'malformed' | 'empty' | null = null;
 
 globalThis.fetch = (async (
   input: Parameters<typeof fetch>[0],
@@ -39,6 +40,14 @@ globalThis.fetch = (async (
     source_lang: body.source_lang,
     target_lang: body.target_lang,
   });
+  if (providerFailure === 'transport')
+    throw new TypeError('provider private details');
+  if (providerFailure === 'malformed') return new Response('not json');
+  if (providerFailure === 'empty') return Response.json({});
+  if (typeof providerFailure === 'number')
+    return new Response('provider private details', {
+      status: providerFailure,
+    });
   return new Response(
     JSON.stringify({
       translations: [
@@ -72,6 +81,7 @@ after(async () => {
 
 beforeEach(() => {
   deeplCalls.length = 0;
+  providerFailure = null;
 });
 
 function check(text: string, sourceLang = 'KO', targetLang = 'EN-US') {
@@ -113,6 +123,26 @@ describe('POST /api/translate/check', () => {
       process.env['DEEPL_API_KEY'] = saved;
     }
   });
+
+  for (const failure of [
+    'transport',
+    'malformed',
+    'empty',
+    403,
+    429,
+    456,
+    500,
+  ] as const) {
+    test(`provider failure ${failure} returns a safe, consistent 502`, async () => {
+      providerFailure = failure;
+      const res = await check('hello');
+      assert.equal(res.status, 502);
+      assert.deepEqual(await res.json(), {
+        error: 'Translation provider request failed',
+      });
+      assert.equal(deeplCalls.length, 1);
+    });
+  }
 
   test('charges both legs against the character quota', async () => {
     // The first test used a few characters; one 5000-character check

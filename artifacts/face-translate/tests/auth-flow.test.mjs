@@ -202,11 +202,13 @@ function createServer() {
         const mine = () => [...convs.values()].filter((c) => c.owner === owner);
         if (path === '/api/conversations' && method === 'GET')
           return json(
-            mine().map((c) => ({
-              ...c.conv,
-              messageCount: c.messages.length,
-              lastMessage: c.messages.at(-1) ?? null,
-            })),
+            mine()
+              .filter((c) => c.messages.length > 0)
+              .map((c) => ({
+                ...c.conv,
+                messageCount: c.messages.length,
+                lastMessage: c.messages.at(-1) ?? null,
+              })),
           );
         if (path === '/api/conversations' && method === 'POST') {
           const id = this.add(owner, null);
@@ -214,8 +216,12 @@ function createServer() {
         }
         if (path === '/api/conversations/stats')
           return json({
-            totalConversations: mine().length,
-            totalMessages: 0,
+            totalConversations: mine().filter((c) => c.messages.length > 0)
+              .length,
+            totalMessages: mine().reduce(
+              (total, c) => total + c.messages.length,
+              0,
+            ),
             topLanguagePairs: [],
           });
         const m = path.match(/^\/api\/conversations\/(\d+)$/);
@@ -486,10 +492,8 @@ test('signing out clears account screens, cached history, drafts and remembered 
     await page.getByTestId('button-menu').click();
     await page.getByTestId('link-history').click();
     await page.getByTestId('text-history-owner').waitFor();
-    await page
-      .getByTestId(/^card-conversation-/)
-      .first()
-      .waitFor();
+    await page.getByText('아직 마주 앉은 기록이 없어요').waitFor();
+    assert.equal(await page.getByTestId(/^card-conversation-/).count(), 0);
     assert.equal(await page.getByText('계정 전용 비밀 대화').count(), 0);
     assert.match(
       await page.getByTestId('text-history-owner').innerText(),

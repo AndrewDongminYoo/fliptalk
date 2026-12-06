@@ -62,6 +62,14 @@ const ownedBy = (owner: Owner) =>
 const owned = (owner: Owner, id: number) =>
   and(eq(conversationsTable.id, id), ownedBy(owner));
 
+// Empty active conversations remain addressable, but are not history.
+const hasMessages = exists(
+  db
+    .select({ one: sql`1` })
+    .from(messagesTable)
+    .where(eq(messagesTable.conversationId, conversationsTable.id)),
+);
+
 /**
  * A conversation with its approved messages in chronological order, or null
  * when `owner` does not own it. Also used by the session lookup, which returns
@@ -156,7 +164,7 @@ router.get('/conversations', async (req, res): Promise<void> => {
   const { cursor } = parsedCursor;
   const pattern = parsedSearch.q ? containsPattern(parsedSearch.q) : null;
   const owner = getOwner(req);
-  const filters: (SQL | undefined)[] = [ownedBy(owner)];
+  const filters: (SQL | undefined)[] = [ownedBy(owner), hasMessages];
   if (cursor)
     filters.push(
       sql`(${updatedAtMs}, ${conversationsTable.id}) < (${cursor.updatedAt.toISOString()}::timestamptz, ${cursor.id})`,
@@ -279,7 +287,7 @@ router.get('/conversations/stats', async (req, res): Promise<void> => {
   const [convCount] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(conversationsTable)
-    .where(ownedBy(owner));
+    .where(and(ownedBy(owner), hasMessages));
   const [msgCount] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(messagesTable)
@@ -295,7 +303,7 @@ router.get('/conversations/stats', async (req, res): Promise<void> => {
       count: sql<number>`count(*)::int`,
     })
     .from(conversationsTable)
-    .where(ownedBy(owner))
+    .where(and(ownedBy(owner), hasMessages))
     .groupBy(conversationsTable.topLang, conversationsTable.bottomLang)
     .orderBy(desc(sql`count(*)`))
     .limit(5);

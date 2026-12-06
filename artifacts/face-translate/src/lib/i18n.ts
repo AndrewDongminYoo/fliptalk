@@ -4,7 +4,6 @@ export type Labels = {
   speak: string;
   stop: string;
   approve: string;
-  edit: string;
   clear: string;
   waiting: string;
   placeholder: string;
@@ -16,7 +15,8 @@ export type Labels = {
   understood: string;
   micTakenOver: string;
   noSpeech: string;
-  original: string;
+  sent: string;
+  connectionFailed: string;
   conversationFull: string;
   startNewAndSend: string;
   micBlocked: string;
@@ -33,7 +33,6 @@ const MAP: Record<string, Labels> = {
     speak: '말하기',
     stop: '멈춤',
     approve: '보내기',
-    edit: '수정',
     clear: '지우기',
     waiting: '상대방이 말하면 여기에 번역되어 나타납니다',
     placeholder: '하고 싶은 말을 입력하거나 말해 보세요',
@@ -45,7 +44,9 @@ const MAP: Record<string, Labels> = {
     understood: '번역기가 이해한 뜻',
     micTakenOver: '상대방이 말하기를 시작해서 마이크가 꺼졌어요',
     noSpeech: '이 브라우저는 음성 인식을 지원하지 않아요. 직접 입력해 주세요.',
-    original: '원문',
+    sent: '보냈어요',
+    connectionFailed:
+      '번역 서비스에 연결하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.',
     conversationFull:
       '이 대화는 메시지가 500개로 가득 찼어요. 새 대화에서 이어서 보낼 수 있어요.',
     startNewAndSend: '새 대화로 보내기',
@@ -55,7 +56,7 @@ const MAP: Record<string, Labels> = {
       '음성 입력에 문제가 생겼어요. 다시 시도하거나 직접 입력해 주세요.',
     keyMissing: '번역 키가 아직 연결되지 않았어요',
     saveFailed: '저장하지 못했어요',
-    serverFailed: '번역 서버가 응답하지 않아요',
+    serverFailed: '번역 서비스에 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.',
     rateLimited: '요청이 너무 많아요. 1분쯤 기다린 뒤 다시 확인해 주세요.',
     retry: '다시 시도',
   },
@@ -63,7 +64,6 @@ const MAP: Record<string, Labels> = {
     speak: 'Speak',
     stop: 'Stop',
     approve: 'Send',
-    edit: 'Edit',
     clear: 'Clear',
     waiting: 'When they speak, their words appear here in your language',
     placeholder: 'Type or speak what you want to say',
@@ -77,7 +77,9 @@ const MAP: Record<string, Labels> = {
       'The microphone stopped because the other person started speaking',
     noSpeech:
       "Voice input isn't supported in this browser. Please type instead.",
-    original: 'Original',
+    sent: 'Message sent',
+    connectionFailed:
+      "Couldn't reach the translation service. Check the connection and try again.",
     conversationFull:
       'This conversation is full (500 messages). Continue in a new one to send this.',
     startNewAndSend: 'Send in new conversation',
@@ -86,7 +88,8 @@ const MAP: Record<string, Labels> = {
     micFailed: 'Voice input ran into a problem. Try again, or type instead.',
     keyMissing: "The translation key isn't connected yet",
     saveFailed: "Couldn't save the message",
-    serverFailed: "The translation server isn't responding",
+    serverFailed:
+      'The translation service had a problem. Please try again shortly.',
     rateLimited:
       'Too many requests. Please wait about a minute, then check again.',
     retry: 'Try again',
@@ -95,7 +98,6 @@ const MAP: Record<string, Labels> = {
     speak: '話す',
     stop: '停止',
     approve: '送る',
-    edit: '編集',
     clear: '消す',
     waiting: '相手が話すと、ここに翻訳が表示されます',
     placeholder: '伝えたいことを入力するか話してください',
@@ -107,7 +109,9 @@ const MAP: Record<string, Labels> = {
     understood: '翻訳機が理解した意味',
     micTakenOver: '相手が話し始めたため、マイクが止まりました',
     noSpeech: 'このブラウザは音声入力に対応していません。入力してください。',
-    original: '原文',
+    sent: '送信しました',
+    connectionFailed:
+      '翻訳サービスに接続できませんでした。接続を確認して再試行してください。',
     conversationFull:
       'この会話はメッセージが500件に達しました。新しい会話で送信できます。',
     startNewAndSend: '新しい会話で送る',
@@ -117,7 +121,8 @@ const MAP: Record<string, Labels> = {
       '音声入力で問題が発生しました。もう一度試すか、入力してください。',
     keyMissing: '翻訳キーがまだ接続されていません',
     saveFailed: '保存できませんでした',
-    serverFailed: '翻訳サーバーが応答しません',
+    serverFailed:
+      '翻訳サービスで問題が発生しました。少し待って再試行してください。',
     rateLimited:
       'リクエストが多すぎます。1分ほど待ってから、もう一度確認してください。',
     retry: '再試行',
@@ -126,7 +131,6 @@ const MAP: Record<string, Labels> = {
     speak: '说话',
     stop: '停止',
     approve: '发送',
-    edit: '编辑',
     clear: '清除',
     waiting: '对方说话后，翻译会显示在这里',
     placeholder: '输入或说出你想说的话',
@@ -138,14 +142,15 @@ const MAP: Record<string, Labels> = {
     understood: '翻译器理解的意思',
     micTakenOver: '对方开始说话，麦克风已关闭',
     noSpeech: '此浏览器不支持语音输入，请直接输入。',
-    original: '原文',
+    sent: '已发送',
+    connectionFailed: '无法连接翻译服务。请检查连接后重试。',
     conversationFull: '此对话已满（500 条消息）。可在新对话中继续发送。',
     startNewAndSend: '在新对话中发送',
     micBlocked: '麦克风已被阻止。请在浏览器设置中允许，或直接输入。',
     micFailed: '语音输入出现问题。请重试，或直接输入。',
     keyMissing: '翻译密钥尚未连接',
     saveFailed: '无法保存',
-    serverFailed: '翻译服务器没有响应',
+    serverFailed: '翻译服务出现问题。请稍后重试。',
     rateLimited: '请求过多。请等待约一分钟后再检查。',
     retry: '重试',
   },
@@ -153,7 +158,6 @@ const MAP: Record<string, Labels> = {
     speak: 'Hablar',
     stop: 'Parar',
     approve: 'Enviar',
-    edit: 'Editar',
     clear: 'Borrar',
     waiting: 'Cuando hablen, sus palabras aparecerán aquí',
     placeholder: 'Escribe o di lo que quieres decir',
@@ -166,7 +170,9 @@ const MAP: Record<string, Labels> = {
     micTakenOver:
       'El micrófono se detuvo porque la otra persona empezó a hablar',
     noSpeech: 'Este navegador no admite voz. Escribe, por favor.',
-    original: 'Original',
+    sent: 'Mensaje enviado',
+    connectionFailed:
+      'No se pudo conectar con el servicio de traducción. Comprueba la conexión y reintenta.',
     conversationFull:
       'Esta conversación está llena (500 mensajes). Continúa en una nueva para enviarlo.',
     startNewAndSend: 'Enviar en nueva conversación',
@@ -176,7 +182,8 @@ const MAP: Record<string, Labels> = {
       'Hubo un problema con la entrada de voz. Inténtalo de nuevo o escribe.',
     keyMissing: 'La clave de traducción aún no está conectada',
     saveFailed: 'No se pudo guardar',
-    serverFailed: 'El servidor de traducción no responde',
+    serverFailed:
+      'Hubo un problema con el servicio de traducción. Reintenta en unos instantes.',
     rateLimited: 'Demasiadas solicitudes. Espera un minuto y vuelve a revisar.',
     retry: 'Reintentar',
   },
@@ -184,7 +191,6 @@ const MAP: Record<string, Labels> = {
     speak: 'Parler',
     stop: 'Arrêter',
     approve: 'Envoyer',
-    edit: 'Modifier',
     clear: 'Effacer',
     waiting: "Quand l'autre parle, ses mots apparaissent ici",
     placeholder: 'Écrivez ou dites ce que vous voulez dire',
@@ -198,7 +204,9 @@ const MAP: Record<string, Labels> = {
       "Le micro s'est arrêté, car l'autre personne a commencé à parler",
     noSpeech:
       "La voix n'est pas prise en charge ici. Écrivez, s'il vous plaît.",
-    original: 'Original',
+    sent: 'Message envoyé',
+    connectionFailed:
+      'Connexion au service de traduction impossible. Vérifiez la connexion et réessayez.',
     conversationFull:
       "Cette conversation est pleine (500 messages). Continuez dans une nouvelle pour l'envoyer.",
     startNewAndSend: 'Envoyer dans une nouvelle',
@@ -208,7 +216,8 @@ const MAP: Record<string, Labels> = {
       'La saisie vocale a rencontré un problème. Réessayez, ou écrivez plutôt.',
     keyMissing: "La clé de traduction n'est pas encore connectée",
     saveFailed: "Impossible d'enregistrer",
-    serverFailed: 'Le serveur de traduction ne répond pas',
+    serverFailed:
+      'Le service de traduction a rencontré un problème. Réessayez dans un instant.',
     rateLimited:
       'Trop de demandes. Patientez environ une minute, puis vérifiez à nouveau.',
     retry: 'Réessayer',
@@ -217,7 +226,6 @@ const MAP: Record<string, Labels> = {
     speak: 'Sprechen',
     stop: 'Stopp',
     approve: 'Senden',
-    edit: 'Bearbeiten',
     clear: 'Löschen',
     waiting: 'Wenn Ihr Gegenüber spricht, erscheint es hier',
     placeholder: 'Tippen oder sprechen Sie',
@@ -230,7 +238,9 @@ const MAP: Record<string, Labels> = {
     micTakenOver:
       'Das Mikrofon wurde gestoppt, weil Ihr Gegenüber zu sprechen begann',
     noSpeech: 'Spracheingabe wird nicht unterstützt. Bitte tippen.',
-    original: 'Original',
+    sent: 'Nachricht gesendet',
+    connectionFailed:
+      'Der Übersetzungsdienst ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.',
     conversationFull:
       'Dieses Gespräch ist voll (500 Nachrichten). Senden Sie es in einem neuen Gespräch.',
     startNewAndSend: 'In neuem Gespräch senden',
@@ -240,7 +250,8 @@ const MAP: Record<string, Labels> = {
       'Bei der Spracheingabe ist ein Fehler aufgetreten. Versuchen Sie es erneut oder tippen Sie.',
     keyMissing: 'Der Übersetzungsschlüssel ist noch nicht verbunden',
     saveFailed: 'Speichern fehlgeschlagen',
-    serverFailed: 'Der Übersetzungsserver antwortet nicht',
+    serverFailed:
+      'Beim Übersetzungsdienst ist ein Problem aufgetreten. Versuchen Sie es gleich erneut.',
     rateLimited:
       'Zu viele Anfragen. Bitte etwa eine Minute warten und erneut prüfen.',
     retry: 'Erneut versuchen',

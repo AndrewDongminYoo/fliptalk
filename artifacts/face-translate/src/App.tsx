@@ -71,6 +71,11 @@ const PRIVATE_META = {
   },
 };
 
+const HOME_TITLE = '마주보기 번역 | 뜻을 확인하고 보내는 대면 번역';
+const HOME_DESCRIPTION =
+  '스마트폰이나 태블릿 한 대로 마주 앉아 대화하세요. 문장을 입력하거나 말한 뒤 내 언어로 다시 번역된 뜻을 확인하고, 보내기를 누른 메시지만 상대방 화면과 대화 기록에 전달합니다.';
+const HOME_URL = 'https://flip-talk.donminzzi.kr/';
+
 function Router() {
   const [location] = useLocation();
   useEffect(() => {
@@ -83,7 +88,7 @@ function Router() {
         ? PRIVATE_META.account
         : null;
     document.title = isHome
-      ? '마주보기 번역 | 한 기기로 나누는 대면 실시간 번역'
+      ? HOME_TITLE
       : (privateMeta?.title ?? '페이지를 찾을 수 없습니다 | 마주보기 번역');
     document
       .querySelector('meta[name="robots"]')
@@ -93,9 +98,58 @@ function Router() {
       ?.setAttribute(
         'content',
         isHome
-          ? '스마트폰이나 태블릿 한 대로 마주 앉아 대화하세요. 마주보기 번역은 위아래로 나뉜 화면에서 입력한 문장을 실시간으로 번역하고, 말하는 사람이 확인한 메시지만 상대방과 대화 기록에 전달합니다.'
+          ? HOME_DESCRIPTION
           : (privateMeta?.description ?? '요청한 페이지를 찾을 수 없습니다.'),
       );
+    // Private server-rendered routes omit social/schema tags entirely.
+    // Recreate them on return home, and remove them on private navigation.
+    document
+      .querySelectorAll(
+        'meta[property^="og:"], meta[name^="twitter:"], script[type="application/ld+json"]',
+      )
+      .forEach((el) => el.remove());
+    if (isHome) {
+      const social = {
+        'og:title': HOME_TITLE,
+        'og:description': HOME_DESCRIPTION,
+        'og:type': 'website',
+        'og:site_name': '마주보기 번역',
+        'og:locale': 'ko_KR',
+        'og:url': HOME_URL,
+        'og:image': `${HOME_URL}share-card.png`,
+        'og:image:type': 'image/png',
+        'og:image:width': '1200',
+        'og:image:height': '630',
+        'og:image:alt':
+          '마주보기 번역 — 한 기기의 위아래 화면으로 한국어와 영어를 나누는 대면 번역',
+        'twitter:card': 'summary_large_image',
+        'twitter:title': HOME_TITLE,
+        'twitter:description': HOME_DESCRIPTION,
+        'twitter:image': `${HOME_URL}share-card.png`,
+        'twitter:image:alt':
+          '마주보기 번역 — 한 기기의 위아래 화면으로 한국어와 영어를 나누는 대면 번역',
+      };
+      for (const [key, content] of Object.entries(social)) {
+        const meta = document.createElement('meta');
+        meta.setAttribute(key.startsWith('og:') ? 'property' : 'name', key);
+        meta.content = content;
+        document.head.append(meta);
+      }
+      const schema = document.createElement('script');
+      schema.type = 'application/ld+json';
+      schema.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: '마주보기 번역',
+        url: HOME_URL,
+        description:
+          '한 기기의 위아래 분할 화면에서 내 언어로 다시 번역된 뜻을 확인한 뒤 보내기를 눌러 전달하는 대면 번역 서비스',
+        inLanguage: 'ko',
+        applicationCategory: 'CommunicationApplication',
+        operatingSystem: 'Web',
+      });
+      document.head.append(schema);
+    }
     const guide = document.getElementById('public-product');
     if (guide) guide.hidden = !isHome;
     let canonical = document.querySelector<HTMLLinkElement>(

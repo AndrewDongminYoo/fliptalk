@@ -6,7 +6,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: '說話',
     stop: '停止',
     approve: '傳送',
-    edit: '編輯',
     clear: '清除',
     waiting: '對方說話後，這裡會顯示翻譯',
     placeholder: '輸入或說出你想說的話',
@@ -18,14 +17,15 @@ export const additionalLabels: Record<string, Labels> = {
     understood: '翻譯器理解的意思',
     micTakenOver: '對方開始說話，麥克風已關閉',
     noSpeech: '此瀏覽器不支援語音輸入，請直接輸入。',
-    original: '原文',
+    sent: '已傳送',
+    connectionFailed: '無法連線至翻譯服務。請檢查連線後再試一次。',
     conversationFull: '此對話已滿（500 則訊息）。可以在新對話中繼續傳送。',
     startNewAndSend: '在新對話中傳送',
     micBlocked: '麥克風已遭封鎖。請在瀏覽器設定中允許使用，或直接輸入。',
     micFailed: '語音輸入發生問題。請重試，或直接輸入。',
     keyMissing: '尚未連接翻譯金鑰',
     saveFailed: '無法儲存訊息',
-    serverFailed: '翻譯伺服器沒有回應',
+    serverFailed: '翻譯服務發生問題。請稍後再試。',
     rateLimited: '請求過多。請等待約一分鐘後再確認。',
     retry: '重試',
   },
@@ -33,7 +33,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Parla',
     stop: 'Ferma',
     approve: 'Invia',
-    edit: 'Modifica',
     clear: 'Cancella',
     waiting: "Quando l'altra persona parla, qui appare la traduzione",
     placeholder: 'Scrivi o di’ quello che vuoi dire',
@@ -46,7 +45,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver:
       "Il microfono si è spento perché l'altra persona ha iniziato a parlare",
     noSpeech: 'Questo browser non supporta la voce. Usa la tastiera.',
-    original: 'Originale',
+    sent: 'Messaggio inviato',
+    connectionFailed:
+      'Impossibile raggiungere il servizio di traduzione. Controlla la connessione e riprova.',
     conversationFull:
       'Questa conversazione è piena (500 messaggi). Continua in una nuova per inviare il messaggio.',
     startNewAndSend: 'Invia in una nuova conversazione',
@@ -56,7 +57,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Si è verificato un problema con la voce. Riprova o usa la tastiera.',
     keyMissing: 'La chiave di traduzione non è ancora collegata',
     saveFailed: 'Impossibile salvare il messaggio',
-    serverFailed: 'Il server di traduzione non risponde',
+    serverFailed:
+      'Il servizio di traduzione ha riscontrato un problema. Riprova tra poco.',
     rateLimited:
       'Troppe richieste. Attendi circa un minuto e verifica di nuovo.',
     retry: 'Riprova',
@@ -65,7 +67,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Falar',
     stop: 'Parar',
     approve: 'Enviar',
-    edit: 'Editar',
     clear: 'Limpar',
     waiting: 'Quando a outra pessoa falar, a tradução aparecerá aqui',
     placeholder: 'Digite ou fale o que deseja dizer',
@@ -78,7 +79,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver:
       'O microfone foi desligado porque a outra pessoa começou a falar',
     noSpeech: 'Este navegador não oferece entrada por voz. Use o teclado.',
-    original: 'Original',
+    sent: 'Mensagem enviada',
+    connectionFailed:
+      'Não foi possível acessar o serviço de tradução. Confira a conexão e tente novamente.',
     conversationFull:
       'Esta conversa está cheia (500 mensagens). Continue em uma nova para enviar a mensagem.',
     startNewAndSend: 'Enviar em nova conversa',
@@ -88,7 +91,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Houve um problema com a entrada por voz. Tente novamente ou use o teclado.',
     keyMissing: 'A chave de tradução ainda não está conectada',
     saveFailed: 'Não foi possível salvar a mensagem',
-    serverFailed: 'O servidor de tradução não responde',
+    serverFailed:
+      'O serviço de tradução teve um problema. Tente novamente em instantes.',
     rateLimited:
       'Muitas solicitações. Aguarde cerca de um minuto e verifique novamente.',
     retry: 'Tentar novamente',
@@ -97,7 +101,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Falar',
     stop: 'Parar',
     approve: 'Enviar',
-    edit: 'Editar',
     clear: 'Limpar',
     waiting: 'Quando a outra pessoa falar, a tradução aparece aqui',
     placeholder: 'Escreva ou diga o que pretende dizer',
@@ -110,7 +113,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver:
       'O microfone foi desligado porque a outra pessoa começou a falar',
     noSpeech: 'Este navegador não suporta a introdução por voz. Use o teclado.',
-    original: 'Original',
+    sent: 'Mensagem enviada',
+    connectionFailed:
+      'Não foi possível aceder ao serviço de tradução. Verifique a ligação e tente novamente.',
     conversationFull:
       'Esta conversa está cheia (500 mensagens). Continue numa nova para enviar a mensagem.',
     startNewAndSend: 'Enviar numa nova conversa',
@@ -120,7 +125,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Ocorreu um problema com a introdução por voz. Tente novamente ou use o teclado.',
     keyMissing: 'A chave de tradução ainda não está ligada',
     saveFailed: 'Não foi possível guardar a mensagem',
-    serverFailed: 'O servidor de tradução não responde',
+    serverFailed:
+      'O serviço de tradução teve um problema. Tente novamente dentro de instantes.',
     rateLimited:
       'Demasiados pedidos. Aguarde cerca de um minuto e verifique novamente.',
     retry: 'Tentar novamente',
@@ -129,7 +135,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Говорить',
     stop: 'Стоп',
     approve: 'Отправить',
-    edit: 'Изменить',
     clear: 'Очистить',
     waiting: 'Когда собеседник заговорит, здесь появится перевод',
     placeholder: 'Напишите или произнесите то, что хотите сказать',
@@ -141,7 +146,9 @@ export const additionalLabels: Record<string, Labels> = {
     understood: 'Как переводчик понял ваши слова',
     micTakenOver: 'Микрофон выключен, потому что собеседник начал говорить',
     noSpeech: 'Этот браузер не поддерживает голосовой ввод. Введите текст.',
-    original: 'Оригинал',
+    sent: 'Сообщение отправлено',
+    connectionFailed:
+      'Не удалось связаться со службой перевода. Проверьте соединение и повторите попытку.',
     conversationFull:
       'В этом разговоре уже 500 сообщений. Продолжите в новом, чтобы отправить сообщение.',
     startNewAndSend: 'Отправить в новом разговоре',
@@ -150,7 +157,8 @@ export const additionalLabels: Record<string, Labels> = {
     micFailed: 'Ошибка голосового ввода. Попробуйте снова или введите текст.',
     keyMissing: 'Ключ перевода ещё не подключён',
     saveFailed: 'Не удалось сохранить сообщение',
-    serverFailed: 'Сервер перевода не отвечает',
+    serverFailed:
+      'В службе перевода произошла ошибка. Повторите попытку чуть позже.',
     rateLimited:
       'Слишком много запросов. Подождите около минуты и проверьте снова.',
     retry: 'Повторить',
@@ -159,7 +167,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Bicara',
     stop: 'Berhenti',
     approve: 'Kirim',
-    edit: 'Edit',
     clear: 'Hapus',
     waiting: 'Saat lawan bicara berbicara, terjemahannya muncul di sini',
     placeholder: 'Ketik atau ucapkan yang ingin Anda sampaikan',
@@ -171,7 +178,9 @@ export const additionalLabels: Record<string, Labels> = {
     understood: 'Yang dipahami penerjemah',
     micTakenOver: 'Mikrofon dimatikan karena lawan bicara mulai berbicara',
     noSpeech: 'Peramban ini tidak mendukung input suara. Silakan ketik.',
-    original: 'Teks asli',
+    sent: 'Pesan terkirim',
+    connectionFailed:
+      'Tidak dapat menghubungi layanan terjemahan. Periksa koneksi lalu coba lagi.',
     conversationFull:
       'Percakapan ini penuh (500 pesan). Lanjutkan di percakapan baru untuk mengirim pesan.',
     startNewAndSend: 'Kirim di percakapan baru',
@@ -180,7 +189,8 @@ export const additionalLabels: Record<string, Labels> = {
     micFailed: 'Terjadi masalah pada input suara. Coba lagi atau ketik.',
     keyMissing: 'Kunci terjemahan belum terhubung',
     saveFailed: 'Pesan tidak dapat disimpan',
-    serverFailed: 'Server terjemahan tidak merespons',
+    serverFailed:
+      'Layanan terjemahan mengalami masalah. Coba lagi sebentar lagi.',
     rateLimited:
       'Terlalu banyak permintaan. Tunggu sekitar satu menit, lalu periksa lagi.',
     retry: 'Coba lagi',
@@ -189,7 +199,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Konuş',
     stop: 'Durdur',
     approve: 'Gönder',
-    edit: 'Düzenle',
     clear: 'Temizle',
     waiting: 'Karşınızdaki kişi konuştuğunda çeviri burada görünür',
     placeholder: 'Söylemek istediğinizi yazın veya söyleyin',
@@ -202,7 +211,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver:
       'Karşınızdaki kişi konuşmaya başladığı için mikrofon kapatıldı',
     noSpeech: 'Bu tarayıcı sesli girişi desteklemiyor. Lütfen yazın.',
-    original: 'Özgün metin',
+    sent: 'Mesaj gönderildi',
+    connectionFailed:
+      'Çeviri hizmetine ulaşılamadı. Bağlantıyı kontrol edip tekrar deneyin.',
     conversationFull:
       'Bu konuşma doldu (500 mesaj). Mesajı göndermek için yeni bir konuşmada devam edin.',
     startNewAndSend: 'Yeni konuşmada gönder',
@@ -211,7 +222,8 @@ export const additionalLabels: Record<string, Labels> = {
     micFailed: 'Sesli girişte bir sorun oluştu. Tekrar deneyin veya yazın.',
     keyMissing: 'Çeviri anahtarı henüz bağlanmadı',
     saveFailed: 'Mesaj kaydedilemedi',
-    serverFailed: 'Çeviri sunucusu yanıt vermiyor',
+    serverFailed:
+      'Çeviri hizmetinde bir sorun oluştu. Biraz sonra tekrar deneyin.',
     rateLimited:
       'Çok fazla istek gönderildi. Yaklaşık bir dakika bekleyip tekrar kontrol edin.',
     retry: 'Tekrar dene',
@@ -220,7 +232,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Spreken',
     stop: 'Stoppen',
     approve: 'Versturen',
-    edit: 'Bewerken',
     clear: 'Wissen',
     waiting: 'Als de ander spreekt, verschijnt de vertaling hier',
     placeholder: 'Typ of zeg wat u wilt zeggen',
@@ -232,7 +243,9 @@ export const additionalLabels: Record<string, Labels> = {
     understood: 'Wat de vertaler heeft begrepen',
     micTakenOver: 'De microfoon is uitgezet omdat de ander begon te spreken',
     noSpeech: 'Deze browser ondersteunt geen spraakinvoer. Typ uw bericht.',
-    original: 'Origineel',
+    sent: 'Bericht verzonden',
+    connectionFailed:
+      'De vertaaldienst is niet bereikbaar. Controleer de verbinding en probeer het opnieuw.',
     conversationFull:
       'Dit gesprek is vol (500 berichten). Ga verder in een nieuw gesprek om dit te versturen.',
     startNewAndSend: 'In nieuw gesprek versturen',
@@ -242,7 +255,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Er is een probleem met de spraakinvoer. Probeer het opnieuw of typ uw bericht.',
     keyMissing: 'De vertaalsleutel is nog niet gekoppeld',
     saveFailed: 'Het bericht kon niet worden opgeslagen',
-    serverFailed: 'De vertaalserver reageert niet',
+    serverFailed:
+      'Er is een probleem met de vertaaldienst. Probeer het zo nog eens.',
     rateLimited:
       'Te veel verzoeken. Wacht ongeveer een minuut en controleer opnieuw.',
     retry: 'Opnieuw proberen',
@@ -251,7 +265,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Mów',
     stop: 'Zatrzymaj',
     approve: 'Wyślij',
-    edit: 'Edytuj',
     clear: 'Wyczyść',
     waiting: 'Gdy rozmówca zacznie mówić, tutaj pojawi się tłumaczenie',
     placeholder: 'Wpisz lub powiedz, co chcesz przekazać',
@@ -264,7 +277,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver: 'Mikrofon został wyłączony, ponieważ rozmówca zaczął mówić',
     noSpeech:
       'Ta przeglądarka nie obsługuje wprowadzania głosowego. Wpisz tekst.',
-    original: 'Oryginał',
+    sent: 'Wiadomość wysłana',
+    connectionFailed:
+      'Nie można połączyć się z usługą tłumaczenia. Sprawdź połączenie i spróbuj ponownie.',
     conversationFull:
       'Ta rozmowa jest pełna (500 wiadomości). Kontynuuj w nowej, aby wysłać wiadomość.',
     startNewAndSend: 'Wyślij w nowej rozmowie',
@@ -274,7 +289,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Wystąpił problem z wprowadzaniem głosowym. Spróbuj ponownie lub wpisz tekst.',
     keyMissing: 'Klucz tłumaczenia nie został jeszcze połączony',
     saveFailed: 'Nie udało się zapisać wiadomości',
-    serverFailed: 'Serwer tłumaczeń nie odpowiada',
+    serverFailed:
+      'W usłudze tłumaczenia wystąpił problem. Spróbuj ponownie za chwilę.',
     rateLimited: 'Zbyt wiele żądań. Poczekaj około minuty i sprawdź ponownie.',
     retry: 'Spróbuj ponownie',
   },
@@ -282,7 +298,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Говорити',
     stop: 'Зупинити',
     approve: 'Надіслати',
-    edit: 'Редагувати',
     clear: 'Очистити',
     waiting: 'Коли співрозмовник заговорить, тут з’явиться переклад',
     placeholder: 'Напишіть або скажіть те, що хочете передати',
@@ -294,7 +309,9 @@ export const additionalLabels: Record<string, Labels> = {
     understood: 'Як перекладач зрозумів ваші слова',
     micTakenOver: 'Мікрофон вимкнено, тому що співрозмовник почав говорити',
     noSpeech: 'Цей браузер не підтримує голосове введення. Введіть текст.',
-    original: 'Оригінал',
+    sent: 'Повідомлення надіслано',
+    connectionFailed:
+      'Не вдалося з’єднатися зі службою перекладу. Перевірте з’єднання та спробуйте ще раз.',
     conversationFull:
       'Ця розмова заповнена (500 повідомлень). Продовжте в новій, щоб надіслати повідомлення.',
     startNewAndSend: 'Надіслати в новій розмові',
@@ -304,7 +321,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Сталася помилка голосового введення. Спробуйте ще раз або введіть текст.',
     keyMissing: 'Ключ перекладу ще не підключено',
     saveFailed: 'Не вдалося зберегти повідомлення',
-    serverFailed: 'Сервер перекладу не відповідає',
+    serverFailed:
+      'У службі перекладу сталася помилка. Спробуйте ще раз трохи пізніше.',
     rateLimited:
       'Забагато запитів. Зачекайте близько хвилини й перевірте ще раз.',
     retry: 'Спробувати ще раз',
@@ -313,7 +331,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'تحدث',
     stop: 'إيقاف',
     approve: 'إرسال',
-    edit: 'تعديل',
     clear: 'مسح',
     waiting: 'عندما يتحدث الطرف الآخر، تظهر الترجمة هنا بلغتك',
     placeholder: 'اكتب أو قل ما تريد قوله',
@@ -325,7 +342,9 @@ export const additionalLabels: Record<string, Labels> = {
     understood: 'ما فهمه المترجم',
     micTakenOver: 'تم إيقاف الميكروفون لأن الطرف الآخر بدأ يتحدث',
     noSpeech: 'هذا المتصفح لا يدعم الإدخال الصوتي. يرجى الكتابة.',
-    original: 'النص الأصلي',
+    sent: 'تم إرسال الرسالة',
+    connectionFailed:
+      'تعذر الاتصال بخدمة الترجمة. تحقق من الاتصال وحاول مجددًا.',
     conversationFull:
       'هذه المحادثة ممتلئة (500 رسالة). تابع في محادثة جديدة لإرسال الرسالة.',
     startNewAndSend: 'إرسال في محادثة جديدة',
@@ -334,7 +353,7 @@ export const additionalLabels: Record<string, Labels> = {
     micFailed: 'حدثت مشكلة في الإدخال الصوتي. حاول مجددًا أو اكتب رسالتك.',
     keyMissing: 'لم يتم توصيل مفتاح الترجمة بعد',
     saveFailed: 'تعذر حفظ الرسالة',
-    serverFailed: 'خادم الترجمة لا يستجيب',
+    serverFailed: 'حدثت مشكلة في خدمة الترجمة. حاول مجددًا بعد قليل.',
     rateLimited: 'طلبات كثيرة جدًا. انتظر نحو دقيقة ثم تحقق مجددًا.',
     retry: 'حاول مجددًا',
   },
@@ -342,7 +361,6 @@ export const additionalLabels: Record<string, Labels> = {
     speak: 'Tala',
     stop: 'Stoppa',
     approve: 'Skicka',
-    edit: 'Redigera',
     clear: 'Rensa',
     waiting: 'När den andra personen talar visas översättningen här',
     placeholder: 'Skriv eller säg det du vill säga',
@@ -355,7 +373,9 @@ export const additionalLabels: Record<string, Labels> = {
     micTakenOver:
       'Mikrofonen stängdes av eftersom den andra personen började tala',
     noSpeech: 'Den här webbläsaren stöder inte röstinmatning. Skriv i stället.',
-    original: 'Original',
+    sent: 'Meddelandet har skickats',
+    connectionFailed:
+      'Det gick inte att nå översättningstjänsten. Kontrollera anslutningen och försök igen.',
     conversationFull:
       'Den här konversationen är full (500 meddelanden). Fortsätt i en ny för att skicka meddelandet.',
     startNewAndSend: 'Skicka i ny konversation',
@@ -365,7 +385,8 @@ export const additionalLabels: Record<string, Labels> = {
       'Ett problem uppstod med röstinmatningen. Försök igen eller skriv i stället.',
     keyMissing: 'Översättningsnyckeln är inte ansluten ännu',
     saveFailed: 'Det gick inte att spara meddelandet',
-    serverFailed: 'Översättningsservern svarar inte',
+    serverFailed:
+      'Ett problem uppstod i översättningstjänsten. Försök igen om en stund.',
     rateLimited:
       'För många förfrågningar. Vänta ungefär en minut och kontrollera igen.',
     retry: 'Försök igen',

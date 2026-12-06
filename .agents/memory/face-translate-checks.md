@@ -9,3 +9,12 @@ description: What must be running/built before face-translate typecheck and test
 - `test:history-*` need the API server workflow running (502 on /api otherwise → 30s timeouts).
   **Why:** these false failures look like regressions but are environment state.
   **How to apply:** before judging a face-translate test failure, check these three first.
+
+- For pixel/viewport browser checks, set `TEST_BASE_URL=http://localhost:80`.
+  **Why:** Top-level visits to the development domain can receive an injected
+  development banner above the app. This offsets the whole split screen and
+  causes false short-keyboard viewport failures; the local shared proxy avoids
+  that banner without changing the app or weakening its assertions.
+  **How to apply:** Keep the existing system Chromium override, and use the
+  localhost proxy for layout checks. Signed-cookie account checks may still
+  use the HTTPS development domain.

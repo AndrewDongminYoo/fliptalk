@@ -1,6 +1,6 @@
 # 마주보기 번역 (Face-to-face translator)
 
-Two people share one device lying between them; the screen is split top (rotated 180°) / bottom, drafts are translated live via DeepL, and only speaker-approved messages pass to the other side and into the chronological history.
+Two people share one device lying between them; the screen is split top (rotated 180°) / bottom. After speech stops or Check is pressed, DeepL translates the draft and translates it back for the speaker to check. Only messages the speaker sends pass to the other side and into the chronological history.
 
 - Requires secret `DEEPL_API_KEY` (free keys ending in `:fx` automatically use api-free.deepl.com).
 - Speech input uses the browser Web Speech API (client-side); translation is proxied through the API server so the key never reaches the browser.

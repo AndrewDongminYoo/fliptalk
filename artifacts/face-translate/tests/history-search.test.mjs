@@ -93,6 +93,13 @@ before(async () => {
      FROM unnest($1::int[], $2::text[]) AS m(id, t)`,
     [ids, texts],
   );
+  // More than one page of newer named empties must not consume page slots,
+  // even when their titles match the active search.
+  await db.query(
+    `INSERT INTO conversations (user_id, title, top_lang, bottom_lang)
+     SELECT $1, $2, 'JA', 'FR' FROM generate_series(1, 110)`,
+    [userId, PAGED_WORD],
+  );
 
   browser = await chromium.launch({
     executablePath:
@@ -110,6 +117,61 @@ after(async () => {
 });
 
 const cards = (page) => page.locator('[data-testid^="card-conversation-"]');
+
+test('a new guest sees empty history until the first approved message', async () => {
+  const context = await browser.newContext();
+  let id;
+  try {
+    const page = await context.newPage();
+    await page.goto(baseURL);
+    await page.getByTestId('button-keyboard-bottom').waitFor();
+    id = Number(
+      await page.evaluate(() =>
+        localStorage.getItem('maju.activeConversationId'),
+      ),
+    );
+    assert.ok(id > 0);
+    await context.request.patch(`${baseURL}/api/conversations/${id}`, {
+      data: { title: 'guest named empty' },
+    });
+    await page.goto(`${baseURL}/history`);
+    await page.getByText('아직 마주 앉은 기록이 없어요').waitFor();
+    assert.equal(await cards(page).count(), 0);
+    assert.equal(
+      await page.getByTestId('text-total-conversations').textContent(),
+      '0',
+    );
+    const active = await context.request.get(
+      `${baseURL}/api/conversations/${id}`,
+    );
+    assert.equal(active.status(), 200);
+    const save = await context.request.post(
+      `${baseURL}/api/conversations/${id}/messages`,
+      {
+        data: {
+          speaker: 'bottom',
+          originalText: 'guest first message',
+          translatedText: '첫 메시지',
+          sourceLang: 'KO',
+          targetLang: 'EN-US',
+        },
+      },
+    );
+    assert.equal(save.status(), 201);
+    await page.reload();
+    await waitForCardCount(page, 1);
+    assert.equal(
+      await page.getByTestId('text-total-conversations').textContent(),
+      '1',
+    );
+    await page.getByTestId('input-search').fill('guest first');
+    await page.getByTestId(`text-match-${id}`).waitFor();
+    await waitForCardCount(page, 1);
+  } finally {
+    if (id) await context.request.delete(`${baseURL}/api/conversations/${id}`);
+    await context.close();
+  }
+});
 
 /** Waits until exactly `n` conversation cards are rendered. */
 async function waitForCardCount(page, n) {
@@ -147,6 +209,10 @@ test('history search highlights matches, shows an empty state, clears, and pages
       .getByText(`e2e-${run}@example.invalid`)
       .waitFor();
     await waitForCardCount(page, PAGE_SIZE);
+    assert.equal(
+      await page.getByTestId('text-total-conversations').textContent(),
+      String(TOTAL),
+    );
     await page.getByTestId('button-load-more').waitFor();
 
     const search = page.getByTestId('input-search');

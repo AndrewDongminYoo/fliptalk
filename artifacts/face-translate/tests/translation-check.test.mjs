@@ -34,10 +34,19 @@ const languages = [
     speechLocale: 'zh-CN',
   },
   {
-    code: 'VI',
-    nativeName: 'Tiếng Việt',
-    name: 'Vietnamese',
-    speechLocale: 'vi-VN',
+    code: 'ZH-HANT',
+    nativeName: '繁體中文',
+    name: 'Chinese (Traditional)',
+    speechLocale: 'zh-TW',
+  },
+  { code: 'AR', nativeName: 'العربية', name: 'Arabic', speechLocale: 'ar-SA' },
+  // Unknown codes deliberately exercise the English-label safety fallback.
+  { code: 'XX', nativeName: 'Unknown', name: 'Unknown', speechLocale: 'en-US' },
+  {
+    code: 'IT',
+    nativeName: 'Italiano',
+    name: 'Italian',
+    speechLocale: 'it-IT',
   },
 ];
 
@@ -67,7 +76,7 @@ async function openApp({
   const page = await browser.newPage({ viewport });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const state = { checks: [], sent: [] };
+  const state = { checks: [], sent: [], conversationId: 123 };
 
   await page.addInitScript((micErrorCode) => {
     localStorage.setItem('maju.activeConversationId', '123');
@@ -114,6 +123,10 @@ async function openApp({
       const body = req.postDataJSON();
       state.checks.push(body);
       const status = pending.check.shift();
+      if (status === 'transport') {
+        await route.abort('connectionfailed');
+        return;
+      }
       if (status) {
         await route.fulfill({
           status,
@@ -131,7 +144,10 @@ async function openApp({
       });
       return;
     }
-    if (path === '/api/conversations/123/messages' && method === 'POST') {
+    if (
+      /^\/api\/conversations\/(?:123|124)\/messages$/.test(path) &&
+      method === 'POST'
+    ) {
       const body = req.postDataJSON();
       const status = pending.save.shift();
       if (status) {
@@ -144,9 +160,24 @@ async function openApp({
         status: 201,
         json: {
           id: 100 + state.sent.length,
-          conversationId: 123,
+          conversationId: state.conversationId,
           ...body,
           createdAt: '2026-12-05T10:00:00Z',
+        },
+      });
+      return;
+    }
+    if (path === '/api/conversations' && method === 'POST') {
+      state.conversationId = 124;
+      state.sent = [];
+      await route.fulfill({
+        status: 201,
+        json: {
+          id: 124,
+          title: null,
+          ...req.postDataJSON(),
+          createdAt: '2026-12-05T10:00:00Z',
+          updatedAt: '2026-12-05T10:00:00Z',
         },
       });
       return;
@@ -170,8 +201,8 @@ async function openApp({
       },
       '/api/translation/status': { configured: true },
       '/api/translation/languages': languages,
-      '/api/conversations/123': {
-        id: 123,
+      [`/api/conversations/${state.conversationId}`]: {
+        id: state.conversationId,
         title: null,
         topLang,
         bottomLang: state.bottomLang ?? 'KO',
@@ -181,7 +212,7 @@ async function openApp({
           ...messages,
           ...state.sent.map((m, i) => ({
             id: 101 + i,
-            conversationId: 123,
+            conversationId: state.conversationId,
             ...m,
             createdAt: '2026-12-05T10:00:00Z',
           })),
@@ -203,6 +234,310 @@ async function typeDraft(page, side, text) {
   if (!(await field.isVisible()))
     await page.getByTestId(`button-keyboard-${side}`).click();
   await field.fill(text);
+}
+
+test('send confirmation waits for saving, expires, and never blocks the next draft', async () => {
+  const { browser, page, state, errors } = await openApp();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/conversations/123/messages', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  try {
+    await typeDraft(page, 'bottom', '첫 메시지');
+    await page.getByTestId('button-check-bottom').click();
+    const saving = page.waitForRequest('**/api/conversations/123/messages');
+    await page.getByTestId('button-approve-bottom').click();
+    await saving;
+    const notice = page.getByTestId('text-sent-bottom');
+    assert.equal(await notice.textContent(), '');
+    release();
+    await waitForDraft(page, 'bottom', '');
+    assert.equal(await notice.textContent(), '보냈어요');
+    assert.equal(await notice.getAttribute('role'), 'status');
+    assert.equal(await notice.getAttribute('lang'), 'ko');
+    assert.equal(await notice.getAttribute('aria-atomic'), 'true');
+    assert.equal(await page.getByTestId('text-sent-top').textContent(), '');
+    await typeDraft(page, 'bottom', '다음 메시지');
+    assert.equal(await notice.textContent(), '');
+    await page.getByTestId('button-check-bottom').click();
+    await page.getByTestId('button-approve-bottom').click();
+    await waitForDraft(page, 'bottom', '');
+    assert.equal(await notice.textContent(), '보냈어요');
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid="text-sent-bottom"]')
+          .textContent === '',
+      null,
+      { timeout: 6000 },
+    );
+    assert.equal(state.sent.length, 2);
+    assert.deepEqual(errors, []);
+  } finally {
+    release();
+    await browser.close();
+  }
+});
+
+test('a late save does not clear or confirm a newer draft', async () => {
+  const { browser, page } = await openApp();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/conversations/123/messages', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  try {
+    await typeDraft(page, 'bottom', 'old draft');
+    await page.getByTestId('button-check-bottom').click();
+    const saving = page.waitForRequest('**/api/conversations/123/messages');
+    await page.getByTestId('button-approve-bottom').click();
+    await saving;
+    await page.getByTestId('input-draft-bottom').fill('new draft');
+    const response = page.waitForResponse('**/api/conversations/123/messages');
+    release();
+    await response;
+    await page.getByTestId('button-check-bottom').waitFor({ state: 'visible' });
+    assert.equal(
+      await page.getByTestId('input-draft-bottom').inputValue(),
+      'new draft',
+    );
+    assert.equal(await page.getByTestId('text-sent-bottom').textContent(), '');
+  } finally {
+    release();
+    await browser.close();
+  }
+});
+
+test('home metadata restores the check-then-send flow after client navigation', async () => {
+  const { browser, page } = await openApp();
+  try {
+    const original = await page
+      .locator('meta[name="description"]')
+      .getAttribute('content');
+    const go = (path) =>
+      page.evaluate((url) => {
+        history.pushState(null, '', url);
+        dispatchEvent(new PopStateEvent('popstate'));
+      }, path);
+    await go('/not-found');
+    await page.getByText('404 Page Not Found').waitFor();
+    assert.equal(await page.locator('meta[property="og:title"]').count(), 0);
+    await go('/');
+    await page.getByTestId('half-bottom').waitFor();
+    assert.match(await page.title(), /뜻을 확인하고 보내는/);
+    for (const selector of [
+      'meta[name="description"]',
+      'meta[property="og:description"]',
+      'meta[name="twitter:description"]',
+    ]) {
+      assert.equal(
+        await page.locator(selector).getAttribute('content'),
+        original,
+      );
+    }
+    const schema = JSON.parse(
+      await page.locator('script[type="application/ld+json"]').textContent(),
+    );
+    assert.match(schema.description, /다시 번역된 뜻을 확인/);
+    assert.doesNotMatch(original, /실시간/);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a late successful save cannot confirm delivery after an identity change', async () => {
+  const { browser, page } = await openApp();
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/conversations/123/messages', async (route) => {
+    await gate;
+    await route.fallback();
+  });
+  try {
+    await typeDraft(page, 'bottom', 'private old draft');
+    await page.getByTestId('button-check-bottom').click();
+    const saving = page.waitForRequest('**/api/conversations/123/messages');
+    await page.getByTestId('button-approve-bottom').click();
+    await saving;
+    await page.route('**/api/auth/session*', (route) =>
+      route.fulfill({
+        json: {
+          authenticated: true,
+          googleConfigured: true,
+          expired: false,
+          user: {
+            id: 999,
+            name: 'Test account',
+            email: 'test@example.invalid',
+          },
+          csrfToken: 'test-csrf',
+          guestConversationCount: 0,
+        },
+      }),
+    );
+    await page.evaluate(() =>
+      dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'maju.identity',
+          newValue: 'user:999',
+        }),
+      ),
+    );
+    await page.waitForFunction(
+      () => localStorage.getItem('maju.identity') !== 'guest',
+    );
+    await page.getByTestId('half-bottom').waitFor();
+    const response = page.waitForResponse('**/api/conversations/123/messages');
+    release();
+    await response;
+    await page.getByTestId('button-keyboard-bottom').click();
+    await page.getByTestId('input-draft-bottom').fill('new account draft');
+    assert.equal(await page.getByTestId('text-sent-bottom').textContent(), '');
+    assert.equal(await page.getByTestId('text-sent-top').textContent(), '');
+    assert.equal(
+      await page.getByTestId('input-draft-bottom').inputValue(),
+      'new account draft',
+    );
+  } finally {
+    release();
+    await browser.close();
+  }
+});
+
+test('full-conversation continuation confirms only a successful save and retries without retranslating', async () => {
+  const { browser, page, state, errors } = await openApp({
+    failures: { save: [409, 500] },
+  });
+  try {
+    await typeDraft(page, 'bottom', '이어 보내기');
+    await page.getByTestId('button-check-bottom').click();
+    await page.getByTestId('button-approve-bottom').click();
+    await page.getByTestId('alert-full-bottom').waitFor();
+    assert.equal(await page.getByTestId('text-sent-bottom').textContent(), '');
+    await page.getByTestId('button-send-new-conversation-bottom').click();
+    await page.getByTestId('alert-error-bottom').waitFor();
+    assert.equal(await page.getByTestId('text-sent-bottom').textContent(), '');
+    assert.equal(
+      await page.getByTestId('input-draft-bottom').inputValue(),
+      '이어 보내기',
+    );
+    await page.getByTestId('button-retry-bottom').click();
+    await waitForDraft(page, 'bottom', '');
+    assert.equal(
+      await page.getByTestId('text-sent-bottom').textContent(),
+      '보냈어요',
+    );
+    assert.equal(state.checks.length, 1);
+    assert.equal(state.sent.length, 1);
+    assert.equal(state.conversationId, 124);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const [topLang, sent, uiLang] of [
+  ['EN-US', 'Message sent', 'en'],
+  ['IT', 'Messaggio inviato', 'it'],
+  ['JA', '送信しました', 'ja'],
+  ['ZH-HANS', '已发送', 'zh-Hans'],
+  ['ES', 'Mensaje enviado', 'es'],
+  ['FR', 'Message envoyé', 'fr'],
+  ['DE', 'Nachricht gesendet', 'de'],
+  ['ZH-HANT', '已傳送', 'zh-Hant'],
+  ['AR', 'تم إرسال الرسالة', 'ar'],
+  ['XX', 'Message sent', 'en'],
+]) {
+  test(`sender feedback follows ${topLang} labels and top orientation`, async () => {
+    const { browser, page } = await openApp({ topLang });
+    try {
+      await speakDraft(page, 'top', 'hello');
+      await page.getByTestId('button-approve-top').click();
+      const notice = page.getByTestId('text-sent-top');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-testid="text-sent-top"]')?.textContent,
+      );
+      assert.equal(await notice.textContent(), sent);
+      assert.equal(await notice.getAttribute('lang'), uiLang);
+      assert.equal(
+        await notice.evaluate(
+          (el) => getComputedStyle(el.closest('section')).rotate,
+        ),
+        '180deg',
+      );
+      assert.equal(
+        await page.getByTestId('text-sent-bottom').textContent(),
+        '',
+      );
+      await page
+        .getByTestId('select-lang-top')
+        .selectOption(topLang === 'EN-US' ? 'JA' : 'EN-US');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-testid="text-sent-top"]')
+            ?.textContent === '',
+      );
+      assert.equal(await notice.textContent(), '');
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+for (const failure of ['transport', 500, 502, 503]) {
+  test(`translation failure ${failure} preserves the draft and distinguishes connection from service failure`, async () => {
+    const { browser, page, state } = await openApp({
+      failures: { check: [failure] },
+    });
+    try {
+      await speakDraft(page, 'top', 'hello');
+      const alert = page.getByTestId('alert-error-top');
+      await alert.waitFor();
+      assert.equal(
+        await alert.getAttribute('data-error'),
+        failure === 'transport'
+          ? 'connection'
+          : failure === 503
+            ? 'key'
+            : 'fail',
+      );
+      assert.match(
+        await alert.textContent(),
+        failure === 'transport'
+          ? /reach.*connection/i
+          : failure === 503
+            ? /key/i
+            : /service had a problem/i,
+      );
+      assert.equal(
+        await page.getByTestId('text-draft-top').textContent(),
+        'hello',
+      );
+      if (failure !== 503) {
+        await page.getByTestId('button-retry-top').click();
+        await page.getByTestId('text-back-translation-top').waitFor();
+        assert.equal(state.checks.length, 2);
+        await page.getByTestId('button-approve-top').click();
+        await page.waitForFunction(
+          () =>
+            document.querySelector('[data-testid="text-sent-top"]')
+              ?.textContent,
+        );
+        assert.equal(state.sent.length, 1);
+      }
+    } finally {
+      await browser.close();
+    }
+  });
 }
 
 /** Dictates `text` on `side` and stops the microphone, which checks it. */
@@ -480,11 +815,20 @@ test('retry after a failed save saves again instead of translating again', async
     assert.equal(await alert.getAttribute('data-error'), 'save');
     assert.equal(await alert.getAttribute('lang'), 'ko');
     assert.match(await alert.textContent(), /저장하지 못했어요/);
+    assert.equal(await page.getByTestId('text-sent-bottom').textContent(), '');
+    assert.equal(
+      await page.getByTestId('input-draft-bottom').inputValue(),
+      '안녕하세요',
+    );
     await page.getByTestId('button-retry-bottom').click();
     await waitForDraft(page, 'bottom', '');
     assert.equal(state.failedSaves, 1);
     assert.equal(state.sent.length, 1);
     assert.equal(state.checks.length, 1);
+    assert.equal(
+      await page.getByTestId('text-sent-bottom').textContent(),
+      '보냈어요',
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -948,7 +1292,7 @@ test('at iPhone SE width nothing on the conversation screen is cut off or wrappe
   }
 });
 
-for (const topLang of ['EN-US', 'DE', 'FR', 'ES', 'JA', 'ZH-HANS', 'VI']) {
+for (const topLang of ['EN-US', 'DE', 'FR', 'ES', 'JA', 'ZH-HANS', 'IT']) {
   for (const width of [375, 399, 400, 430, 639]) {
     test(`at ${width} px the ${topLang} buttons stay inside the top half (issue #17)`, async () => {
       const { browser, page, errors } = await openApp({
