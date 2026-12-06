@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 
 const DEFAULT_API_BASE_URL = 'https://flip-talk.donminzzi.kr';
 
-export function resolveApiBaseUrl(): string {
+function resolveApiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
   if (fromEnv) return fromEnv;
 
