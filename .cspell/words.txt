@@ -43,6 +43,9 @@ nosniff
 nothingmatches
 onnxruntime-node
 oracledb
+PGDATABASE
+PGHOST
+PGUSER
 PKCE
 pointsize
 Polski
