@@ -1,4 +1,4 @@
-modules = ["nodejs-24", "python-base-3.13"]
+modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
 
 [deployment]
 router = "application"
@@ -140,3 +140,9 @@ timeoutMs = 20000
 
 [userenv.production]
 AUTH_PUBLIC_ORIGIN = "https://flip-talk.donminzzi.kr"
+
+[userenv.shared]
+APPLE_CLIENT_IDS = "kr.donminzzi.fliptalk"
+
+[nix]
+channel = "stable-25_05"
