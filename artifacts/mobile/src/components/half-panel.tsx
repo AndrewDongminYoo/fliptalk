@@ -114,6 +114,7 @@ export function HalfPanel(props: {
   const pressingActionRef = useRef(false);
   const prevScreenModeRef = useRef<ScreenMode>(screenMode);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const draftScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const checkMutation = useCheckTranslation();
   const mutateRef = useRef(checkMutation.mutateAsync);
   mutateRef.current = checkMutation.mutateAsync;
@@ -419,78 +420,109 @@ export function HalfPanel(props: {
         ) : null}
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={styles.messagesScroll}
-        contentContainerStyle={styles.messagesContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {incoming.length === 0 ? (
-          <Text
-            {...cjkTextProps(lang)}
-            style={[styles.waitingText, { writingDirection: dir, textAlign }]}
-          >
-            {L.waiting}
-          </Text>
-        ) : (
-          incoming.map((msg) => {
-            const origDir = languageDirection(msg.turn.sourceLang);
-            return (
-              <View
-                key={msg.id}
-                style={[
-                  styles.messageBubble,
-                  { borderColor: accent.bubbleBorder },
-                ]}
-              >
-                <Text
-                  {...cjkTextProps(lang)}
+      {!inlineEditing && (
+        <ScrollView
+          ref={scrollRef}
+          style={styles.messagesScroll}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {incoming.length === 0 ? (
+            <Text
+              {...cjkTextProps(lang)}
+              style={[styles.waitingText, { writingDirection: dir, textAlign }]}
+            >
+              {L.waiting}
+            </Text>
+          ) : (
+            incoming.map((msg) => {
+              const origDir = languageDirection(msg.turn.sourceLang);
+              return (
+                <View
+                  key={msg.id}
                   style={[
-                    styles.translatedText,
-                    { writingDirection: dir, textAlign },
+                    styles.messageBubble,
+                    { borderColor: accent.bubbleBorder },
                   ]}
                 >
-                  {msg.turn.translatedText}
-                </Text>
-                <View style={styles.messageFooter}>
                   <Text
-                    {...cjkTextProps(msg.turn.sourceLang)}
+                    {...cjkTextProps(lang)}
                     style={[
-                      styles.originalSubtext,
-                      {
-                        writingDirection: origDir,
-                        textAlign: origDir === 'rtl' ? 'right' : 'left',
-                      },
+                      styles.translatedText,
+                      { writingDirection: dir, textAlign },
                     ]}
-                    numberOfLines={2}
                   >
-                    {msg.turn.originalText}
+                    {msg.turn.translatedText}
                   </Text>
-                  <Pressable
-                    onPress={() => handlePlayMessage(msg)}
-                    style={[
-                      styles.playBtn,
-                      playingTurn?.messageId === msg.id && styles.playBtnActive,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={L.play}
-                  >
+                  <View style={styles.messageFooter}>
                     <Text
+                      {...cjkTextProps(msg.turn.sourceLang)}
                       style={[
-                        styles.playBtnText,
-                        playingTurn?.messageId === msg.id &&
-                          styles.playBtnTextActive,
+                        styles.originalSubtext,
+                        {
+                          writingDirection: origDir,
+                          textAlign: origDir === 'rtl' ? 'right' : 'left',
+                        },
                       ]}
+                      numberOfLines={2}
                     >
-                      {L.play}
+                      {msg.turn.originalText}
                     </Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => handlePlayMessage(msg)}
+                      style={[
+                        styles.playBtn,
+                        playingTurn?.messageId === msg.id &&
+                          styles.playBtnActive,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={L.play}
+                    >
+                      <Text
+                        style={[
+                          styles.playBtnText,
+                          playingTurn?.messageId === msg.id &&
+                            styles.playBtnTextActive,
+                        ]}
+                      >
+                        {L.play}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
+
+      {listening && !inlineEditing && state.draft.trim().length > 0 && (
+        <View
+          style={[
+            styles.liveDraftBox,
+            { borderColor: accent.bubbleBorder, backgroundColor: '#ffffff' },
+          ]}
+        >
+          <ScrollView
+            ref={draftScrollRef}
+            style={styles.liveDraftScroll}
+            nestedScrollEnabled
+            onContentSizeChange={() =>
+              draftScrollRef.current?.scrollToEnd({ animated: true })
+            }
+          >
+            <Text
+              {...cjkTextProps(lang)}
+              style={[
+                styles.liveDraftText,
+                { writingDirection: dir, textAlign },
+              ]}
+            >
+              {state.draft}
+            </Text>
+          </ScrollView>
+        </View>
+      )}
 
       {micTakenOver && (
         <View style={styles.noticeBox}>
@@ -555,7 +587,10 @@ export function HalfPanel(props: {
         <View style={styles.checkBox}>
           <Text style={styles.checkLabel}>{L.understood}</Text>
           <ScrollView
-            style={styles.checkScroll}
+            style={[
+              styles.checkScroll,
+              inlineEditing && styles.checkScrollCompact,
+            ]}
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
           >
@@ -634,9 +669,16 @@ export function HalfPanel(props: {
               {checking || saving ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
-                <Text style={styles.primaryText}>
-                  {readyToSend ? L.send : L.check}
-                </Text>
+                <View style={styles.primaryBtnContent}>
+                  <Text style={styles.primaryText}>
+                    {readyToSend ? L.send : L.check}
+                  </Text>
+                  {readyToSend && (
+                    <Text style={styles.primaryArrow}>
+                      {dir === 'rtl' ? '←' : '→'}
+                    </Text>
+                  )}
+                </View>
               )}
             </Pressable>
           </View>
@@ -660,18 +702,43 @@ export function HalfPanel(props: {
             onPress={handleToggleMic}
             style={[
               styles.micBtn,
-              { backgroundColor: accent.cta },
+              {
+                backgroundColor:
+                  readyToSend && !listening ? accent.chipBg : accent.cta,
+              },
               listening && styles.micBtnActive,
             ]}
             accessibilityRole="button"
             accessibilityLabel={listening ? L.stop : L.speak}
           >
             <View style={styles.micIcon} accessible={false}>
-              <View style={styles.micCapsule} />
-              <View style={styles.micCradle} />
-              <View style={styles.micStem} />
+              <View
+                style={[
+                  styles.micCapsule,
+                  readyToSend &&
+                    !listening && { backgroundColor: accent.chipText },
+                ]}
+              />
+              <View
+                style={[
+                  styles.micCradle,
+                  readyToSend && !listening && { borderColor: accent.chipText },
+                ]}
+              />
+              <View
+                style={[
+                  styles.micStem,
+                  readyToSend &&
+                    !listening && { backgroundColor: accent.chipText },
+                ]}
+              />
             </View>
-            <Text style={styles.micBtnText}>
+            <Text
+              style={[
+                styles.micBtnText,
+                readyToSend && !listening && { color: accent.chipText },
+              ]}
+            >
               {listening ? L.stop : L.speak}
             </Text>
           </Pressable>
@@ -685,9 +752,16 @@ export function HalfPanel(props: {
               {checking || saving ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
-                <Text style={styles.primaryText}>
-                  {readyToSend ? L.send : L.check}
-                </Text>
+                <View style={styles.primaryBtnContent}>
+                  <Text style={styles.primaryText}>
+                    {readyToSend ? L.send : L.check}
+                  </Text>
+                  {readyToSend && (
+                    <Text style={styles.primaryArrow}>
+                      {dir === 'rtl' ? '←' : '→'}
+                    </Text>
+                  )}
+                </View>
               )}
             </Pressable>
           )}
@@ -866,6 +940,24 @@ const styles = StyleSheet.create({
   checkScroll: {
     maxHeight: 84,
   },
+  checkScrollCompact: {
+    maxHeight: 48,
+  },
+  liveDraftBox: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  liveDraftScroll: {
+    maxHeight: 92,
+  },
+  liveDraftText: {
+    fontSize: 16,
+    lineHeight: 23,
+    fontWeight: '500',
+    color: '#0f172a',
+  },
   checkLabel: {
     fontSize: 11,
     fontWeight: '600',
@@ -877,11 +969,13 @@ const styles = StyleSheet.create({
     color: '#14532d',
   },
   editorRow: {
+    flex: 1,
     gap: 8,
+    justifyContent: 'flex-end',
   },
   inlineInput: {
+    flex: 1,
     minHeight: 48,
-    maxHeight: 110,
     borderWidth: 1,
     borderColor: '#cbd5e1',
     borderRadius: 12,
@@ -992,6 +1086,16 @@ const styles = StyleSheet.create({
   },
   disabledBtn: {
     backgroundColor: '#94a3b8',
+  },
+  primaryBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  primaryArrow: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#ffffff',
   },
   primaryText: {
     fontSize: 16,
