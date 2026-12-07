@@ -3,7 +3,7 @@
 ## Project Overview
 
 "마주보기 번역" (Face-to-face translator) is a pnpm monorepo.
-Two people share one device; the screen is split and each side drafts speech that is translated live via DeepL.
+Two people share one device; the screen is split and each side drafts speech or text, checks a DeepL back-translation in their own language, and sends it when the meaning is right.
 Only speaker-approved messages are saved to a conversation history.
 
 Tech stack:
