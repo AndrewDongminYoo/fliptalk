@@ -38,17 +38,19 @@ scripts/           Workspace scripts
 
 The API server reads these environment variables:
 
-| Variable                       | Required | Purpose                                                         |
-| ------------------------------ | -------- | --------------------------------------------------------------- |
-| `DATABASE_URL`                 | Yes      | PostgreSQL connection string                                    |
-| `DEEPL_API_KEY`                | Yes      | DeepL key; free keys ending in `:fx` use `api-free.deepl.com`   |
-| `SESSION_SECRET`               | Yes      | Signs the guest session cookie (at least 16 characters)         |
-| `GOOGLE_CLIENT_ID`             | No       | Enables Google sign-in                                          |
-| `GOOGLE_CLIENT_SECRET`         | No       | Enables Google sign-in                                          |
-| `AUTH_PUBLIC_ORIGIN`           | No       | Canonical origin for the Google redirect URI                    |
-| `ALLOWED_ORIGINS`              | No       | Extra origins allowed by CORS                                   |
-| `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)        |
-| `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30) |
+| Variable                       | Required | Purpose                                                                                                                       |
+| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 | Yes      | PostgreSQL connection string                                                                                                  |
+| `DEEPL_API_KEY`                | Yes*     | DeepL key; `:fx` keys use `api-free.deepl.com` (not required when `DEEPL_TIER=mock`)                                          |
+| `DEEPL_TIER`                   | No       | Explicit DeepL tier: `mock` (non-prod only), `free` (requires `:fx` key), or `pro` (rejects `:fx` key)                        |
+| `DEEPL_ALLOW_FREE_IN_PROD`     | No       | Set `true` only as a temporary opt-in if deploying a `:fx` Free key under `NODE_ENV=production` before switching to a Pro key |
+| `SESSION_SECRET`               | Yes      | Signs the guest session cookie (at least 16 characters)                                                                       |
+| `GOOGLE_CLIENT_ID`             | No       | Enables Google sign-in                                                                                                        |
+| `GOOGLE_CLIENT_SECRET`         | No       | Enables Google sign-in                                                                                                        |
+| `AUTH_PUBLIC_ORIGIN`           | No       | Canonical origin for the Google redirect URI                                                                                  |
+| `ALLOWED_ORIGINS`              | No       | Extra origins allowed by CORS                                                                                                 |
+| `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)                                                                      |
+| `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30)                                                               |
 
 The Vite configs of the web app and the mockup sandbox require `PORT` and `BASE_PATH`.
 

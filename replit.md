@@ -2,7 +2,7 @@
 
 Two people share one device lying between them; the screen is split top (rotated 180°) / bottom. After speech stops or Check is pressed, DeepL translates the draft and translates it back for the speaker to check. Only messages the speaker sends pass to the other side and into the chronological history.
 
-- Requires secret `DEEPL_API_KEY` (free keys ending in `:fx` automatically use api-free.deepl.com).
+- Requires secret `DEEPL_API_KEY` unless `DEEPL_TIER=mock` is set in non-production. Optional `DEEPL_TIER` (`mock` | `free` | `pro`) validates key/tier alignment at startup; in `NODE_ENV=production`, Free (`:fx`) keys fail fast unless `DEEPL_ALLOW_FREE_IN_PROD=true` is explicitly set while migrating to a Pro key.
 - Speech input uses the browser Web Speech API (client-side); translation is proxied through the API server so the key never reaches the browser.
 
 ## Run & Operate
