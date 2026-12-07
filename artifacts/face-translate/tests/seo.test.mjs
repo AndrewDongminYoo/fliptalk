@@ -44,14 +44,17 @@ test('built homepage contains Korean product explanation without JavaScript or A
 
 test('social tags point to a real branded 1200 × 630 raster image', async () => {
   const html = await (await fetch(origin)).text();
-  for (const name of ['og:image', 'twitter:image']) {
-    assert.match(
-      html,
+  // A `?v=N` query busts social crawler caches after the card changes.
+  const imageUrls = ['og:image', 'twitter:image'].map((name) => {
+    const match = html.match(
       new RegExp(
-        `(?:property|name)="${name}"\\s+content="${production}/share-card.png"`,
+        `(?:property|name)="${name}"\\s+content="(${production}/share-card\\.png(?:\\?v=\\d+)?)"`,
       ),
     );
-  }
+    assert.ok(match, name);
+    return match[1];
+  });
+  assert.equal(new Set(imageUrls).size, 1);
   for (const name of [
     'og:image:alt',
     'twitter:image:alt',
@@ -70,7 +73,7 @@ test('social tags point to a real branded 1200 × 630 raster image', async () =>
   ].map((m) => m[1]);
   assert.equal(descriptions.length, 3);
   assert.equal(new Set(descriptions).size, 1);
-  const response = await fetch(`${origin}/share-card.png`);
+  const response = await fetch(imageUrls[0].replace(production, origin));
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'image/png');
   const image = Buffer.from(await response.arrayBuffer());
