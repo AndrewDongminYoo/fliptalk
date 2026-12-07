@@ -10,6 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 const AUTH_TOKEN_KEY = 'fliptalk.authToken';
 const GUEST_TOKEN_KEY = 'fliptalk.guestToken';
 const CONVERSATION_ID_KEY = 'maju.conversationId';
+const ONBOARDING_SEEN_KEY = 'maju.onboardingSeen';
 
 let cachedAuthToken: string | null = null;
 let cachedGuestToken: string | null = null;
@@ -115,6 +116,22 @@ export async function storeLanguagePair(pair: LanguagePair): Promise<void> {
       LANGUAGE_PAIR_STORAGE_KEY,
       serializeLanguagePair(pair),
     );
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export async function readOnboardingSeen(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(ONBOARDING_SEEN_KEY)) === '1';
+  } catch {
+    return true;
+  }
+}
+
+export async function markOnboardingSeen(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(ONBOARDING_SEEN_KEY, '1');
   } catch {
     // Ignore storage errors.
   }

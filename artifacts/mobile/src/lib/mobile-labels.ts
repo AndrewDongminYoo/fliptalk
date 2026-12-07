@@ -1,6 +1,38 @@
 import { labelsFor as sharedLabelsFor } from '@workspace/shared';
 import type { CheckErrorKind } from './checked-turn';
 
+/* cspell:disable */
+const KEYBOARD_PLACEHOLDERS: Record<string, string> = {
+  KO: '전할 말을 직접 입력해 주세요',
+  EN: 'Type what you want to say',
+  JA: '伝えたいことを入力してください',
+  ZH: '输入你想说的话',
+  'ZH-HANT': '輸入你想說的話',
+  ES: 'Escribe lo que quieres decir',
+  FR: 'Écrivez ce que vous voulez dire',
+  DE: 'Geben Sie Ihre Nachricht ein',
+  IT: 'Scrivi quello che vuoi dire',
+  PT: 'Digite o que deseja dizer',
+  RU: 'Напишите то, что хотите сказать',
+  ID: 'Ketik yang ingin Anda sampaikan',
+  TR: 'Söylemek istediğinizi yazın',
+  NL: 'Typ wat u wilt zeggen',
+  PL: 'Wpisz, co chcesz przekazać',
+  UK: 'Напишіть, що хочете передати',
+  AR: 'اكتب ما تريد قوله',
+  SV: 'Skriv det du vill säga',
+};
+/* cspell:enable */
+
+function keyboardPlaceholderFor(code: string | undefined): string {
+  const normalized = (code ?? 'EN').toUpperCase();
+  if (KEYBOARD_PLACEHOLDERS[normalized]) {
+    return KEYBOARD_PLACEHOLDERS[normalized];
+  }
+  const base = normalized.split('-')[0] ?? 'EN';
+  return KEYBOARD_PLACEHOLDERS[base] ?? KEYBOARD_PLACEHOLDERS['EN'];
+}
+
 /**
  * Combines the 20-language catalog from `@workspace/shared` with mobile-only
  * overlay, permission, and audio error strings.
@@ -23,6 +55,7 @@ export function mobileLabelsFor(code: string | undefined) {
     ...base,
     send: base.approve,
     typeButton: base.keyboard,
+    keyboardPlaceholder: keyboardPlaceholderFor(code),
     ttsFailed: isKo ? '음성을 재생하지 못했어요.' : 'Could not play audio.',
     errors,
     close: isKo ? '닫기' : 'Close',

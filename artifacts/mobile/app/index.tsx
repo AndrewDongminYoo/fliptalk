@@ -17,14 +17,17 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Animated,
+  Easing,
+  Image,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   HalfPanel,
   type ApprovedMessage,
@@ -43,6 +46,8 @@ import {
 import { mobileLabelsFor } from '../src/lib/mobile-labels';
 import { overlayRotationDeg, type Side } from '../src/lib/orientation-policy';
 import {
+  markOnboardingSeen,
+  readOnboardingSeen,
   readRememberedConversationId,
   readStoredLanguagePair,
   storeLanguagePair,
@@ -52,6 +57,7 @@ import {
   getSpeechPermissionStatus,
   requestSpeechPermission,
 } from '../src/lib/stt';
+import { cjkTextProps } from '../src/lib/text-wrap';
 import { useScreenOrientationControl } from '../src/lib/use-screen-orientation';
 
 type PendingPermissionCallbacks = {
@@ -76,6 +82,10 @@ export default function ConversationScreen() {
   const [createFailed, setCreateFailed] = useState(false);
   const [clearConfirmSide, setClearConfirmSide] = useState<Side | null>(null);
   const [permissionPromptOpen, setPermissionPromptOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const keyboardOffset = useRef(new Animated.Value(insets.bottom)).current;
+  const keyboardVisibleRef = useRef(false);
   const pendingPermissionRef = useRef<PendingPermissionCallbacks | null>(null);
   const creatingRef = useRef(false);
   const languagesRef = useRef(FALLBACK_LANGUAGES);
@@ -115,6 +125,60 @@ export default function ConversationScreen() {
       };
     }, []),
   );
+
+  // Sync bottom padding smoothly with the native keyboard curve and keep
+  // the bottom inset filled with the bottom panel's white surface.
+  useEffect(() => {
+    if (!keyboardVisibleRef.current) {
+      keyboardOffset.setValue(insets.bottom);
+    }
+  }, [insets.bottom, keyboardOffset]);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      keyboardVisibleRef.current = true;
+      // Android defaults to `softwareKeyboardLayoutMode: "resize"`, so the OS
+      // already shrinks the window; only iOS needs explicit keyboard height padding.
+      const nextPadding = Platform.OS === 'ios' ? e.endCoordinates.height : 0;
+      Animated.timing(keyboardOffset, {
+        toValue: nextPadding,
+        duration: e.duration && e.duration > 0 ? e.duration : 250,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, (e) => {
+      keyboardVisibleRef.current = false;
+      Animated.timing(keyboardOffset, {
+        toValue: insets.bottom,
+        duration: e.duration && e.duration > 0 ? e.duration : 220,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }).start();
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [insets.bottom, keyboardOffset]);
+
+  // Show a concise first-launch guide once per installation.
+  useEffect(() => {
+    let active = true;
+    void readOnboardingSeen().then((seen) => {
+      if (active && !seen) setOnboardingOpen(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Load remembered conversation ID and language pair once session identity is verified.
   useEffect(() => {
@@ -439,14 +503,21 @@ export default function ConversationScreen() {
     createMutation.isPending;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <View style={styles.root}>
+      <View style={[styles.topSafeArea, { height: insets.top }]} />
+      <Animated.View
+        style={[
+          styles.flex,
+          {
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingBottom: keyboardOffset,
+          },
+        ]}
       >
         {auth.sessionExpiredNotice && (
           <View style={styles.bannerWarn}>
-            <Text style={styles.bannerText}>
+            <Text {...cjkTextProps('KO')} style={styles.bannerText}>
               로그인 세션이 만료되었어요. 다시 로그인하거나 게스트로 계속할 수
               있어요.
             </Text>
@@ -480,7 +551,7 @@ export default function ConversationScreen() {
           createFailed) &&
           !auth.sessionExpiredNotice && (
             <View style={styles.bannerError}>
-              <Text style={styles.bannerText}>
+              <Text {...cjkTextProps('KO')} style={styles.bannerText}>
                 {auth.sessionFailed
                   ? '계정 세션을 확인하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
                   : '대화를 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.'}
@@ -529,6 +600,11 @@ export default function ConversationScreen() {
             style={styles.dividerBtn}
             accessibilityRole="button"
           >
+            <View style={styles.historyIcon}>
+              <View style={styles.historyLine} />
+              <View style={styles.historyLine} />
+              <View style={[styles.historyLine, styles.historyLineShort]} />
+            </View>
             <Text style={styles.dividerBtnText}>기록</Text>
           </Pressable>
 
@@ -543,6 +619,7 @@ export default function ConversationScreen() {
               style={styles.dividerBtn}
               accessibilityRole="button"
             >
+              <Text style={styles.plusIcon}>+</Text>
               <Text style={styles.dividerBtnText}>
                 {ownerLabels.newConversation}
               </Text>
@@ -554,10 +631,25 @@ export default function ConversationScreen() {
               stopAllAudio();
               router.push('/account');
             }}
-            style={[styles.dividerBtn, auth.user && styles.dividerBtnSignedIn]}
+            style={[
+              styles.dividerBtn,
+              styles.dividerAccountBtn,
+              auth.user && styles.dividerBtnSignedIn,
+            ]}
             accessibilityRole="button"
           >
-            <Text style={styles.dividerBtnText}>
+            {auth.user?.picture ? (
+              <Image
+                source={{ uri: auth.user.picture }}
+                style={styles.dividerAvatar}
+              />
+            ) : (
+              <View style={styles.personIcon} accessible={false}>
+                <View style={styles.personHead} />
+                <View style={styles.personBody} />
+              </View>
+            )}
+            <Text style={styles.dividerBtnText} numberOfLines={1}>
               {auth.user ? (auth.user.name ?? '계정') : '계정'}
             </Text>
           </Pressable>
@@ -579,7 +671,59 @@ export default function ConversationScreen() {
           onRestorePortraitUp={orientation.restorePortraitUp}
           onRequestVoicePermission={handleRequestVoicePermission}
         />
-      </KeyboardAvoidingView>
+      </Animated.View>
+
+      <OrientedModal
+        visible={onboardingOpen}
+        rotationDeg={0}
+        onRequestClose={() => {
+          setOnboardingOpen(false);
+          void markOnboardingSeen();
+        }}
+      >
+        <View style={styles.onboardingHeader}>
+          <View style={styles.onboardingDots}>
+            <View style={[styles.onboardingDot, styles.onboardingDotBlue]} />
+            <View style={[styles.onboardingDot, styles.onboardingDotCoral]} />
+          </View>
+          <Text style={styles.modalTitle}>마주보기 번역 사용법</Text>
+        </View>
+        <View style={styles.onboardingList}>
+          <View style={styles.onboardingStep}>
+            <Text style={styles.onboardingNum}>1</Text>
+            <Text {...cjkTextProps('KO')} style={styles.onboardingStepText}>
+              스마트폰 한 대를 사이에 두고 마주 앉아 대화하세요. 위 화면은
+              상대방 방향으로 180° 돌아가 있어요.
+            </Text>
+          </View>
+          <View style={styles.onboardingStep}>
+            <Text style={styles.onboardingNum}>2</Text>
+            <Text {...cjkTextProps('KO')} style={styles.onboardingStepText}>
+              <Text style={styles.onboardingStrong}>말하기</Text>로 바로 말하고,
+              조용한 곳에서는{' '}
+              <Text style={styles.onboardingStrong}>직접 입력</Text>을 쓰세요.
+            </Text>
+          </View>
+          <View style={styles.onboardingStep}>
+            <Text style={styles.onboardingNum}>3</Text>
+            <Text {...cjkTextProps('KO')} style={styles.onboardingStepText}>
+              내 언어로 다시 번역된 뜻을 확인하고{' '}
+              <Text style={styles.onboardingStrong}>보내기</Text>를 눌러야
+              상대방 화면에 전달됩니다.
+            </Text>
+          </View>
+        </View>
+        <Pressable
+          onPress={() => {
+            setOnboardingOpen(false);
+            void markOnboardingSeen();
+          }}
+          style={styles.onboardingStartBtn}
+          accessibilityRole="button"
+        >
+          <Text style={styles.modalConfirmText}>시작하기</Text>
+        </Pressable>
+      </OrientedModal>
 
       <OrientedModal
         visible={clearConfirmSide !== null}
@@ -591,7 +735,9 @@ export default function ConversationScreen() {
         onRequestClose={() => setClearConfirmSide(null)}
       >
         <Text style={styles.modalTitle}>{confirmLabels.clearConfirmTitle}</Text>
-        <Text style={styles.modalBody}>{confirmLabels.clearConfirmBody}</Text>
+        <Text {...cjkTextProps(confirmLang)} style={styles.modalBody}>
+          {confirmLabels.clearConfirmBody}
+        </Text>
         <View style={styles.modalActions}>
           <Pressable
             onPress={() => setClearConfirmSide(null)}
@@ -624,7 +770,9 @@ export default function ConversationScreen() {
         <Text style={styles.modalTitle}>
           {ownerLabels.voicePermissionTitle}
         </Text>
-        <Text style={styles.modalBody}>{ownerLabels.voicePermissionBody}</Text>
+        <Text {...cjkTextProps(bottomLang)} style={styles.modalBody}>
+          {ownerLabels.voicePermissionBody}
+        </Text>
         <View style={styles.modalActions}>
           <Pressable
             onPress={handleCancelPermission}
@@ -644,14 +792,17 @@ export default function ConversationScreen() {
           </Pressable>
         </View>
       </OrientedModal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  root: {
     flex: 1,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#ffffff',
+  },
+  topSafeArea: {
+    backgroundColor: '#f4f7ff',
   },
   flex: {
     flex: 1,
@@ -709,32 +860,155 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   divider: {
-    height: 44,
+    minHeight: 54,
     backgroundColor: '#0f172a',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
   dividerCenter: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flexShrink: 0,
   },
   dividerBtn: {
-    paddingVertical: 6,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 999,
     backgroundColor: '#1e293b',
+    flexShrink: 0,
+  },
+  dividerAccountBtn: {
+    flexShrink: 1,
+    minWidth: 0,
   },
   dividerBtnSignedIn: {
     backgroundColor: '#1d4ed8',
   },
   dividerBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     color: '#e2e8f0',
-    maxWidth: 110,
+    flexShrink: 1,
+  },
+  historyIcon: {
+    width: 12,
+    height: 10,
+    justifyContent: 'space-between',
+  },
+  historyLine: {
+    height: 1.8,
+    width: 12,
+    borderRadius: 1,
+    backgroundColor: '#cbd5e1',
+  },
+  historyLineShort: {
+    width: 8,
+  },
+  plusIcon: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#cbd5e1',
+    lineHeight: 16,
+  },
+  dividerAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#334155',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  personIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  personHead: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#cbd5e1',
+    marginBottom: 1.5,
+  },
+  personBody: {
+    width: 13,
+    height: 6.5,
+    borderTopLeftRadius: 7,
+    borderTopRightRadius: 7,
+    backgroundColor: '#cbd5e1',
+  },
+  onboardingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  onboardingDots: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  onboardingDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+  },
+  onboardingDotBlue: {
+    backgroundColor: '#2b50c6',
+  },
+  onboardingDotCoral: {
+    backgroundColor: '#d94e32',
+    marginLeft: -5,
+  },
+  onboardingList: {
+    gap: 12,
+    marginBottom: 18,
+  },
+  onboardingStep: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  onboardingNum: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#e4ecff',
+    color: '#1e3a8a',
+    fontSize: 12,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 22,
+    overflow: 'hidden',
+  },
+  onboardingStepText: {
+    flex: 1,
+    fontSize: 14,
+    color: '#334155',
+    lineHeight: 20,
+  },
+  onboardingStrong: {
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  onboardingStartBtn: {
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: '#0f172a',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalTitle: {
     fontSize: 17,

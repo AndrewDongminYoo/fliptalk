@@ -95,6 +95,7 @@ export const ListConversationsResponseItem = zod.object({
   "targetLang": zod.string(),
   "createdAt": zod.coerce.date()
 }),zod.null()]),
+  "firstSpeaker": zod.union([zod.enum(['top', 'bottom']),zod.null()]).optional().describe('Speaker of the earliest message in the conversation (for starter-first language pair ordering).'),
   "matchedMessage": zod.union([zod.object({
   "id": zod.int(),
   "conversationId": zod.int(),

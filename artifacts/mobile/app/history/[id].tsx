@@ -28,6 +28,7 @@ import {
   readRememberedConversationId,
   storeRememberedConversationId,
 } from '../../src/lib/storage';
+import { cjkTextProps } from '../../src/lib/text-wrap';
 import { speakTranslation } from '../../src/lib/tts';
 
 export default function HistoryDetailScreen() {
@@ -170,8 +171,9 @@ export default function HistoryDetailScreen() {
         <>
           <View style={styles.metaBar}>
             <Text style={styles.pairText}>
-              {findLanguageInfo(conv.topLang).nativeName} ↔{' '}
-              {findLanguageInfo(conv.bottomLang).nativeName}
+              {conv.messages[0]?.speaker === 'top'
+                ? `${findLanguageInfo(conv.topLang).nativeName} ↔ ${findLanguageInfo(conv.bottomLang).nativeName}`
+                : `${findLanguageInfo(conv.bottomLang).nativeName} ↔ ${findLanguageInfo(conv.topLang).nativeName}`}
             </Text>
             {editingTitle ? (
               <View style={styles.titleEditRow}>
@@ -283,6 +285,7 @@ export default function HistoryDetailScreen() {
                     </Pressable>
                   </View>
                   <Text
+                    {...cjkTextProps(item.targetLang)}
                     style={[
                       styles.translatedText,
                       {
@@ -294,6 +297,7 @@ export default function HistoryDetailScreen() {
                     {item.translatedText}
                   </Text>
                   <Text
+                    {...cjkTextProps(item.sourceLang)}
                     style={[
                       styles.originalText,
                       {
@@ -338,24 +342,28 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   headerBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
   },
   headerBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#334155',
   },
   deleteBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#fee2e2',
+    justifyContent: 'center',
   },
   deleteBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: '#b91c1c',
   },
@@ -377,24 +385,28 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   smallBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 10,
     backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
   },
   smallBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     color: '#334155',
   },
   resumeBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 8,
+    minHeight: 44,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: 10,
     backgroundColor: '#0f172a',
+    justifyContent: 'center',
   },
   resumeBtnText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: '#ffffff',
   },
@@ -487,19 +499,21 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   playBtn: {
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    minHeight: 36,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 999,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#cbd5e1',
+    justifyContent: 'center',
   },
   playBtnActive: {
     backgroundColor: '#0f172a',
     borderColor: '#0f172a',
   },
   playBtnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#334155',
   },

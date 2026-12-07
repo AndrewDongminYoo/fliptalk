@@ -41,6 +41,7 @@ import {
   type Side,
 } from '../lib/orientation-policy';
 import { cancelDictation, startDictation, stopDictation } from '../lib/stt';
+import { cjkTextProps } from '../lib/text-wrap';
 import { speakTranslation } from '../lib/tts';
 import { LanguagePickerModal } from './language-picker-modal';
 import { UprightEditSheet } from './upright-edit-sheet';
@@ -113,6 +114,7 @@ export function HalfPanel(props: {
   const pressingActionRef = useRef(false);
   const prevScreenModeRef = useRef<ScreenMode>(screenMode);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const draftScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const checkMutation = useCheckTranslation();
   const mutateRef = useRef(checkMutation.mutateAsync);
   mutateRef.current = checkMutation.mutateAsync;
@@ -156,10 +158,10 @@ export function HalfPanel(props: {
   }, [sentNotice]);
 
   useEffect(() => {
-    if (incoming.length > 0) {
+    if (!inlineEditing && incoming.length > 0) {
       scrollRef.current?.scrollToEnd({ animated: true });
     }
-  }, [incoming.length]);
+  }, [incoming.length, inlineEditing]);
 
   const runCheckOnState = (candidate: DraftState) => {
     const started = beginTranslationCheck(candidate);
@@ -349,24 +351,67 @@ export function HalfPanel(props: {
   const readyToSend = canApproveTurn(state);
   const canCheck =
     state.draft.trim().length > 0 && !tooLong && !checking && !readyToSend;
-  const accentBg = side === 'top' ? '#f8fafc' : '#ffffff';
+  const accent =
+    side === 'top'
+      ? {
+          bg: '#f4f7ff',
+          chipBg: '#e4ecff',
+          chipText: '#1e3a8a',
+          bubbleBorder: '#d7e3ff',
+          cta: '#2b50c6',
+        }
+      : {
+          bg: '#ffffff',
+          chipBg: '#fff0eb',
+          chipText: '#9a3412',
+          bubbleBorder: '#fce1d8',
+          cta: '#d94e32',
+        };
 
   return (
     <View
       style={[
         styles.panel,
-        { backgroundColor: accentBg, direction: dir },
+        { backgroundColor: accent.bg, direction: dir },
+        listening && {
+          borderWidth: 2,
+          borderColor: accent.cta,
+        },
         rotation === 180 && styles.rotated,
       ]}
     >
+      {listening && (
+        <View style={styles.listeningGlow} pointerEvents="none">
+          <View
+            style={[
+              styles.listeningGlowBand,
+              { backgroundColor: accent.cta, opacity: 0.04 },
+            ]}
+          />
+          <View
+            style={[
+              styles.listeningGlowBand,
+              { backgroundColor: accent.cta, opacity: 0.09 },
+            ]}
+          />
+          <View
+            style={[
+              styles.listeningGlowBand,
+              { backgroundColor: accent.cta, opacity: 0.16 },
+            ]}
+          />
+        </View>
+      )}
       <View style={styles.header}>
         <Pressable
           onPress={() => setPickerOpen(true)}
-          style={styles.langChip}
+          style={[styles.langChip, { backgroundColor: accent.chipBg }]}
           accessibilityRole="button"
           accessibilityLabel={L.pickLanguage}
         >
-          <Text style={styles.langChipText}>{langMeta.nativeName} ▾</Text>
+          <Text style={[styles.langChipText, { color: accent.chipText }]}>
+            {langMeta.nativeName} ▾
+          </Text>
         </Pressable>
         {listening ? (
           <Text style={styles.listeningBadge}>{L.listening}</Text>
@@ -377,12 +422,13 @@ export function HalfPanel(props: {
 
       <ScrollView
         ref={scrollRef}
-        style={styles.messagesScroll}
+        style={[styles.messagesScroll, inlineEditing && styles.hiddenMessages]}
         contentContainerStyle={styles.messagesContent}
         keyboardShouldPersistTaps="handled"
       >
         {incoming.length === 0 ? (
           <Text
+            {...cjkTextProps(lang)}
             style={[styles.waitingText, { writingDirection: dir, textAlign }]}
           >
             {L.waiting}
@@ -391,8 +437,15 @@ export function HalfPanel(props: {
           incoming.map((msg) => {
             const origDir = languageDirection(msg.turn.sourceLang);
             return (
-              <View key={msg.id} style={styles.messageBubble}>
+              <View
+                key={msg.id}
+                style={[
+                  styles.messageBubble,
+                  { borderColor: accent.bubbleBorder },
+                ]}
+              >
                 <Text
+                  {...cjkTextProps(lang)}
                   style={[
                     styles.translatedText,
                     { writingDirection: dir, textAlign },
@@ -402,6 +455,7 @@ export function HalfPanel(props: {
                 </Text>
                 <View style={styles.messageFooter}>
                   <Text
+                    {...cjkTextProps(msg.turn.sourceLang)}
                     style={[
                       styles.originalSubtext,
                       {
@@ -438,6 +492,34 @@ export function HalfPanel(props: {
           })
         )}
       </ScrollView>
+
+      {listening && !inlineEditing && state.draft.trim().length > 0 && (
+        <View
+          style={[
+            styles.liveDraftBox,
+            { borderColor: accent.bubbleBorder, backgroundColor: '#ffffff' },
+          ]}
+        >
+          <ScrollView
+            ref={draftScrollRef}
+            style={styles.liveDraftScroll}
+            nestedScrollEnabled
+            onContentSizeChange={() =>
+              draftScrollRef.current?.scrollToEnd({ animated: true })
+            }
+          >
+            <Text
+              {...cjkTextProps(lang)}
+              style={[
+                styles.liveDraftText,
+                { writingDirection: dir, textAlign },
+              ]}
+            >
+              {state.draft}
+            </Text>
+          </ScrollView>
+        </View>
+      )}
 
       {micTakenOver && (
         <View style={styles.noticeBox}>
@@ -502,11 +584,15 @@ export function HalfPanel(props: {
         <View style={styles.checkBox}>
           <Text style={styles.checkLabel}>{L.understood}</Text>
           <ScrollView
-            style={styles.checkScroll}
+            style={[
+              styles.checkScroll,
+              inlineEditing && styles.checkScrollCompact,
+            ]}
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
           >
             <Text
+              {...cjkTextProps(lang)}
               style={[styles.backText, { writingDirection: dir, textAlign }]}
             >
               {state.checkedTurn.backTranslatedText}
@@ -525,13 +611,13 @@ export function HalfPanel(props: {
                 finishEditing();
               }
             }}
-            placeholder={L.placeholder}
+            placeholder={L.keyboardPlaceholder}
             placeholderTextColor="#94a3b8"
             multiline
             autoFocus
             style={[styles.inlineInput, { writingDirection: dir, textAlign }]}
           />
-          <View style={styles.actionRow}>
+          <View style={[styles.actionRow, styles.editorActionRow]}>
             <Pressable
               onPressIn={() => {
                 pressingActionRef.current = true;
@@ -580,9 +666,16 @@ export function HalfPanel(props: {
               {checking || saving ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
-                <Text style={styles.primaryText}>
-                  {readyToSend ? L.send : L.check}
-                </Text>
+                <View style={styles.primaryBtnContent}>
+                  <Text style={styles.primaryText}>
+                    {readyToSend ? L.send : L.check}
+                  </Text>
+                  {readyToSend && (
+                    <Text style={styles.primaryArrow}>
+                      {dir === 'rtl' ? '←' : '→'}
+                    </Text>
+                  )}
+                </View>
               )}
             </Pressable>
           </View>
@@ -590,26 +683,60 @@ export function HalfPanel(props: {
       ) : (
         <View style={styles.actionRow}>
           <Pressable
-            onPress={handleToggleMic}
-            style={[styles.micBtn, listening && styles.micBtnActive]}
-            accessibilityRole="button"
-            accessibilityLabel={listening ? L.stop : L.speak}
-          >
-            <Text style={styles.micBtnText}>
-              {listening ? L.stop : L.speak}
-            </Text>
-          </Pressable>
-          <Pressable
             onPress={() => void handleOpenEdit()}
             style={styles.typeBtn}
             accessibilityRole="button"
           >
             <Text
-              style={styles.typeBtnText}
+              style={[styles.typeBtnText, { writingDirection: dir, textAlign }]}
               numberOfLines={2}
               ellipsizeMode="tail"
             >
               {state.draft.trim() ? state.draft.trim() : L.typeButton}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={handleToggleMic}
+            style={[
+              styles.micBtn,
+              {
+                backgroundColor:
+                  readyToSend && !listening ? accent.chipBg : accent.cta,
+              },
+              listening && styles.micBtnActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={listening ? L.stop : L.speak}
+          >
+            <View style={styles.micIcon} accessible={false}>
+              <View
+                style={[
+                  styles.micCapsule,
+                  readyToSend &&
+                    !listening && { backgroundColor: accent.chipText },
+                ]}
+              />
+              <View
+                style={[
+                  styles.micCradle,
+                  readyToSend && !listening && { borderColor: accent.chipText },
+                ]}
+              />
+              <View
+                style={[
+                  styles.micStem,
+                  readyToSend &&
+                    !listening && { backgroundColor: accent.chipText },
+                ]}
+              />
+            </View>
+            <Text
+              style={[
+                styles.micBtnText,
+                readyToSend && !listening && { color: accent.chipText },
+              ]}
+            >
+              {listening ? L.stop : L.speak}
             </Text>
           </Pressable>
           {(canCheck || readyToSend || checking || saving) && !listening && (
@@ -622,9 +749,16 @@ export function HalfPanel(props: {
               {checking || saving ? (
                 <ActivityIndicator color="#ffffff" size="small" />
               ) : (
-                <Text style={styles.primaryText}>
-                  {readyToSend ? L.send : L.check}
-                </Text>
+                <View style={styles.primaryBtnContent}>
+                  <Text style={styles.primaryText}>
+                    {readyToSend ? L.send : L.check}
+                  </Text>
+                  {readyToSend && (
+                    <Text style={styles.primaryArrow}>
+                      {dir === 'rtl' ? '←' : '→'}
+                    </Text>
+                  )}
+                </View>
               )}
             </Pressable>
           )}
@@ -669,6 +803,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 10,
+    overflow: 'hidden',
+  },
+  listeningGlow: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'flex-end',
+  },
+  listeningGlowBand: {
+    height: '22%',
+    width: '100%',
   },
   rotated: {
     transform: [{ rotate: '180deg' }],
@@ -679,13 +826,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   langChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 999,
     backgroundColor: '#e2e8f0',
+    justifyContent: 'center',
   },
   langChipText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#0f172a',
   },
@@ -701,6 +850,9 @@ const styles = StyleSheet.create({
   },
   messagesScroll: {
     flex: 1,
+  },
+  hiddenMessages: {
+    display: 'none',
   },
   messagesContent: {
     flexGrow: 1,
@@ -737,16 +889,18 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   playBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
     backgroundColor: '#e2e8f0',
+    justifyContent: 'center',
   },
   playBtnActive: {
     backgroundColor: '#0f172a',
   },
   playBtnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
     color: '#334155',
   },
@@ -786,6 +940,24 @@ const styles = StyleSheet.create({
   checkScroll: {
     maxHeight: 84,
   },
+  checkScrollCompact: {
+    maxHeight: 48,
+  },
+  liveDraftBox: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  liveDraftScroll: {
+    maxHeight: 92,
+  },
+  liveDraftText: {
+    fontSize: 16,
+    lineHeight: 23,
+    fontWeight: '500',
+    color: '#0f172a',
+  },
   checkLabel: {
     fontSize: 11,
     fontWeight: '600',
@@ -797,11 +969,13 @@ const styles = StyleSheet.create({
     color: '#14532d',
   },
   editorRow: {
+    flex: 1,
     gap: 8,
+    justifyContent: 'flex-end',
   },
   inlineInput: {
+    flex: 1,
     minHeight: 48,
-    maxHeight: 110,
     borderWidth: 1,
     borderColor: '#cbd5e1',
     borderRadius: 12,
@@ -816,49 +990,94 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  editorActionRow: {
+    justifyContent: 'flex-end',
+  },
   micBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    minHeight: 48,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
     borderRadius: 12,
-    backgroundColor: '#0f172a',
+    backgroundColor: '#2b50c6',
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  micIcon: {
+    width: 14,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micCapsule: {
+    width: 7,
+    height: 10,
+    borderRadius: 4,
+    backgroundColor: '#ffffff',
+  },
+  micCradle: {
+    position: 'absolute',
+    bottom: 3,
+    width: 12,
+    height: 7,
+    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 6,
+    borderLeftWidth: 1.6,
+    borderRightWidth: 1.6,
+    borderBottomWidth: 1.6,
+    borderColor: '#ffffff',
+  },
+  micStem: {
+    width: 1.8,
+    height: 4,
+    backgroundColor: '#ffffff',
+    marginTop: 2,
   },
   micBtnActive: {
     backgroundColor: '#dc2626',
   },
   micBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
   },
   typeBtn: {
     flex: 1,
+    minHeight: 48,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    justifyContent: 'center',
   },
   typeBtnText: {
     fontSize: 15,
-    color: '#334155',
+    color: '#64748b',
   },
   secondaryBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     borderRadius: 12,
     backgroundColor: '#e2e8f0',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   secondaryText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#334155',
   },
   primaryBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 11,
+    minHeight: 48,
+    paddingHorizontal: 20,
+    paddingVertical: 13,
     borderRadius: 12,
     backgroundColor: '#0f172a',
+    minWidth: 78,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -868,8 +1087,18 @@ const styles = StyleSheet.create({
   disabledBtn: {
     backgroundColor: '#94a3b8',
   },
+  primaryBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  primaryArrow: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#ffffff',
+  },
   primaryText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     color: '#ffffff',
   },

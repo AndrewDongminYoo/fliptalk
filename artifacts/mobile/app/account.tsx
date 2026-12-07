@@ -10,6 +10,7 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -19,6 +20,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../src/lib/auth';
+import { cjkTextProps } from '../src/lib/text-wrap';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const googleGLogo = require('../assets/google-g.png');
 
 function formatSessionDate(iso: string | null): string {
   if (!iso) return '기록 없음';
@@ -181,7 +186,7 @@ export default function AccountScreen() {
         ) : !auth.user ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>로그인하고 대화 기록 동기화</Text>
-            <Text style={styles.cardDesc}>
+            <Text {...cjkTextProps('KO')} style={styles.cardDesc}>
               로그인 없이도 번역할 수 있어요. 로그인하면 여러 기기에서 대화
               기록을 이어서 볼 수 있습니다.
             </Text>
@@ -190,13 +195,24 @@ export default function AccountScreen() {
               <Pressable
                 onPress={() => void auth.signInWithGoogle()}
                 disabled={auth.busy}
-                style={styles.googleBtn}
+                style={({ pressed }) => [
+                  styles.googleBtn,
+                  pressed && styles.googleBtnPressed,
+                ]}
                 accessibilityRole="button"
+                accessibilityLabel="Google로 계속하기"
               >
                 {auth.busy ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color="#1f1f1f" />
                 ) : (
-                  <Text style={styles.googleBtnText}>Google로 계속하기</Text>
+                  <View style={styles.googleBtnContent}>
+                    <Image
+                      source={googleGLogo}
+                      style={styles.googleLogo}
+                      resizeMode="contain"
+                    />
+                    <Text style={styles.googleBtnText}>Google로 계속하기</Text>
+                  </View>
                 )}
               </Pressable>
             )}
@@ -228,40 +244,38 @@ export default function AccountScreen() {
         ) : (
           <>
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>
-                {auth.user.name || '로그인된 계정'}
-              </Text>
-              {auth.user.email ? (
-                <Text style={styles.cardDesc}>{auth.user.email}</Text>
-              ) : null}
-
-              <View style={styles.buttonGroup}>
-                <Pressable
-                  onPress={() => void auth.signOut()}
-                  disabled={auth.busy}
-                  style={styles.secondaryBtn}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.secondaryBtnText}>로그아웃</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleLogoutAll}
-                  disabled={auth.busy}
-                  style={styles.secondaryBtn}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.secondaryBtnText}>
-                    모든 기기 로그아웃
+              <View style={styles.profileRow}>
+                {auth.user.picture ? (
+                  <Image
+                    source={{ uri: auth.user.picture }}
+                    style={styles.profileAvatar}
+                  />
+                ) : null}
+                <View style={styles.profileInfo}>
+                  <Text style={styles.cardTitle}>
+                    {auth.user.name || '로그인된 계정'}
                   </Text>
-                </Pressable>
+                  {auth.user.email ? (
+                    <Text style={styles.cardDesc}>{auth.user.email}</Text>
+                  ) : null}
+                </View>
               </View>
+
+              <Pressable
+                onPress={() => void auth.signOut()}
+                disabled={auth.busy}
+                style={styles.secondaryBtn}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryBtnText}>로그아웃</Text>
+              </Pressable>
             </View>
 
             {auth.hasGuestHistoryToImport && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>게스트 대화 가져오기</Text>
-                <Text style={styles.cardDesc}>
-                  이 기기에서 로그인 전에 저장한 게스트 대화가 있어요. 계정에
+                <Text {...cjkTextProps('KO')} style={styles.cardDesc}>
+                  이 기기에서 로그인 전에 저장한 게스트 대화가 있어요. 이 계정에
                   합칠까요?
                 </Text>
                 <Pressable
@@ -271,14 +285,30 @@ export default function AccountScreen() {
                   accessibilityRole="button"
                 >
                   <Text style={styles.primaryBtnText}>
-                    게스트 대화 계정으로 옮기기
+                    이 계정으로 가져오기
                   </Text>
                 </Pressable>
               </View>
             )}
 
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>로그인된 기기</Text>
+              <View style={styles.sessionsHeader}>
+                <Text style={styles.cardTitle}>로그인된 기기</Text>
+                <Pressable
+                  onPress={handleLogoutAll}
+                  disabled={auth.busy}
+                  style={styles.logoutAllBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.logoutAllBtnText}>
+                    모든 기기 로그아웃
+                  </Text>
+                </Pressable>
+              </View>
+              <Text {...cjkTextProps('KO')} style={styles.sessionsHelper}>
+                모든 기기 로그아웃을 누르면 현재 기기를 포함한 모든 세션이
+                종료됩니다.
+              </Text>
               {sessionsQuery.isLoading ? (
                 <ActivityIndicator size="small" color="#0f172a" />
               ) : (sessionsQuery.data?.sessions ?? []).length === 0 ? (
@@ -312,7 +342,7 @@ export default function AccountScreen() {
 
             <View style={styles.dangerCard}>
               <Text style={styles.dangerTitle}>계정 삭제</Text>
-              <Text style={styles.cardDesc}>
+              <Text {...cjkTextProps('KO')} style={styles.cardDesc}>
                 계정과 모든 대화 기록, 로그인 세션을 영구적으로 삭제합니다.
               </Text>
               <Pressable
@@ -355,13 +385,15 @@ const styles = StyleSheet.create({
     width: 64,
   },
   backBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
   },
   backBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: '#334155',
   },
@@ -439,47 +471,103 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   googleBtn: {
-    height: 48,
+    minHeight: 52,
     borderRadius: 12,
-    backgroundColor: '#1d4ed8',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#747775',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  googleBtnPressed: {
+    backgroundColor: '#f8fafc',
+  },
+  googleBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  googleLogo: {
+    width: 20,
+    height: 20,
+  },
+  googleBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1f1f1f',
+  },
+  appleBtn: {
+    width: '100%',
+    height: 52,
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  profileAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#e2e8f0',
+  },
+  profileInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  sessionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  logoutAllBtn: {
+    minHeight: 38,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+  },
+  logoutAllBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  sessionsHelper: {
+    fontSize: 12,
+    color: '#64748b',
+    lineHeight: 17,
+    marginTop: -4,
+  },
+  primaryBtn: {
+    minHeight: 48,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: '#0f172a',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  googleBtnText: {
+  primaryBtnText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
   },
-  appleBtn: {
-    width: '100%',
-    height: 48,
-  },
-  buttonGroup: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  primaryBtn: {
+  secondaryBtn: {
+    minHeight: 46,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: '#0f172a',
-    alignItems: 'center',
-  },
-  primaryBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  secondaryBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 12,
     backgroundColor: '#f1f5f9',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryBtnText: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
     color: '#334155',
   },
@@ -506,25 +594,29 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   revokeBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    minHeight: 38,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: 8,
     backgroundColor: '#fee2e2',
+    justifyContent: 'center',
   },
   revokeBtnText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
     color: '#b91c1c',
   },
   dangerBtn: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 10,
+    minHeight: 48,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 12,
     backgroundColor: '#dc2626',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   dangerBtnText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '700',
     color: '#ffffff',
   },
