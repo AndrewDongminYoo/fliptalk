@@ -158,10 +158,10 @@ export function HalfPanel(props: {
   }, [sentNotice]);
 
   useEffect(() => {
-    if (incoming.length > 0) {
+    if (!inlineEditing && incoming.length > 0) {
       scrollRef.current?.scrollToEnd({ animated: true });
     }
-  }, [incoming.length]);
+  }, [incoming.length, inlineEditing]);
 
   const runCheckOnState = (candidate: DraftState) => {
     const started = beginTranslationCheck(candidate);
@@ -420,81 +420,78 @@ export function HalfPanel(props: {
         ) : null}
       </View>
 
-      {!inlineEditing && (
-        <ScrollView
-          ref={scrollRef}
-          style={styles.messagesScroll}
-          contentContainerStyle={styles.messagesContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {incoming.length === 0 ? (
-            <Text
-              {...cjkTextProps(lang)}
-              style={[styles.waitingText, { writingDirection: dir, textAlign }]}
-            >
-              {L.waiting}
-            </Text>
-          ) : (
-            incoming.map((msg) => {
-              const origDir = languageDirection(msg.turn.sourceLang);
-              return (
-                <View
-                  key={msg.id}
+      <ScrollView
+        ref={scrollRef}
+        style={[styles.messagesScroll, inlineEditing && styles.hiddenMessages]}
+        contentContainerStyle={styles.messagesContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {incoming.length === 0 ? (
+          <Text
+            {...cjkTextProps(lang)}
+            style={[styles.waitingText, { writingDirection: dir, textAlign }]}
+          >
+            {L.waiting}
+          </Text>
+        ) : (
+          incoming.map((msg) => {
+            const origDir = languageDirection(msg.turn.sourceLang);
+            return (
+              <View
+                key={msg.id}
+                style={[
+                  styles.messageBubble,
+                  { borderColor: accent.bubbleBorder },
+                ]}
+              >
+                <Text
+                  {...cjkTextProps(lang)}
                   style={[
-                    styles.messageBubble,
-                    { borderColor: accent.bubbleBorder },
+                    styles.translatedText,
+                    { writingDirection: dir, textAlign },
                   ]}
                 >
+                  {msg.turn.translatedText}
+                </Text>
+                <View style={styles.messageFooter}>
                   <Text
-                    {...cjkTextProps(lang)}
+                    {...cjkTextProps(msg.turn.sourceLang)}
                     style={[
-                      styles.translatedText,
-                      { writingDirection: dir, textAlign },
+                      styles.originalSubtext,
+                      {
+                        writingDirection: origDir,
+                        textAlign: origDir === 'rtl' ? 'right' : 'left',
+                      },
                     ]}
+                    numberOfLines={2}
                   >
-                    {msg.turn.translatedText}
+                    {msg.turn.originalText}
                   </Text>
-                  <View style={styles.messageFooter}>
+                  <Pressable
+                    onPress={() => handlePlayMessage(msg)}
+                    style={[
+                      styles.playBtn,
+                      playingTurn?.messageId === msg.id && styles.playBtnActive,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={L.play}
+                  >
                     <Text
-                      {...cjkTextProps(msg.turn.sourceLang)}
                       style={[
-                        styles.originalSubtext,
-                        {
-                          writingDirection: origDir,
-                          textAlign: origDir === 'rtl' ? 'right' : 'left',
-                        },
-                      ]}
-                      numberOfLines={2}
-                    >
-                      {msg.turn.originalText}
-                    </Text>
-                    <Pressable
-                      onPress={() => handlePlayMessage(msg)}
-                      style={[
-                        styles.playBtn,
+                        styles.playBtnText,
                         playingTurn?.messageId === msg.id &&
-                          styles.playBtnActive,
+                          styles.playBtnTextActive,
                       ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={L.play}
                     >
-                      <Text
-                        style={[
-                          styles.playBtnText,
-                          playingTurn?.messageId === msg.id &&
-                            styles.playBtnTextActive,
-                        ]}
-                      >
-                        {L.play}
-                      </Text>
-                    </Pressable>
-                  </View>
+                      {L.play}
+                    </Text>
+                  </Pressable>
                 </View>
-              );
-            })
-          )}
-        </ScrollView>
-      )}
+              </View>
+            );
+          })
+        )}
+      </ScrollView>
 
       {listening && !inlineEditing && state.draft.trim().length > 0 && (
         <View
@@ -853,6 +850,9 @@ const styles = StyleSheet.create({
   },
   messagesScroll: {
     flex: 1,
+  },
+  hiddenMessages: {
+    display: 'none',
   },
   messagesContent: {
     flexGrow: 1,
