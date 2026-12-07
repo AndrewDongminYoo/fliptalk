@@ -11,6 +11,7 @@ import { after, before, beforeEach, describe, test } from 'node:test';
 
 process.env['NODE_ENV'] = 'test';
 process.env['LOG_LEVEL'] = process.env['LOG_LEVEL'] ?? 'silent';
+process.env['DEEPL_TIER'] = 'free';
 process.env['DEEPL_API_KEY'] = 'test-key:fx';
 // Small global cap: one check of a 5000-character draft fits, two do not when
 // both legs are charged.

@@ -2,6 +2,7 @@ import app from './app';
 import { logger } from './lib/logger';
 import { startAuthCleanup } from './lib/authCleanup';
 import { startGoogleRedirectCheck } from './lib/googleRedirectCheck';
+import { assertValidDeepLStartupConfig } from './lib/deepl';
 
 const rawPort = process.env['PORT'];
 
@@ -16,6 +17,8 @@ const port = Number(rawPort);
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
+
+assertValidDeepLStartupConfig();
 
 app.listen(port, (err) => {
   if (err) {

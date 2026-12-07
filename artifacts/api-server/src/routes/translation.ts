@@ -7,6 +7,7 @@ import {
 } from '@workspace/api-zod';
 import {
   LANGUAGES,
+  DeepLConfigError,
   DeepLNotConfiguredError,
   DeepLRequestError,
   isConfigured,
@@ -84,6 +85,11 @@ router.post('/translate/check', async (req, res): Promise<void> => {
       }),
     );
   } catch (err) {
+    if (err instanceof DeepLConfigError) {
+      req.log.error({ message: err.message }, 'DeepL configuration error');
+      res.status(503).json({ error: 'Translation provider is misconfigured' });
+      return;
+    }
     if (err instanceof DeepLNotConfiguredError) {
       res.status(503).json({ error: 'DeepL API key is not configured' });
       return;
