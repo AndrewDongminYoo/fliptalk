@@ -111,7 +111,7 @@ export function OnePersonThread({
                   >
                     {m.originalText}
                   </p>
-                  <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground/80">
+                  <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
                     <span dir="auto">{nameOf(m.sourceLang)}</span>
                     {' → '}
                     <span dir="auto">{nameOf(m.targetLang)}</span>
