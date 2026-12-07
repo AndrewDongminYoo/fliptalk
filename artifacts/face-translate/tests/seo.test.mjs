@@ -141,7 +141,7 @@ test('unknown URLs and missing assets return HTTP 404, not the app shell', async
   }
 });
 
-test('only the public homepage, privacy policy and terms are listed for indexing', async () => {
+test('only the public homepage and privacy policy are listed for indexing', async () => {
   const robots = await (await fetch(`${origin}/robots.txt`)).text();
   assert.match(robots, /Disallow: \/history/);
   assert.match(robots, /Disallow: \/account/);
@@ -150,16 +150,14 @@ test('only the public homepage, privacy policy and terms are listed for indexing
     /Sitemap: https:\/\/flip-talk\.donminzzi\.kr\/sitemap\.xml/,
   );
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
-  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 3);
+  assert.equal((sitemap.match(/<loc>/g) ?? []).length, 2);
   assert.match(sitemap, /<loc>https:\/\/flip-talk\.donminzzi\.kr\/<\/loc>/);
   assert.match(
     sitemap,
     /<loc>https:\/\/flip-talk\.donminzzi\.kr\/privacy<\/loc>/,
   );
-  assert.match(
-    sitemap,
-    /<loc>https:\/\/flip-talk\.donminzzi\.kr\/terms<\/loc>/,
-  );
+  // The terms are a draft that is not reviewed yet, so they stay out of the sitemap.
+  assert.doesNotMatch(sitemap, /\/terms</);
 });
 
 test('privacy policy is a standalone public page for the Google consent screen', async () => {
@@ -195,7 +193,9 @@ test('terms of service is a standalone public page linked next to the privacy po
   assert.match(html, /<html lang="ko">/);
   assert.match(html, /<h1>이용약관<\/h1>/);
   assert.match(html, /<title>이용약관 \| 마주보기 번역<\/title>/);
-  assert.match(html, /<meta name="robots" content="index, follow"/);
+  // A draft must not be indexed; links on it may still be followed.
+  assert.match(html, /초안\(운영자 검토 전\)/);
+  assert.match(html, /<meta name="robots" content="noindex, follow"/);
   assert.match(html, /DeepL/);
   assert.match(html, /틀리거나/);
   assert.match(html, /계정을 삭제/);

@@ -3,7 +3,8 @@
 ## In scope
 
 - Public entry route `/` of 마주보기 번역 (face-to-face translator), including metadata, sharing, crawler-readable product explanation, and source-detectable WCAG 2.2 A/AA accessibility of the public translation interface.
-- Public static legal documents `/privacy` and `/terms`, linked from the homepage and sitemap.
+- Public static legal documents `/privacy` and `/terms`, linked from the homepage. Only `/privacy` is in the sitemap and indexable.
+- `/terms` is a draft that is not reviewed yet. It carries `noindex, follow` and stays out of the sitemap until the review is complete.
 
 ## Out of scope
 
