@@ -142,8 +142,11 @@ export default function ConversationScreen() {
 
     const showSub = Keyboard.addListener(showEvent, (e) => {
       keyboardVisibleRef.current = true;
+      // Android defaults to `softwareKeyboardLayoutMode: "resize"`, so the OS
+      // already shrinks the window; only iOS needs explicit keyboard height padding.
+      const nextPadding = Platform.OS === 'ios' ? e.endCoordinates.height : 0;
       Animated.timing(keyboardOffset, {
-        toValue: e.endCoordinates.height,
+        toValue: nextPadding,
         duration: e.duration && e.duration > 0 ? e.duration : 250,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: false,

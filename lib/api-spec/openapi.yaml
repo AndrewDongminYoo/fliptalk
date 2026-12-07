@@ -916,6 +916,11 @@ components:
               oneOf:
                 - $ref: "#/components/schemas/Message"
                 - type: "null"
+            firstSpeaker:
+              description: Speaker of the earliest message in the conversation (for starter-first language pair ordering).
+              oneOf:
+                - $ref: "#/components/schemas/Speaker"
+                - type: "null"
             matchedMessage:
               description: >-
                 Only set when listing with q: the most recent message whose

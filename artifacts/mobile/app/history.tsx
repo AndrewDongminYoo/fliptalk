@@ -267,7 +267,9 @@ export default function HistoryScreen() {
               >
                 <View style={styles.cardTop}>
                   <Text style={styles.pairBadge}>
-                    {bottomMeta.nativeName} ↔ {topMeta.nativeName}
+                    {item.firstSpeaker === 'top'
+                      ? `${topMeta.nativeName} ↔ ${bottomMeta.nativeName}`
+                      : `${bottomMeta.nativeName} ↔ ${topMeta.nativeName}`}
                   </Text>
                   <Text style={styles.dateText}>
                     {formatDate(item.updatedAt)}

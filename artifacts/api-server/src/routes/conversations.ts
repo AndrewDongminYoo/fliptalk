@@ -216,6 +216,20 @@ router.get('/conversations', async (req, res): Promise<void> => {
           desc(messagesTable.id),
         )
     : [];
+  const firsts = ids.length
+    ? await db
+        .selectDistinctOn([messagesTable.conversationId], {
+          conversationId: messagesTable.conversationId,
+          speaker: messagesTable.speaker,
+        })
+        .from(messagesTable)
+        .where(inArray(messagesTable.conversationId, ids))
+        .orderBy(
+          messagesTable.conversationId,
+          asc(messagesTable.createdAt),
+          asc(messagesTable.id),
+        )
+    : [];
   const matches =
     pattern && ids.length
       ? await db
@@ -235,6 +249,7 @@ router.get('/conversations', async (req, res): Promise<void> => {
       : [];
   const countMap = new Map(counts.map((c) => [c.conversationId, c.count]));
   const lastMap = new Map(lasts.map((m) => [m.conversationId, m]));
+  const firstMap = new Map(firsts.map((m) => [m.conversationId, m.speaker]));
   const matchMap = new Map(matches.map((m) => [m.conversationId, m]));
   res.json(
     ListConversationsResponse.parse(
@@ -242,6 +257,7 @@ router.get('/conversations', async (req, res): Promise<void> => {
         ...c,
         messageCount: countMap.get(c.id) ?? 0,
         lastMessage: lastMap.get(c.id) ?? null,
+        firstSpeaker: firstMap.get(c.id) ?? null,
         ...(pattern ? { matchedMessage: matchMap.get(c.id) ?? null } : {}),
       })),
     ),

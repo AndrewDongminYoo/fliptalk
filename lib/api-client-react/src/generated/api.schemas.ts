@@ -213,6 +213,8 @@ export interface ConversationUpdate {
 export type ConversationSummary = Conversation & ({
   messageCount: number;
   lastMessage: Message | null;
+  /** Speaker of the earliest message in the conversation (for starter-first language pair ordering). */
+  firstSpeaker?: Speaker | null;
   /** Only set when listing with q: the most recent message whose original or translated text contains q (null when only the title matched). */
   matchedMessage?: Message | null;
 });
