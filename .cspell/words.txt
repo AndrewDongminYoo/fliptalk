@@ -45,6 +45,8 @@ onnxruntime-node
 oracledb
 PGDATABASE
 PGHOST
+PGPASSWORD
+PGPORT
 PGUSER
 PKCE
 pointsize
