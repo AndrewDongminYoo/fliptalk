@@ -12,6 +12,7 @@ import {
   DEFAULT_LANGUAGE_PAIR,
   FALLBACK_LANGUAGES,
   resolveLanguagePair,
+  type ConversationMode,
 } from '@workspace/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,8 +34,9 @@ import {
   type ApprovedMessage,
   type ApproveTurnOutcome,
 } from '../src/components/half-panel';
+import { OnePersonThread } from '../src/components/one-person-thread';
 import { OrientedModal } from '../src/components/oriented-modal';
-import { stopAllAudio } from '../src/lib/audio-runtime';
+import { audioSession, stopAllAudio } from '../src/lib/audio-runtime';
 import { useAuth } from '../src/lib/auth';
 import type { CheckedTurn, LangCode } from '../src/lib/checked-turn';
 import {
@@ -46,10 +48,17 @@ import {
 import { mobileLabelsFor } from '../src/lib/mobile-labels';
 import { overlayRotationDeg, type Side } from '../src/lib/orientation-policy';
 import {
+  resolveSoloUiLabels,
+  shouldAutoPlayAfterSave,
+  toggleConversationMode,
+} from '../src/lib/solo-mode';
+import {
   markOnboardingSeen,
+  readConversationMode,
   readOnboardingSeen,
   readRememberedConversationId,
   readStoredLanguagePair,
+  storeConversationMode,
   storeLanguagePair,
   storeRememberedConversationId,
 } from '../src/lib/storage';
@@ -58,6 +67,7 @@ import {
   requestSpeechPermission,
 } from '../src/lib/stt';
 import { cjkTextProps } from '../src/lib/text-wrap';
+import { speakTranslation } from '../src/lib/tts';
 import { useScreenOrientationControl } from '../src/lib/use-screen-orientation';
 
 type PendingPermissionCallbacks = {
@@ -79,10 +89,22 @@ export default function ConversationScreen() {
   );
   const [storageReady, setStorageReady] = useState(false);
   const [activeConvId, setActiveConvId] = useState<number | null>(null);
+  const activeConvIdRef = useRef<number | null>(null);
+  activeConvIdRef.current = activeConvId;
   const [createFailed, setCreateFailed] = useState(false);
   const [clearConfirmSide, setClearConfirmSide] = useState<Side | null>(null);
   const [permissionPromptOpen, setPermissionPromptOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [mode, setMode] = useState<ConversationMode>('split');
+  const modeRef = useRef<ConversationMode>('split');
+  modeRef.current = mode;
+  const [playingSoloMessageId, setPlayingSoloMessageId] = useState<
+    number | null
+  >(null);
+  const [soloSpeechNotice, setSoloSpeechNotice] = useState<string | null>(null);
+  const soloPlayReqRef = useRef(0);
+  const autoPlayEpochRef = useRef(0);
+  const focusedRef = useRef(true);
   const insets = useSafeAreaInsets();
   const keyboardOffset = useRef(new Animated.Value(insets.bottom)).current;
   const keyboardVisibleRef = useRef(false);
@@ -120,8 +142,13 @@ export default function ConversationScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      focusedRef.current = true;
       return () => {
+        focusedRef.current = false;
+        autoPlayEpochRef.current += 1;
+        soloPlayReqRef.current += 1;
         stopAllAudio();
+        setPlayingSoloMessageId(null);
       };
     }, []),
   );
@@ -169,12 +196,16 @@ export default function ConversationScreen() {
     };
   }, [insets.bottom, keyboardOffset]);
 
-  // Show a concise first-launch guide once per installation.
+  // Show a concise first-launch guide once per installation and load device-local mode.
   useEffect(() => {
     let active = true;
-    void readOnboardingSeen().then((seen) => {
-      if (active && !seen) setOnboardingOpen(true);
-    });
+    void Promise.all([readOnboardingSeen(), readConversationMode()]).then(
+      ([seen, savedMode]) => {
+        if (!active) return;
+        if (!seen) setOnboardingOpen(true);
+        setMode(savedMode);
+      },
+    );
     return () => {
       active = false;
     };
@@ -244,6 +275,10 @@ export default function ConversationScreen() {
     async (pair?: { topLang: LangCode; bottomLang: LangCode }) => {
       if (creatingRef.current) return null;
       creatingRef.current = true;
+      autoPlayEpochRef.current += 1;
+      soloPlayReqRef.current += 1;
+      setPlayingSoloMessageId(null);
+      setSoloSpeechNotice(null);
       setCreateFailed(false);
       const nextTop = pair?.topLang ?? topLang;
       const nextBottom = pair?.bottomLang ?? bottomLang;
@@ -368,14 +403,70 @@ export default function ConversationScreen() {
     }
   };
 
+  const soloLabels = resolveSoloUiLabels(bottomLang);
+  const soloSpeechUnavailableRef = useRef(soloLabels.speechUnavailable);
+  soloSpeechUnavailableRef.current = soloLabels.speechUnavailable;
+
+  const stopSoloPlayback = useCallback(() => {
+    autoPlayEpochRef.current += 1;
+    soloPlayReqRef.current += 1;
+    audioSession.stopTts();
+    setPlayingSoloMessageId(null);
+  }, []);
+
+  const playSoloMessage = useCallback(
+    (msg: { id: number; text: string; lang: LangCode }) => {
+      autoPlayEpochRef.current += 1;
+      setSoloSpeechNotice(null);
+      const reqId = ++soloPlayReqRef.current;
+      setPlayingSoloMessageId(msg.id);
+      void speakTranslation({
+        text: msg.text,
+        lang: msg.lang,
+        onDone: () => {
+          if (soloPlayReqRef.current === reqId) {
+            setPlayingSoloMessageId(null);
+          }
+        },
+        onError: () => {
+          if (soloPlayReqRef.current === reqId) {
+            setPlayingSoloMessageId(null);
+            setSoloSpeechNotice(soloSpeechUnavailableRef.current);
+          }
+        },
+      });
+    },
+    [],
+  );
+
+  const handleToggleMode = useCallback(() => {
+    autoPlayEpochRef.current += 1;
+    stopAllAudio();
+    void orientation.restorePortraitUp();
+    soloPlayReqRef.current += 1;
+    setPlayingSoloMessageId(null);
+    setSoloSpeechNotice(null);
+    const next = toggleConversationMode(modeRef.current);
+    setMode(next);
+    void storeConversationMode(next);
+  }, [orientation]);
+
+  const handleBeforeVoiceStart = useCallback(() => {
+    autoPlayEpochRef.current += 1;
+    soloPlayReqRef.current += 1;
+    setPlayingSoloMessageId(null);
+    setSoloSpeechNotice(null);
+  }, []);
+
   const saveTurnToConversation = useCallback(
     async (
       convId: number,
       senderSide: Side,
       turn: CheckedTurn,
     ): Promise<ApproveTurnOutcome> => {
+      const autoPlayEpoch = autoPlayEpochRef.current;
       try {
-        await addMessageMutation.mutateAsync({
+        const saved = await addMessageMutation.mutateAsync({
           id: convId,
           data: {
             speaker: senderSide,
@@ -395,6 +486,19 @@ export default function ConversationScreen() {
             queryKey: getListConversationsQueryKey(),
           }),
         ]);
+        if (
+          focusedRef.current &&
+          autoPlayEpochRef.current === autoPlayEpoch &&
+          activeConvIdRef.current === convId &&
+          audioSession.getActiveSttSide() === null &&
+          shouldAutoPlayAfterSave(modeRef.current, senderSide)
+        ) {
+          playSoloMessage({
+            id: saved.id,
+            text: turn.translatedText,
+            lang: turn.targetLang,
+          });
+        }
         return 'ok';
       } catch (err) {
         if (isSessionExpiredError(err)) {
@@ -411,7 +515,7 @@ export default function ConversationScreen() {
         return 'error';
       }
     },
-    [addMessageMutation, auth, queryClient],
+    [addMessageMutation, auth, playSoloMessage, queryClient],
   );
 
   const handleApproveTurn = useCallback(
@@ -502,9 +606,103 @@ export default function ConversationScreen() {
     createFailed ||
     createMutation.isPending;
 
+  const toolbar = (
+    <View style={[styles.divider, mode === 'solo' && styles.soloTopBar]}>
+      <Pressable
+        onPress={() => {
+          stopAllAudio();
+          router.push('/history');
+        }}
+        style={styles.dividerBtn}
+        accessibilityRole="button"
+      >
+        <View style={styles.historyIcon}>
+          <View style={styles.historyLine} />
+          <View style={styles.historyLine} />
+          <View style={[styles.historyLine, styles.historyLineShort]} />
+        </View>
+        <Text style={styles.dividerBtnText}>기록</Text>
+      </Pressable>
+
+      <View style={styles.dividerCenter}>
+        {(!storageReady ||
+          loadAction === 'loading' ||
+          createMutation.isPending) && (
+          <ActivityIndicator size="small" color="#94a3b8" />
+        )}
+        <Pressable
+          onPress={() => setClearConfirmSide('bottom')}
+          style={styles.dividerBtn}
+          accessibilityRole="button"
+        >
+          <Text style={styles.plusIcon}>+</Text>
+          <Text style={styles.dividerBtnText} numberOfLines={1}>
+            {ownerLabels.newConversation}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={handleToggleMode}
+          style={[
+            styles.dividerBtn,
+            styles.modeToggleBtn,
+            mode === 'solo' && styles.modeToggleBtnActive,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={
+            mode === 'split' ? soloLabels.soloMode : soloLabels.splitMode
+          }
+        >
+          <Text
+            style={[
+              styles.dividerBtnText,
+              mode === 'solo' && styles.modeToggleBtnTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            {mode === 'split' ? soloLabels.soloMode : soloLabels.splitMode}
+          </Text>
+        </Pressable>
+      </View>
+
+      <Pressable
+        onPress={() => {
+          stopAllAudio();
+          router.push('/account');
+        }}
+        style={[
+          styles.dividerBtn,
+          styles.dividerAccountBtn,
+          auth.user && styles.dividerBtnSignedIn,
+        ]}
+        accessibilityRole="button"
+      >
+        {auth.user?.picture ? (
+          <Image
+            source={{ uri: auth.user.picture }}
+            style={styles.dividerAvatar}
+          />
+        ) : (
+          <View style={styles.personIcon} accessible={false}>
+            <View style={styles.personHead} />
+            <View style={styles.personBody} />
+          </View>
+        )}
+        <Text style={styles.dividerBtnText} numberOfLines={1}>
+          {auth.user ? (auth.user.name ?? '계정') : '계정'}
+        </Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={styles.root}>
-      <View style={[styles.topSafeArea, { height: insets.top }]} />
+      <View
+        style={[
+          styles.topSafeArea,
+          mode === 'solo' && styles.topSafeAreaSolo,
+          { height: insets.top },
+        ]}
+      />
       <Animated.View
         style={[
           styles.flex,
@@ -574,103 +772,110 @@ export default function ConversationScreen() {
             </View>
           )}
 
-        <HalfPanel
-          side="top"
-          lang={topLang}
-          otherLang={bottomLang}
-          languages={languages}
-          incoming={topIncoming}
-          screenMode={orientation.screenMode}
-          supportsPortraitDown={orientation.supportsPortraitDown}
-          disabled={controlsDisabled}
-          onSelectLang={(code) => handleSelectLang('top', code)}
-          onApproveTurn={handleApproveTurn}
-          onRolloverAndSend={handleRolloverAndSend}
-          onEnterPortraitDown={orientation.enterPortraitDown}
-          onRestorePortraitUp={orientation.restorePortraitUp}
-          onRequestVoicePermission={handleRequestVoicePermission}
-        />
+        {mode === 'solo' ? (
+          <>
+            {toolbar}
+            <OnePersonThread
+              messages={messages}
+              ownerLang={bottomLang}
+              languages={languages}
+              playingMessageId={playingSoloMessageId}
+              speechNotice={soloSpeechNotice}
+              onPlayMessage={(msg) =>
+                playSoloMessage({
+                  id: msg.id,
+                  text: msg.turn.translatedText,
+                  lang: msg.turn.targetLang,
+                })
+              }
+              onStopPlayback={stopSoloPlayback}
+            />
+            <HalfPanel
+              key="panel-top"
+              side="top"
+              conversationId={activeConvId}
+              lang={topLang}
+              otherLang={bottomLang}
+              languages={languages}
+              incoming={topIncoming}
+              screenMode={orientation.screenMode}
+              supportsPortraitDown={orientation.supportsPortraitDown}
+              solo
+              ownerLang={bottomLang}
+              disabled={controlsDisabled}
+              onBeforeVoiceStart={handleBeforeVoiceStart}
+              onSelectLang={(code) => handleSelectLang('top', code)}
+              onApproveTurn={handleApproveTurn}
+              onRolloverAndSend={handleRolloverAndSend}
+              onEnterPortraitDown={orientation.enterPortraitDown}
+              onRestorePortraitUp={orientation.restorePortraitUp}
+              onRequestVoicePermission={handleRequestVoicePermission}
+            />
+            <HalfPanel
+              key="panel-bottom"
+              side="bottom"
+              conversationId={activeConvId}
+              lang={bottomLang}
+              otherLang={topLang}
+              languages={languages}
+              incoming={bottomIncoming}
+              screenMode={orientation.screenMode}
+              supportsPortraitDown={orientation.supportsPortraitDown}
+              solo
+              ownerLang={bottomLang}
+              disabled={controlsDisabled}
+              onBeforeVoiceStart={handleBeforeVoiceStart}
+              onSelectLang={(code) => handleSelectLang('bottom', code)}
+              onApproveTurn={handleApproveTurn}
+              onRolloverAndSend={handleRolloverAndSend}
+              onEnterPortraitDown={orientation.enterPortraitDown}
+              onRestorePortraitUp={orientation.restorePortraitUp}
+              onRequestVoicePermission={handleRequestVoicePermission}
+            />
+          </>
+        ) : (
+          <>
+            <HalfPanel
+              key="panel-top"
+              side="top"
+              conversationId={activeConvId}
+              lang={topLang}
+              otherLang={bottomLang}
+              languages={languages}
+              incoming={topIncoming}
+              screenMode={orientation.screenMode}
+              supportsPortraitDown={orientation.supportsPortraitDown}
+              disabled={controlsDisabled}
+              onSelectLang={(code) => handleSelectLang('top', code)}
+              onApproveTurn={handleApproveTurn}
+              onRolloverAndSend={handleRolloverAndSend}
+              onEnterPortraitDown={orientation.enterPortraitDown}
+              onRestorePortraitUp={orientation.restorePortraitUp}
+              onRequestVoicePermission={handleRequestVoicePermission}
+            />
 
-        <View style={styles.divider}>
-          <Pressable
-            onPress={() => {
-              stopAllAudio();
-              router.push('/history');
-            }}
-            style={styles.dividerBtn}
-            accessibilityRole="button"
-          >
-            <View style={styles.historyIcon}>
-              <View style={styles.historyLine} />
-              <View style={styles.historyLine} />
-              <View style={[styles.historyLine, styles.historyLineShort]} />
-            </View>
-            <Text style={styles.dividerBtnText}>기록</Text>
-          </Pressable>
+            {toolbar}
 
-          <View style={styles.dividerCenter}>
-            {(!storageReady ||
-              loadAction === 'loading' ||
-              createMutation.isPending) && (
-              <ActivityIndicator size="small" color="#94a3b8" />
-            )}
-            <Pressable
-              onPress={() => setClearConfirmSide('bottom')}
-              style={styles.dividerBtn}
-              accessibilityRole="button"
-            >
-              <Text style={styles.plusIcon}>+</Text>
-              <Text style={styles.dividerBtnText}>
-                {ownerLabels.newConversation}
-              </Text>
-            </Pressable>
-          </View>
-
-          <Pressable
-            onPress={() => {
-              stopAllAudio();
-              router.push('/account');
-            }}
-            style={[
-              styles.dividerBtn,
-              styles.dividerAccountBtn,
-              auth.user && styles.dividerBtnSignedIn,
-            ]}
-            accessibilityRole="button"
-          >
-            {auth.user?.picture ? (
-              <Image
-                source={{ uri: auth.user.picture }}
-                style={styles.dividerAvatar}
-              />
-            ) : (
-              <View style={styles.personIcon} accessible={false}>
-                <View style={styles.personHead} />
-                <View style={styles.personBody} />
-              </View>
-            )}
-            <Text style={styles.dividerBtnText} numberOfLines={1}>
-              {auth.user ? (auth.user.name ?? '계정') : '계정'}
-            </Text>
-          </Pressable>
-        </View>
-
-        <HalfPanel
-          side="bottom"
-          lang={bottomLang}
-          otherLang={topLang}
-          languages={languages}
-          incoming={bottomIncoming}
-          screenMode={orientation.screenMode}
-          supportsPortraitDown={orientation.supportsPortraitDown}
-          disabled={controlsDisabled}
-          onSelectLang={(code) => handleSelectLang('bottom', code)}
-          onApproveTurn={handleApproveTurn}
-          onRolloverAndSend={handleRolloverAndSend}
-          onEnterPortraitDown={orientation.enterPortraitDown}
-          onRestorePortraitUp={orientation.restorePortraitUp}
-          onRequestVoicePermission={handleRequestVoicePermission}
-        />
+            <HalfPanel
+              key="panel-bottom"
+              side="bottom"
+              conversationId={activeConvId}
+              lang={bottomLang}
+              otherLang={topLang}
+              languages={languages}
+              incoming={bottomIncoming}
+              screenMode={orientation.screenMode}
+              supportsPortraitDown={orientation.supportsPortraitDown}
+              disabled={controlsDisabled}
+              onSelectLang={(code) => handleSelectLang('bottom', code)}
+              onApproveTurn={handleApproveTurn}
+              onRolloverAndSend={handleRolloverAndSend}
+              onEnterPortraitDown={orientation.enterPortraitDown}
+              onRestorePortraitUp={orientation.restorePortraitUp}
+              onRequestVoicePermission={handleRequestVoicePermission}
+            />
+          </>
+        )}
       </Animated.View>
 
       <OrientedModal
@@ -728,9 +933,11 @@ export default function ConversationScreen() {
       <OrientedModal
         visible={clearConfirmSide !== null}
         rotationDeg={
-          clearConfirmSide
-            ? overlayRotationDeg(clearConfirmSide, orientation.screenMode)
-            : 0
+          mode === 'solo'
+            ? 0
+            : clearConfirmSide
+              ? overlayRotationDeg(clearConfirmSide, orientation.screenMode)
+              : 0
         }
         onRequestClose={() => setClearConfirmSide(null)}
       >
@@ -803,6 +1010,24 @@ const styles = StyleSheet.create({
   },
   topSafeArea: {
     backgroundColor: '#f4f7ff',
+  },
+  topSafeAreaSolo: {
+    backgroundColor: '#ffffff',
+  },
+  soloTopBar: {
+    backgroundColor: '#ffffff',
+    borderTopWidth: 0,
+  },
+  modeToggleBtn: {
+    flexShrink: 1,
+    maxWidth: 132,
+    backgroundColor: '#f1f5f9',
+  },
+  modeToggleBtnActive: {
+    backgroundColor: '#0f172a',
+  },
+  modeToggleBtnTextActive: {
+    color: '#ffffff',
   },
   flex: {
     flex: 1,
