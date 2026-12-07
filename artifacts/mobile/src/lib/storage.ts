@@ -1,8 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  CONVERSATION_MODE_STORAGE_KEY,
   LANGUAGE_PAIR_STORAGE_KEY,
+  parseConversationMode,
   parseLanguagePair,
   serializeLanguagePair,
+  type ConversationMode,
   type LanguagePair,
 } from '@workspace/shared';
 import * as SecureStore from 'expo-secure-store';
@@ -118,6 +121,26 @@ export async function storeLanguagePair(pair: LanguagePair): Promise<void> {
     );
   } catch {
     // Ignore storage errors.
+  }
+}
+
+export async function readConversationMode(): Promise<ConversationMode> {
+  try {
+    return parseConversationMode(
+      await AsyncStorage.getItem(CONVERSATION_MODE_STORAGE_KEY),
+    );
+  } catch {
+    return 'split';
+  }
+}
+
+export async function storeConversationMode(
+  mode: ConversationMode,
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CONVERSATION_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors; active mode remains in memory.
   }
 }
 

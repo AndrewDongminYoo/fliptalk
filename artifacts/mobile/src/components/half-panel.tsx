@@ -40,6 +40,7 @@ import {
   type ScreenMode,
   type Side,
 } from '../lib/orientation-policy';
+import { isDirectPartnerTurn, resolveSoloUiLabels } from '../lib/solo-mode';
 import { cancelDictation, startDictation, stopDictation } from '../lib/stt';
 import { cjkTextProps } from '../lib/text-wrap';
 import { speakTranslation } from '../lib/tts';
@@ -56,13 +57,17 @@ export type ApproveTurnOutcome = 'ok' | 'full' | 'expired_check' | 'error';
 
 export function HalfPanel(props: {
   side: Side;
+  conversationId?: number | null;
   lang: LangCode;
   otherLang: LangCode;
   languages: readonly LanguageInfo[];
   incoming: readonly ApprovedMessage[];
   screenMode: ScreenMode;
   supportsPortraitDown: boolean;
+  solo?: boolean;
+  ownerLang?: LangCode;
   disabled?: boolean;
+  onBeforeVoiceStart?: () => void;
   onSelectLang: (code: LangCode) => void;
   onApproveTurn: (side: Side, turn: CheckedTurn) => Promise<ApproveTurnOutcome>;
   onRolloverAndSend?: (
@@ -77,12 +82,18 @@ export function HalfPanel(props: {
   ) => Promise<void>;
 }) {
   const { side, lang, otherLang, languages, incoming, screenMode } = props;
-  const L = mobileLabelsFor(lang);
+  const solo = Boolean(props.solo);
+  const partnerTurn = isDirectPartnerTurn(solo ? 'solo' : 'split', side);
+  const labelLang = solo && props.ownerLang ? props.ownerLang : lang;
+  const L = mobileLabelsFor(labelLang);
+  const soloL = resolveSoloUiLabels(labelLang);
   const langMeta = findLanguageInfo(lang, languages);
-  const dir = languageDirection(lang);
+  const dir = languageDirection(labelLang);
   const textAlign = dir === 'rtl' ? 'right' : 'left';
-  const rotation = panelRotationDeg(side, screenMode);
-  const modalRotation = overlayRotationDeg(side, screenMode);
+  const inputDir = languageDirection(lang);
+  const inputTextAlign = inputDir === 'rtl' ? 'right' : 'left';
+  const rotation = solo ? 0 : panelRotationDeg(side, screenMode);
+  const modalRotation = solo ? 0 : overlayRotationDeg(side, screenMode);
 
   const [state, setState] = useState<DraftState>(() =>
     createDraftState(lang, otherLang),
@@ -118,6 +129,16 @@ export function HalfPanel(props: {
   const checkMutation = useCheckTranslation();
   const mutateRef = useRef(checkMutation.mutateAsync);
   mutateRef.current = checkMutation.mutateAsync;
+  const partnerTurnRef = useRef(partnerTurn);
+  partnerTurnRef.current = partnerTurn;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const disabledRef = useRef(Boolean(props.disabled));
+  disabledRef.current = Boolean(props.disabled);
+  const onApproveTurnRef = useRef(props.onApproveTurn);
+  onApproveTurnRef.current = props.onApproveTurn;
+  const conversationIdRef = useRef<number | null>(props.conversationId ?? null);
+  conversationIdRef.current = props.conversationId ?? null;
 
   const cancelOwnDictation = (
     reason: 'abort' | 'manual_edit' | 'send' | 'clear',
@@ -148,6 +169,13 @@ export function HalfPanel(props: {
   useEffect(() => {
     cancelOwnDictation('abort');
     setMicTakenOver(false);
+    setInlineEditing(false);
+    setUprightSheetOpen(false);
+  }, [solo]);
+
+  useEffect(() => {
+    cancelOwnDictation('abort');
+    setMicTakenOver(false);
     setState((prev) => updateDraftLanguages(prev, lang, otherLang));
   }, [lang, otherLang]);
 
@@ -163,23 +191,75 @@ export function HalfPanel(props: {
     }
   }, [incoming.length, inlineEditing]);
 
+  const submitCheckedTurn = async (
+    submittedVersion: number,
+    turn: CheckedTurn,
+    rollover = false,
+  ) => {
+    if (savingRef.current || disabledRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveIssue(null);
+    try {
+      const outcome =
+        rollover && props.onRolloverAndSend
+          ? await props.onRolloverAndSend(side, turn)
+          : await onApproveTurnRef.current(side, turn);
+      const unchanged = stateRef.current.version === submittedVersion;
+      if (outcome === 'ok') {
+        setState((cur) =>
+          cur.version === submittedVersion ? clearDraft(cur) : cur,
+        );
+        setSentNotice(true);
+        if (unchanged) finishEditing();
+      } else if (outcome === 'expired_check') {
+        // Keep the draft intact so the speaker can re-check without retyping.
+        setState((cur) =>
+          cur.version === submittedVersion ? invalidateCheckedTurn(cur) : cur,
+        );
+        if (unchanged) setSaveIssue('expired_check');
+      } else if (unchanged) {
+        setSaveIssue(outcome);
+      }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
   const runCheckOnState = (candidate: DraftState) => {
     const started = beginTranslationCheck(candidate);
     if (!started) {
       setState(candidate);
       return;
     }
+    const directSaveRequested = partnerTurnRef.current;
+    const startedConversationId = conversationIdRef.current;
     setState(started.nextState);
     void mutateRef
       .current({ data: started.input })
       .then((res) => {
-        setState((prev) =>
-          applyTranslationCheckSuccess(prev, started.requestVersion, {
+        const nextState = applyTranslationCheckSuccess(
+          stateRef.current,
+          started.requestVersion,
+          {
             translatedText: res.translatedText,
             backTranslatedText: res.backTranslatedText,
             checkToken: res.checkToken,
-          }),
+          },
         );
+        setState(nextState);
+        if (
+          directSaveRequested &&
+          partnerTurnRef.current &&
+          conversationIdRef.current === startedConversationId &&
+          nextState.version === started.requestVersion
+        ) {
+          const direct = approveCheckedTurn(nextState);
+          if (direct) {
+            void submitCheckedTurn(started.requestVersion, direct.turn, false);
+          }
+        }
       })
       .catch((err) => {
         setState((prev) =>
@@ -199,7 +279,7 @@ export function HalfPanel(props: {
   const finishEditing = () => {
     setInlineEditing(false);
     setUprightSheetOpen(false);
-    if (side === 'top') {
+    if (side === 'top' && !solo) {
       void props.onRestorePortraitUp();
     }
   };
@@ -210,32 +290,7 @@ export function HalfPanel(props: {
     const submittedVersion = stateRef.current.version;
     const approved = approveCheckedTurn(stateRef.current);
     if (!approved) return;
-    setSaving(true);
-    setSaveIssue(null);
-    try {
-      const outcome =
-        rollover && props.onRolloverAndSend
-          ? await props.onRolloverAndSend(side, approved.turn)
-          : await props.onApproveTurn(side, approved.turn);
-      const unchanged = stateRef.current.version === submittedVersion;
-      if (outcome === 'ok') {
-        setState((cur) =>
-          cur.version === submittedVersion ? clearDraft(cur) : cur,
-        );
-        setSentNotice(true);
-        if (unchanged) finishEditing();
-      } else if (outcome === 'expired_check') {
-        // Keep the draft intact so the speaker can re-check without retyping.
-        setState((cur) =>
-          cur.version === submittedVersion ? invalidateCheckedTurn(cur) : cur,
-        );
-        if (unchanged) setSaveIssue('expired_check');
-      } else if (unchanged) {
-        setSaveIssue(outcome);
-      }
-    } finally {
-      setSaving(false);
-    }
+    await submitCheckedTurn(submittedVersion, approved.turn, rollover);
   };
 
   const handleClear = () => {
@@ -258,7 +313,7 @@ export function HalfPanel(props: {
     cancelOwnDictation('manual_edit');
     setSentNotice(false);
     setMicTakenOver(false);
-    if (side === 'top') {
+    if (side === 'top' && !solo) {
       const strategy = resolveTopEditStrategy(props.supportsPortraitDown);
       if (strategy.kind === 'invert_screen') {
         const locked = await props.onEnterPortraitDown();
@@ -274,6 +329,7 @@ export function HalfPanel(props: {
   };
 
   const beginVoiceNow = () => {
+    props.onBeforeVoiceStart?.();
     setSentNotice(false);
     setMicTakenOver(false);
     setMicIssue(null);
@@ -372,6 +428,7 @@ export function HalfPanel(props: {
     <View
       style={[
         styles.panel,
+        solo && styles.soloPanel,
         { backgroundColor: accent.bg, direction: dir },
         listening && {
           borderWidth: 2,
@@ -403,16 +460,23 @@ export function HalfPanel(props: {
         </View>
       )}
       <View style={styles.header}>
-        <Pressable
-          onPress={() => setPickerOpen(true)}
-          style={[styles.langChip, { backgroundColor: accent.chipBg }]}
-          accessibilityRole="button"
-          accessibilityLabel={L.pickLanguage}
-        >
-          <Text style={[styles.langChipText, { color: accent.chipText }]}>
-            {langMeta.nativeName} ▾
-          </Text>
-        </Pressable>
+        <View style={styles.headerStart}>
+          <Pressable
+            onPress={() => setPickerOpen(true)}
+            style={[styles.langChip, { backgroundColor: accent.chipBg }]}
+            accessibilityRole="button"
+            accessibilityLabel={L.pickLanguage}
+          >
+            <Text style={[styles.langChipText, { color: accent.chipText }]}>
+              {langMeta.nativeName} ▾
+            </Text>
+          </Pressable>
+          {partnerTurn && (
+            <Text style={styles.partnerBadge} numberOfLines={1}>
+              {soloL.partnerTurn}
+            </Text>
+          )}
+        </View>
         {listening ? (
           <Text style={styles.listeningBadge}>{L.listening}</Text>
         ) : sentNotice ? (
@@ -420,78 +484,84 @@ export function HalfPanel(props: {
         ) : null}
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        style={[styles.messagesScroll, inlineEditing && styles.hiddenMessages]}
-        contentContainerStyle={styles.messagesContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {incoming.length === 0 ? (
-          <Text
-            {...cjkTextProps(lang)}
-            style={[styles.waitingText, { writingDirection: dir, textAlign }]}
-          >
-            {L.waiting}
-          </Text>
-        ) : (
-          incoming.map((msg) => {
-            const origDir = languageDirection(msg.turn.sourceLang);
-            return (
-              <View
-                key={msg.id}
-                style={[
-                  styles.messageBubble,
-                  { borderColor: accent.bubbleBorder },
-                ]}
-              >
-                <Text
-                  {...cjkTextProps(lang)}
+      {!solo && (
+        <ScrollView
+          ref={scrollRef}
+          style={[
+            styles.messagesScroll,
+            inlineEditing && styles.hiddenMessages,
+          ]}
+          contentContainerStyle={styles.messagesContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {incoming.length === 0 ? (
+            <Text
+              {...cjkTextProps(lang)}
+              style={[styles.waitingText, { writingDirection: dir, textAlign }]}
+            >
+              {L.waiting}
+            </Text>
+          ) : (
+            incoming.map((msg) => {
+              const origDir = languageDirection(msg.turn.sourceLang);
+              return (
+                <View
+                  key={msg.id}
                   style={[
-                    styles.translatedText,
-                    { writingDirection: dir, textAlign },
+                    styles.messageBubble,
+                    { borderColor: accent.bubbleBorder },
                   ]}
                 >
-                  {msg.turn.translatedText}
-                </Text>
-                <View style={styles.messageFooter}>
                   <Text
-                    {...cjkTextProps(msg.turn.sourceLang)}
+                    {...cjkTextProps(lang)}
                     style={[
-                      styles.originalSubtext,
-                      {
-                        writingDirection: origDir,
-                        textAlign: origDir === 'rtl' ? 'right' : 'left',
-                      },
+                      styles.translatedText,
+                      { writingDirection: dir, textAlign },
                     ]}
-                    numberOfLines={2}
                   >
-                    {msg.turn.originalText}
+                    {msg.turn.translatedText}
                   </Text>
-                  <Pressable
-                    onPress={() => handlePlayMessage(msg)}
-                    style={[
-                      styles.playBtn,
-                      playingTurn?.messageId === msg.id && styles.playBtnActive,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={L.play}
-                  >
+                  <View style={styles.messageFooter}>
                     <Text
+                      {...cjkTextProps(msg.turn.sourceLang)}
                       style={[
-                        styles.playBtnText,
-                        playingTurn?.messageId === msg.id &&
-                          styles.playBtnTextActive,
+                        styles.originalSubtext,
+                        {
+                          writingDirection: origDir,
+                          textAlign: origDir === 'rtl' ? 'right' : 'left',
+                        },
                       ]}
+                      numberOfLines={2}
                     >
-                      {L.play}
+                      {msg.turn.originalText}
                     </Text>
-                  </Pressable>
+                    <Pressable
+                      onPress={() => handlePlayMessage(msg)}
+                      style={[
+                        styles.playBtn,
+                        playingTurn?.messageId === msg.id &&
+                          styles.playBtnActive,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={L.play}
+                    >
+                      <Text
+                        style={[
+                          styles.playBtnText,
+                          playingTurn?.messageId === msg.id &&
+                            styles.playBtnTextActive,
+                        ]}
+                      >
+                        {L.play}
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
 
       {listening && !inlineEditing && state.draft.trim().length > 0 && (
         <View
@@ -512,7 +582,7 @@ export function HalfPanel(props: {
               {...cjkTextProps(lang)}
               style={[
                 styles.liveDraftText,
-                { writingDirection: dir, textAlign },
+                { writingDirection: inputDir, textAlign: inputTextAlign },
               ]}
             >
               {state.draft}
@@ -580,7 +650,7 @@ export function HalfPanel(props: {
         </View>
       )}
 
-      {state.checkedTurn && !uprightSheetOpen && (
+      {state.checkedTurn && !uprightSheetOpen && !partnerTurn && (
         <View style={styles.checkBox}>
           <Text style={styles.checkLabel}>{L.understood}</Text>
           <ScrollView
@@ -615,7 +685,10 @@ export function HalfPanel(props: {
             placeholderTextColor="#94a3b8"
             multiline
             autoFocus
-            style={[styles.inlineInput, { writingDirection: dir, textAlign }]}
+            style={[
+              styles.inlineInput,
+              { writingDirection: inputDir, textAlign: inputTextAlign },
+            ]}
           />
           <View style={[styles.actionRow, styles.editorActionRow]}>
             <Pressable
@@ -668,9 +741,9 @@ export function HalfPanel(props: {
               ) : (
                 <View style={styles.primaryBtnContent}>
                   <Text style={styles.primaryText}>
-                    {readyToSend ? L.send : L.check}
+                    {readyToSend || partnerTurn ? L.send : L.check}
                   </Text>
-                  {readyToSend && (
+                  {(readyToSend || partnerTurn) && (
                     <Text style={styles.primaryArrow}>
                       {dir === 'rtl' ? '←' : '→'}
                     </Text>
@@ -751,9 +824,9 @@ export function HalfPanel(props: {
               ) : (
                 <View style={styles.primaryBtnContent}>
                   <Text style={styles.primaryText}>
-                    {readyToSend ? L.send : L.check}
+                    {readyToSend || partnerTurn ? L.send : L.check}
                   </Text>
-                  {readyToSend && (
+                  {(readyToSend || partnerTurn) && (
                     <Text style={styles.primaryArrow}>
                       {dir === 'rtl' ? '←' : '→'}
                     </Text>
@@ -804,6 +877,24 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 10,
     overflow: 'hidden',
+  },
+  soloPanel: {
+    flex: 0,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+  },
+  headerStart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  partnerBadge: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1e3a8a',
+    flexShrink: 1,
   },
   listeningGlow: {
     position: 'absolute',
