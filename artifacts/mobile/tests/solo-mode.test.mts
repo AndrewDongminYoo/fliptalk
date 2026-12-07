@@ -7,6 +7,13 @@ import {
 } from '@workspace/shared';
 import { createAudioSessionController } from '../src/lib/audio-session.ts';
 import {
+  applyTranslationCheckSuccess,
+  beginTranslationCheck,
+  createDraftState,
+  invalidateCheckedTurn,
+  updateDraftText,
+} from '../src/lib/checked-turn.ts';
+import {
   isDirectPartnerTurn,
   resolveSoloUiLabels,
   shouldAutoPlayAfterSave,
@@ -109,5 +116,31 @@ describe('one-person read-aloud mode helpers', () => {
     assert.equal(sttTakenOver, 0);
     assert.equal(controller.getActiveSttSide(), null);
     assert.equal(controller.isCurrentTts(replayId), true);
+  });
+
+  test('restarting dictation invalidates an in-flight partner check while preserving baseDraft', () => {
+    let state = updateDraftText(createDraftState('EN-US', 'KO'), 'Hello');
+    const started = beginTranslationCheck(state);
+    assert.ok(started);
+    state = started.nextState;
+
+    // Partner restarts microphone before the in-flight check resolves.
+    const restarted = invalidateCheckedTurn(state);
+    assert.equal(restarted.draft, 'Hello');
+    assert.equal(restarted.checkingRequestVersion, null);
+    assert.ok(restarted.version > started.requestVersion);
+
+    // Late check response from before restart must be discarded and not produce a CheckedTurn.
+    const afterLateResponse = applyTranslationCheckSuccess(
+      restarted,
+      started.requestVersion,
+      {
+        translatedText: '안녕하세요',
+        backTranslatedText: 'Hello',
+        checkToken: 'tok-stale',
+      },
+    );
+    assert.equal(afterLateResponse.checkedTurn, null);
+    assert.equal(afterLateResponse.version, restarted.version);
   });
 });

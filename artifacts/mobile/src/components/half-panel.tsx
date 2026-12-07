@@ -139,6 +139,7 @@ export function HalfPanel(props: {
   onApproveTurnRef.current = props.onApproveTurn;
   const conversationIdRef = useRef<number | null>(props.conversationId ?? null);
   conversationIdRef.current = props.conversationId ?? null;
+  const directSaveEpochRef = useRef(0);
 
   const cancelOwnDictation = (
     reason: 'abort' | 'manual_edit' | 'send' | 'clear',
@@ -235,6 +236,7 @@ export function HalfPanel(props: {
     }
     const directSaveRequested = partnerTurnRef.current;
     const startedConversationId = conversationIdRef.current;
+    const startedDirectSaveEpoch = directSaveEpochRef.current;
     setState(started.nextState);
     void mutateRef
       .current({ data: started.input })
@@ -253,6 +255,8 @@ export function HalfPanel(props: {
           directSaveRequested &&
           partnerTurnRef.current &&
           conversationIdRef.current === startedConversationId &&
+          directSaveEpochRef.current === startedDirectSaveEpoch &&
+          sttSessionIdRef.current === null &&
           nextState.version === started.requestVersion
         ) {
           const direct = approveCheckedTurn(nextState);
@@ -329,11 +333,20 @@ export function HalfPanel(props: {
   };
 
   const beginVoiceNow = () => {
+    directSaveEpochRef.current += 1;
     props.onBeforeVoiceStart?.();
     setSentNotice(false);
     setMicTakenOver(false);
     setMicIssue(null);
     setTtsFailed(false);
+    if (
+      stateRef.current.checkingRequestVersion !== null ||
+      stateRef.current.checkedTurn !== null
+    ) {
+      const invalidated = invalidateCheckedTurn(stateRef.current);
+      stateRef.current = invalidated;
+      setState(invalidated);
+    }
 
     const sessionId = startDictation({
       side,
