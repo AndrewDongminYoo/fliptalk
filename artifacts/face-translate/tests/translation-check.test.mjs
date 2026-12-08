@@ -565,6 +565,8 @@ test('a typed draft is translated only when checked, and the checked text is sen
     // No live translation while typing.
     await page.waitForTimeout(800);
     assert.equal(state.checks.length, 0);
+    const notice = page.getByTestId('machine-translation-notice-bottom');
+    assert.equal(await notice.count(), 0);
 
     await page.getByTestId('button-check-bottom').click();
     await page.getByTestId('text-back-translation-bottom').waitFor();
@@ -572,6 +574,8 @@ test('a typed draft is translated only when checked, and the checked text is sen
       await page.getByTestId('text-back-translation-bottom').textContent(),
       'KO(차 좀 빼 주세요)',
     );
+    // The back-translation is machine output too.
+    assert.ok(await notice.isVisible());
     assert.deepEqual(state.checks, [
       { text: '차 좀 빼 주세요', sourceLang: 'KO', targetLang: 'EN-US' },
     ]);
@@ -926,6 +930,14 @@ test("each half shows the partner's recent messages, newest last (issue #13)", a
     );
     // The latest message is scrolled into view.
     assert.ok(await latest.isVisible());
+    // One machine translation notice per half, in the reader's language.
+    const notice = page.getByTestId('machine-translation-notice-bottom');
+    assert.ok(await notice.isVisible());
+    assert.equal(
+      await notice.textContent(),
+      'Microsoft Translator가 자동으로 번역했어요',
+    );
+    assert.equal(await notice.getAttribute('lang'), 'ko');
 
     // Two messages sent in a row from the bottom both reach the top half.
     for (const text of ['첫 번째', '두 번째']) {
@@ -943,6 +955,13 @@ test("each half shows the partner's recent messages, newest last (issue #13)", a
       await page.getByTestId('text-earlier-top').allTextContents(),
       ['EN(첫 번째)'],
     );
+    const topNotice = page.getByTestId('machine-translation-notice-top');
+    assert.ok(await topNotice.isVisible());
+    assert.equal(
+      await topNotice.textContent(),
+      'Automatically translated by Microsoft Translator',
+    );
+    assert.match(await topNotice.getAttribute('lang'), /^en\b/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

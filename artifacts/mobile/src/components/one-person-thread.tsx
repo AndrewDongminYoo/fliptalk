@@ -59,6 +59,18 @@ export function OnePersonThread(props: {
           </Text>
         </View>
       )}
+      {messages.length > 0 && (
+        <Text
+          {...cjkTextProps(ownerLang)}
+          testID="machine-translation-notice"
+          style={[
+            styles.machineTranslationNotice,
+            { writingDirection: uiDir, textAlign: uiTextAlign },
+          ]}
+        >
+          {mobileL.machineTranslated}
+        </Text>
+      )}
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -174,6 +186,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
     color: '#991b1b',
+  },
+  machineTranslationNotice: {
+    marginHorizontal: 14,
+    marginTop: 10,
+    fontSize: 12,
+    color: '#475569',
   },
   scroll: {
     flex: 1,

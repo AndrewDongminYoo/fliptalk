@@ -7,7 +7,11 @@ import {
   useGetConversation,
   useUpdateConversation,
 } from '@workspace/api-client-react';
-import { findLanguageInfo, languageDirection } from '@workspace/shared';
+import {
+  findLanguageInfo,
+  labelsFor,
+  languageDirection,
+} from '@workspace/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -175,6 +179,15 @@ export default function HistoryDetailScreen() {
                 ? `${findLanguageInfo(conv.topLang).nativeName} ↔ ${findLanguageInfo(conv.bottomLang).nativeName}`
                 : `${findLanguageInfo(conv.bottomLang).nativeName} ↔ ${findLanguageInfo(conv.topLang).nativeName}`}
             </Text>
+            {conv.messages.length > 0 && (
+              <Text
+                {...cjkTextProps('KO')}
+                testID="machine-translation-notice"
+                style={styles.machineTranslationNotice}
+              >
+                {labelsFor('KO').machineTranslated}
+              </Text>
+            )}
             {editingTitle ? (
               <View style={styles.titleEditRow}>
                 <TextInput
@@ -379,6 +392,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#1d4ed8',
+  },
+  machineTranslationNotice: {
+    fontSize: 12,
+    color: '#475569',
   },
   metaActions: {
     flexDirection: 'row',

@@ -191,6 +191,11 @@ test('one-person mode keeps messages, checks owner drafts, speaks and saves part
     await expect(page.getByTestId('solo-message-2')).toContainText(
       'translated(hello)',
     );
+    await expect(
+      page
+        .getByTestId('one-person-thread')
+        .getByTestId('machine-translation-notice'),
+    ).toHaveText('Microsoft Translator가 자동으로 번역했어요');
     if (process.env.TEST_SCREENSHOT_PATH) {
       await page.waitForFunction(
         () =>

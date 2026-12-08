@@ -578,6 +578,13 @@ export function HalfPanel(props: {
   // the partner's newest message smaller and without its original text.
   const compact = props.weight < 1;
   const { collapsed } = props;
+  // Translation Attribution (Azure AI Translator terms): one notice for the
+  // output area whenever it shows a received translation, the context line,
+  // or the back-translation.
+  const showsMachineTranslation =
+    (!composing && !props.solo && incoming.length > 0) ||
+    (composing && !!latest) ||
+    (!!trimmed && !err && upToDate && !!checked && !partnerTurn);
   const acc = isTop ? '--top' : '--bottom';
   const accSoft = isTop ? '--top-soft' : '--bottom-soft';
 
@@ -895,6 +902,15 @@ export function HalfPanel(props: {
                 </p>
               )}
             </div>
+          )}
+          {showsMachineTranslation && (
+            <p
+              lang={uiLang}
+              data-testid={`machine-translation-notice-${side}`}
+              className="mt-3 text-sm text-muted-foreground"
+            >
+              {L.machineTranslated}
+            </p>
           )}
         </div>
       </div>

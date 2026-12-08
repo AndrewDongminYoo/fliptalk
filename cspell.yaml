@@ -26,7 +26,7 @@ ignorePaths:
   - reports/first-load/**/{new-visitor,request-method-check,returning-visitor}.txt
 patterns:
   - name: non-English catalogs
-    pattern: '/^  (?![''"]?EN[-''":])[''"]?[A-Z]{2}(?:-[A-Z]+)?[''"]?: (?:\{\r?\n[\s\S]*?^  \},|\[[^\r\n]*\],)/gm'
+    pattern: '/^  (?![''"]?EN[-''":])[''"]?[A-Z]{2}(?:-[A-Z]+)?[''"]?: (?:\{\r?\n[\s\S]*?^  \},|\[[^\r\n]*\],|''[^''\r\n]*'',)/gm'
   - name: Replit artifact IDs
     pattern: /^(?:artifactId|id)\s*=\s*["'][\w-]+["']/gm
   - name: translated test phrases

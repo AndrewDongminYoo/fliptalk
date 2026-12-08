@@ -139,6 +139,19 @@ export function UprightEditSheet(props: {
                 </Text>
               </View>
             )}
+
+            {state.checkedTurn && (
+              <Text
+                {...cjkTextProps(state.sourceLang)}
+                testID="machine-translation-notice"
+                style={[
+                  styles.machineTranslationNotice,
+                  { writingDirection: dir, textAlign },
+                ]}
+              >
+                {L.machineTranslated}
+              </Text>
+            )}
           </ScrollView>
 
           <View style={styles.footer}>
@@ -270,6 +283,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 26,
     color: '#14532d',
+  },
+  machineTranslationNotice: {
+    fontSize: 12,
+    color: '#475569',
   },
   footer: {
     flexDirection: 'row',

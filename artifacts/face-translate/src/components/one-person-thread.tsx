@@ -64,6 +64,14 @@ export function OnePersonThread({
           </motion.p>
         )}
       </AnimatePresence>
+      {messages.length > 0 && (
+        <p
+          data-testid="machine-translation-notice"
+          className="mx-4 mt-3 shrink-0 text-sm text-muted-foreground"
+        >
+          {L.machineTranslated}
+        </p>
+      )}
       <ol
         ref={listRef}
         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-5"

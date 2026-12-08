@@ -282,6 +282,33 @@ const CONTROL_LABELS: Record<string, [string, string]> = {
   SV: ['Språk', 'Ditt meddelande'],
 };
 
+/**
+ * Notice shown with translated text. Microsoft Product Terms require a
+ * reasonably prominent notice that the text was automatically translated by
+ * the service; the product name stays untranslated.
+ */
+const MACHINE_TRANSLATED: Record<string, string> = {
+  KO: 'Microsoft Translator가 자동으로 번역했어요',
+  EN: 'Automatically translated by Microsoft Translator',
+  JA: 'Microsoft Translator による自動翻訳',
+  ZH: '由 Microsoft Translator 自动翻译',
+  ES: 'Traducido automáticamente por Microsoft Translator',
+  FR: 'Traduit automatiquement par Microsoft Translator',
+  DE: 'Automatisch übersetzt von Microsoft Translator',
+  'ZH-HANT': '由 Microsoft Translator 自動翻譯',
+  IT: 'Tradotto automaticamente da Microsoft Translator',
+  PT: 'Traduzido automaticamente pelo Microsoft Translator',
+  'PT-PT': 'Traduzido automaticamente pelo Microsoft Translator',
+  RU: 'Автоматический перевод: Microsoft Translator',
+  ID: 'Diterjemahkan otomatis oleh Microsoft Translator',
+  TR: 'Microsoft Translator tarafından otomatik çevrildi',
+  NL: 'Automatisch vertaald door Microsoft Translator',
+  PL: 'Przetłumaczono automatycznie przez Microsoft Translator',
+  UK: 'Автоматичний переклад: Microsoft Translator',
+  AR: 'ترجمة آلية بواسطة Microsoft Translator',
+  SV: 'Automatiskt översatt av Microsoft Translator',
+};
+
 /** All selectable locales have catalogs. Unknown/absent codes use English. */
 function labelsKey(code: string | undefined): string {
   const normalized = (code ?? 'EN').toUpperCase();
@@ -290,7 +317,7 @@ function labelsKey(code: string | undefined): string {
   return Object.hasOwn(MAP, base) ? base : 'EN';
 }
 
-/** DeepL codes are BCP 47 tags with noncanonical casing. */
+/** App language codes are BCP 47 tags with noncanonical casing. */
 export function languageTag(code: string | undefined): string {
   if (!code) return 'und';
   try {
@@ -312,10 +339,20 @@ export function languageDirection(code: string | undefined): 'rtl' | 'ltr' {
   return code?.split('-')[0].toUpperCase() === 'AR' ? 'rtl' : 'ltr';
 }
 
-export function labelsFor(
-  code: string | undefined,
-): Labels & SoloLabels & { language: string; message: string } {
+export function labelsFor(code: string | undefined): Labels &
+  SoloLabels & {
+    language: string;
+    message: string;
+    machineTranslated: string;
+  } {
   const key = labelsKey(code);
   const [language, message] = CONTROL_LABELS[key];
-  return { ...MAP[key], ...soloLabels[key], language, message };
+  const machineTranslated = MACHINE_TRANSLATED[key];
+  return {
+    ...MAP[key],
+    ...soloLabels[key],
+    language,
+    message,
+    machineTranslated,
+  };
 }

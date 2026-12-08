@@ -17,6 +17,7 @@ import {
 } from '@tanstack/react-query';
 import { trackEvent } from '@/lib/analytics';
 import { ACTIVE_CONVERSATION_KEY, useAuth } from '@/lib/auth';
+import { labelsFor } from '@/lib/i18n';
 import {
   listConversations,
   getListConversationsQueryKey,
@@ -250,6 +251,12 @@ export default function HistoryPage() {
         </h1>
         <p className="text-muted-foreground mt-1">
           서로 승인한 말만 기록되어 있어요.
+        </p>
+        <p
+          data-testid="machine-translation-notice"
+          className="mt-1 text-sm text-muted-foreground"
+        >
+          {labelsFor('KO').machineTranslated}
         </p>
         <p
           data-testid="text-history-owner"

@@ -9,7 +9,11 @@ import {
   useListConversations,
   type ConversationSummary,
 } from '@workspace/api-client-react';
-import { findLanguageInfo, languageDirection } from '@workspace/shared';
+import {
+  findLanguageInfo,
+  labelsFor,
+  languageDirection,
+} from '@workspace/shared';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -244,6 +248,17 @@ export default function HistoryScreen() {
           contentContainerStyle={
             items.length === 0 ? styles.emptyContainer : styles.listContent
           }
+          ListHeaderComponent={
+            items.length > 0 ? (
+              <Text
+                {...cjkTextProps('KO')}
+                testID="machine-translation-notice"
+                style={styles.machineTranslationNotice}
+              >
+                {labelsFor('KO').machineTranslated}
+              </Text>
+            ) : undefined
+          }
           ListEmptyComponent={
             <Text style={styles.emptyText}>
               {debouncedQuery
@@ -434,6 +449,10 @@ const styles = StyleSheet.create({
   listContent: {
     padding: 16,
     gap: 12,
+  },
+  machineTranslationNotice: {
+    fontSize: 12,
+    color: '#475569',
   },
   card: {
     backgroundColor: '#ffffff',

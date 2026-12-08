@@ -436,6 +436,11 @@ export function HalfPanel(props: {
           bubbleBorder: '#fce1d8',
           cta: '#d94e32',
         };
+  // Translation Attribution (Azure AI Translator terms): one notice for this
+  // half whenever it shows received translations or the back-translation.
+  const showsMachineTranslation =
+    (!solo && !inlineEditing && incoming.length > 0) ||
+    (!!state.checkedTurn && !uprightSheetOpen && !partnerTurn);
 
   return (
     <View
@@ -682,6 +687,19 @@ export function HalfPanel(props: {
             </Text>
           </ScrollView>
         </View>
+      )}
+
+      {showsMachineTranslation && (
+        <Text
+          {...cjkTextProps(labelLang)}
+          testID={`machine-translation-notice-${side}`}
+          style={[
+            styles.machineTranslationNotice,
+            { writingDirection: dir, textAlign },
+          ]}
+        >
+          {L.machineTranslated}
+        </Text>
       )}
 
       {inlineEditing ? (
@@ -1071,6 +1089,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: '#14532d',
+  },
+  machineTranslationNotice: {
+    fontSize: 12,
+    color: '#475569',
   },
   editorRow: {
     flex: 1,
