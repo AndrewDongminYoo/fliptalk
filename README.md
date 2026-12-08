@@ -82,6 +82,21 @@ pnpm fmt                                          # Format with Trunk
 pnpm lint                                         # Lint and scan with Trunk
 ```
 
+## Deployment
+
+Production runs on Fly.io (`fly.toml`, `Dockerfile`) as one process: `artifacts/face-translate/start.mjs` serves the web documents and hands every `/api` request to the API's Express app.
+The database is PostgreSQL on Neon with the `pg_trgm` extension.
+
+```plaintext
+fly secrets set DATABASE_URL=... SESSION_SECRET=... AZURE_TRANSLATOR_KEY=... GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... APPLE_CLIENT_IDS=... ALLOWED_MOBILE_REDIRECT_URIS=...
+fly deploy
+```
+
+A missing optional secret does not stop the server; it turns the matching feature off (Google or Apple sign-in, mobile sign-in redirects).
+
+Non-secret settings (`AUTH_PUBLIC_ORIGIN`, `PUBLIC_DOMAINS`, `AZURE_TRANSLATOR_REGION`) are in `fly.toml`.
+Health checks and uptime monitors use `/api/livez`, which does not query the database; `/api/healthz` checks the database.
+
 ## Security
 
 The threat model and the current controls are in [`threat_model.md`](threat_model.md).

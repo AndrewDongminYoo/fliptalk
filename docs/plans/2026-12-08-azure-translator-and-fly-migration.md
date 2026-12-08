@@ -89,3 +89,24 @@ Steps:
 ```
 
 Finish the cutover before the Replit paid period ends, because the downgrade removes the custom domain connection.
+
+## Correction (2026-12-08, later the same day)
+
+The owner decided not to deploy Change A on Replit and to delete the Replit project once the move is done.
+The Replit deployment stays up until DNS points at Fly.io, because `https://flip-talk.donminzzi.kr` was submitted to a DevFest Incheon lucky draw.
+The production database holds only the owner's test data, so Change B drops the data migration.
+
+Changed steps for Change B:
+
+```plaintext
+1. No backup or restore: create a new Neon project, CREATE EXTENSION pg_trgm, then push the schema (pnpm --filter @workspace/db run push)
+   → verify: the tables exist in Neon
+2. One-process server (artifacts/face-translate/start.mjs + artifacts/api-server/src/embedded.ts), PUBLIC_DOMAINS with REPLIT_DOMAINS as a fallback, /api/livez for liveness
+   → verify: api-server tests, test:seo, test:compression, the build output served without node_modules
+3. Dockerfile, .dockerignore and fly.toml; the owner creates the Fly app, sets its secrets, and deploys once with `fly deploy --env PUBLIC_DOMAINS=flip-talk.donminzzi.kr` so fliptalk.fly.dev is not redirected to the custom domain that still points at Replit
+   → verify: one translation on https://fliptalk.fly.dev (Google sign-in always returns to AUTH_PUBLIC_ORIGIN, so it is verified after step 4)
+4. Switch DNS for flip-talk.donminzzi.kr to Fly.io, add the certificate, point the uptime monitor at /api/livez, then delete the Replit project
+   → verify: the custom domain serves the Fly build, one Google sign-in works, the uptime monitor is green; then deploy again with fly.toml as written so fliptalk.fly.dev redirects to the custom domain
+```
+
+Changes A and B ship together in the first Fly.io deployment.

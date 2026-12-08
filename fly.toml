@@ -1,0 +1,35 @@
+# One Machine in Singapore, next to the Neon database. Fly stops it when idle
+# and starts it on the next request (a cold start of a few seconds is
+# accepted). An external uptime monitor that polls more often than the idle
+# window keeps it running.
+# Secrets (DATABASE_URL, SESSION_SECRET, AZURE_TRANSLATOR_KEY, GOOGLE_*) are
+# set with `fly secrets set`, never here.
+app = "fliptalk"
+primary_region = "sin"
+
+[build]
+
+[env]
+  AUTH_PUBLIC_ORIGIN = "https://flip-talk.donminzzi.kr"
+  AZURE_TRANSLATOR_REGION = "koreacentral"
+  PUBLIC_DOMAINS = "flip-talk.donminzzi.kr,fliptalk.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  # Liveness only: a database probe here would keep Neon compute awake.
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/livez"
+    timeout = "5s"
+
+[[vm]]
+  memory = "256mb"
+  cpu_kind = "shared"
+  cpus = 1

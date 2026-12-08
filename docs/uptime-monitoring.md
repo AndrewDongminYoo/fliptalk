@@ -1,6 +1,17 @@
 # Uptime monitoring
 
-## Health endpoint
+## Which endpoint to monitor
+
+From the move to Fly.io and Neon (see `docs/plans/2026-12-08-azure-translator-and-fly-migration.md`), the external monitor and the Fly health check use the liveness endpoint:
+
+`GET https://flip-talk.donminzzi.kr/api/livez`
+
+- `200 {"status":"ok"}` while the process runs. It does not query the database.
+- Neon Free suspends compute when idle and has a monthly compute allowance. A database probe every 180 seconds keeps the compute awake all month, so `/api/healthz` is no longer the monitored path.
+
+The Better Stack monitor below must be changed to this URL at the DNS cutover.
+
+## Database readiness endpoint
 
 `GET https://flip-talk.donminzzi.kr/api/healthz`
 
