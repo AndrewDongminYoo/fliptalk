@@ -71,7 +71,7 @@
     <main>
       <a class="home" href="/">← 마주보기 번역으로 돌아가기</a>
       <h1>개인정보처리방침</h1>
-      <p class="meta">시행일: 2026년 12월 5일</p>
+      <p class="meta">시행일: 2026년 12월 8일</p>
       <p>
         마주보기 번역(<a href="https://flip-talk.donminzzi.kr/"
           >https://flip-talk.donminzzi.kr/</a
@@ -117,10 +117,34 @@
       <h2>대화 내용과 번역</h2>
       <ul>
         <li>
-          번역하려는 문장은 번역을 위해 DeepL SE의 번역 API로 전송되며,
-          <a href="https://www.deepl.com/privacy" rel="noopener"
-            >DeepL의 개인정보처리방침</a
-          >에 따라 처리됩니다.
+          번역하려는 문장은 번역을 위해 Microsoft Corporation의 Azure AI
+          Translator로 전송됩니다. Microsoft는 번역 결과를 돌려준 뒤 문장을
+          저장하지 않으며, 번역 모델 학습에도 사용하지 않습니다(<a
+            href="https://learn.microsoft.com/azure/foundry/responsible-ai/translator/data-privacy-security"
+            rel="noopener"
+            >Microsoft의 Translator 데이터 처리 안내</a
+          >).
+        </li>
+        <li>
+          이 전송은 개인정보의 국외 이전에 해당할 수 있습니다.
+          <ul>
+            <li>이전받는 자: Microsoft Corporation (Azure AI Translator)</li>
+            <li>
+              이전되는 국가: 사용자와 가까운 Microsoft 데이터센터가 있는 국가로,
+              대한민국 밖일 수 있습니다.
+            </li>
+            <li>이전되는 항목: 번역을 요청한 문장과 언어</li>
+            <li>
+              이전 일시와 방법: 번역을 요청할 때마다 암호화된 연결(HTTPS)로
+              전송합니다.
+            </li>
+            <li>이용 목적: 문장 번역과 역번역</li>
+            <li>보유 기간: 번역 결과를 돌려준 뒤 저장하지 않습니다.</li>
+            <li>
+              거부 방법: 번역(확인)을 요청하지 않으면 전송되지 않습니다. 다만 이
+              경우 번역 기능을 사용할 수 없습니다.
+            </li>
+          </ul>
         </li>
         <li>
           말하는 사람이 승인한 메시지(원문, 번역문, 언어)만 대화 기록으로
@@ -140,8 +164,8 @@
       <h2>공유하지 않는 것</h2>
       <p>
         개인정보를 판매하거나 광고 목적으로 제공하지 않습니다. 위에 적은 번역
-        처리(DeepL)와 서비스 호스팅(Replit)을 위한 경우를 제외하고 제3자에게
-        제공하지 않으며, Google 사용자 데이터는
+        처리(Microsoft Azure AI Translator)와 서비스 호스팅(Replit)을 위한
+        경우를 제외하고 제3자에게 제공하지 않으며, Google 사용자 데이터는
         <a
           href="https://developers.google.com/terms/api-services-user-data-policy"
           rel="noopener"
@@ -198,8 +222,10 @@
             devices. We do not access Gmail, Drive or any other Google data.
           </li>
           <li>
-            Text you translate is sent to DeepL for translation. Only messages
-            the speaker approves are saved to the conversation history.
+            Text you translate is sent to Microsoft Azure AI Translator, which
+            may process it outside Korea, does not store it after returning the
+            translation, and does not use it for training. Only messages the
+            speaker approves are saved to the conversation history.
           </li>
           <li>
             We do not sell personal data or use it for advertising. Use of

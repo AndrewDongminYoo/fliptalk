@@ -171,7 +171,9 @@ test('privacy policy is a standalone public page for the Google consent screen',
   const html = await response.text();
   assert.match(html, /<h1>개인정보처리방침<\/h1>/);
   assert.match(html, /openid/);
-  assert.match(html, /DeepL/);
+  assert.match(html, /국외 이전/);
+  assert.match(html, /Azure AI\s+Translator/);
+  assert.doesNotMatch(html, /DeepL/);
   assert.match(html, /Limited Use/);
   assert.match(
     html,
@@ -199,7 +201,8 @@ test('terms of service is a standalone public page linked next to the privacy po
   // A draft must not be indexed; links on it may still be followed.
   assert.match(html, /초안\(운영자 검토 전\)/);
   assert.match(html, /<meta name="robots" content="noindex, follow"/);
-  assert.match(html, /DeepL/);
+  assert.match(html, /Azure AI\s+Translator/);
+  assert.doesNotMatch(html, /DeepL/);
   assert.match(html, /틀리거나/);
   assert.match(html, /계정을 삭제/);
   assert.match(html, /<section lang="en"/);

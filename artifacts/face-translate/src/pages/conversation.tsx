@@ -568,7 +568,7 @@ export default function ConversationPage() {
               data-testid="banner-key"
               className="flex items-center justify-center gap-2 px-4 py-1.5 text-xs bg-[hsl(45_80%_92%)] text-[hsl(35_50%_28%)]"
             >
-              <KeyRound className="size-3.5" /> DeepL 키가 아직 연결되지 않아
+              <KeyRound className="size-3.5" /> 번역 키가 아직 연결되지 않아
               번역이 동작하지 않아요. 키를 연결하면 바로 사용할 수 있어요.
             </div>
           )}

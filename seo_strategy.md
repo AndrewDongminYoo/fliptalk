@@ -17,7 +17,7 @@
 
 ## Primary topics
 
-- Face-to-face translation, split-screen translator, DeepL translation with back-translation review, speech input, speaker-approved messages.
+- Face-to-face translation, split-screen translator, machine translation (Azure AI Translator) with back-translation review, speech input, speaker-approved messages.
 
 ## Rendering and crawler assumptions
 
