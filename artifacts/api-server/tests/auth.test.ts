@@ -965,7 +965,7 @@ describe('ownership', () => {
   });
 
   test('stored language pairs use supported codes or fall back to the whole default pair', async () => {
-    const { LANGUAGES } = await import('../src/lib/deepl');
+    const { LANGUAGES } = await import('../src/lib/translator');
     const b = new Browser();
     for (const pair of [
       ...LANGUAGES.map(({ code }) => ({ topLang: code, bottomLang: code })),

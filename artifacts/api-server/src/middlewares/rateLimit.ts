@@ -35,7 +35,7 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// Translation limits (characters are what DeepL bills for).
+// Translation limits (characters are what the translation provider bills for).
 const translateReqPerSession = new WindowCounter(MINUTE, 60);
 const translateReqPerIp = new WindowCounter(MINUTE, 120);
 const translateCharsPerSession = new WindowCounter(HOUR, 20_000);

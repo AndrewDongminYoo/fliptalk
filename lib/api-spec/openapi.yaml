@@ -19,7 +19,7 @@ tags:
   - name: health
     description: Health operations
   - name: translation
-    description: DeepL translation
+    description: Machine translation (Azure AI Translator)
   - name: conversations
     description: Face-to-face conversation sessions and approved messages
   - name: auth
@@ -53,7 +53,7 @@ paths:
       operationId: getTranslationStatus
       tags: [translation]
       security: []
-      summary: Whether the DeepL key is configured and remaining usage
+      summary: Whether the translation provider is configured and remaining usage
       responses:
         "200":
           description: Status
@@ -74,7 +74,7 @@ paths:
             application/json:
               schema:
                 type: array
-                # The server returns a fixed list of supported DeepL languages.
+                # The server returns a fixed list of supported languages.
                 maxItems: 50
                 items:
                   $ref: "#/components/schemas/Language"
@@ -84,8 +84,9 @@ paths:
       tags: [translation]
       summary: Translate a draft to the partner's language and back, so the speaker can check the meaning
       description: >
-        Runs two DeepL requests: sourceLang to targetLang, then the result back
-        to sourceLang. Both texts count against the translation quota.
+        Runs two translation provider requests: sourceLang to targetLang, then
+        the result back to sourceLang. Both texts count against the translation
+        quota.
       requestBody:
         required: true
         content:
@@ -112,13 +113,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "502":
-          description: DeepL error
+          description: Translation provider error
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "503":
-          description: DeepL key not configured
+          description: Translation provider not configured, misconfigured, or its free monthly quota is used up
           content:
             application/json:
               schema:
@@ -848,7 +849,7 @@ components:
       properties:
         code:
           type: string
-          description: DeepL target language code (e.g. KO, EN-US, JA)
+          description: App language code (e.g. KO, EN-US, JA); the server maps it to the provider's code
         name:
           type: string
           description: English name

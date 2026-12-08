@@ -12,7 +12,7 @@
   still applies.
 - Concurrent probes share unfinished database work, including after a timeout,
   so repeated checks cannot fill the pool's waiting queue.
-- This checks API/database readiness, not DeepL availability or Google sign-in.
+- This checks API/database readiness, not translation provider availability or Google sign-in.
 
 Changes in a task branch do **not** update the published endpoint until the
 changes reach the main app and its next release.

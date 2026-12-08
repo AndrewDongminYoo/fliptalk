@@ -7,19 +7,20 @@ import {
 } from '@workspace/api-zod';
 import {
   LANGUAGES,
-  DeepLConfigError,
-  DeepLNotConfiguredError,
-  DeepLRequestError,
+  TranslatorConfigError,
+  TranslatorNotConfiguredError,
+  TranslatorQuotaError,
+  TranslatorRequestError,
   isConfigured,
   translate,
-} from '../lib/deepl';
+} from '../lib/translator';
 import { quotaKey } from '../middlewares/session';
 import { consumeTranslationQuota } from '../middlewares/rateLimit';
 import { signCheckToken } from '../lib/checkToken';
 
 const router: IRouter = Router();
 
-// Only reports whether translation is available. Exact DeepL account usage
+// Only reports whether translation is available. Exact provider account usage
 // figures are operator-only information and are deliberately not exposed.
 router.get('/translation/status', (_req, res) => {
   res.json(
@@ -85,19 +86,29 @@ router.post('/translate/check', async (req, res): Promise<void> => {
       }),
     );
   } catch (err) {
-    if (err instanceof DeepLConfigError) {
-      req.log.error({ message: err.message }, 'DeepL configuration error');
+    if (err instanceof TranslatorConfigError) {
+      req.log.error({ message: err.message }, 'Translator configuration error');
       res.status(503).json({ error: 'Translation provider is misconfigured' });
       return;
     }
-    if (err instanceof DeepLNotConfiguredError) {
-      res.status(503).json({ error: 'DeepL API key is not configured' });
+    if (err instanceof TranslatorNotConfiguredError) {
+      res
+        .status(503)
+        .json({ error: 'Translation provider key is not configured' });
       return;
     }
-    if (err instanceof DeepLRequestError) {
+    if (err instanceof TranslatorQuotaError) {
+      req.log.error(
+        { message: err.message },
+        'Translator monthly free quota is used up',
+      );
+      res.status(503).json({ error: 'Translation quota is used up' });
+      return;
+    }
+    if (err instanceof TranslatorRequestError) {
       req.log.error(
         { status: err.status, message: err.message },
-        'DeepL translate failed',
+        'Translator request failed',
       );
       res.status(502).json({ error: 'Translation provider request failed' });
       return;

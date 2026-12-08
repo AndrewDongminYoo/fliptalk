@@ -87,7 +87,7 @@ describe('error-aware conversation loading', () => {
 });
 
 describe('shared 20-language catalog, RTL, and checkToken/idempotencyKey', () => {
-  test('exposes all 20 DeepL languages with per-language RTL direction', () => {
+  test('exposes all 20 languages with per-language RTL direction', () => {
     assert.equal(FALLBACK_LANGUAGES.length, 20);
     assert.equal(languageDirection('AR'), 'rtl');
     assert.equal(languageDirection('KO'), 'ltr');

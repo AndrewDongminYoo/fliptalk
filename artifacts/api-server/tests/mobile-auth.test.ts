@@ -445,28 +445,19 @@ describe('Sign in with Apple mobile endpoint', () => {
 
 describe('check-to-save binding and idempotent message saves', () => {
   test('checkToken binds translate/check result to message save and idempotencyKey deduplicates retries', async () => {
-    const prevKey = process.env['DEEPL_API_KEY'];
+    const prevKey = process.env['AZURE_TRANSLATOR_KEY'];
     const realFetch = globalThis.fetch;
-    process.env['DEEPL_API_KEY'] = 'test-key:fx';
+    process.env['AZURE_TRANSLATOR_KEY'] = 'test-key';
     globalThis.fetch = (async (
       input: string | URL | Request,
       init?: RequestInit,
     ) => {
       const url = typeof input === 'string' ? input : input.toString();
-      if (url.includes('deepl.com')) {
-        const body = JSON.parse(String(init?.body ?? '{}'));
-        const isForward = body.target_lang === 'KO';
-        return new Response(
-          JSON.stringify({
-            translations: [
-              {
-                text: isForward ? '안녕하세요' : 'Hello',
-                detected_source_language: isForward ? 'EN' : 'KO',
-              },
-            ],
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
+      if (url.includes('microsofttranslator.com')) {
+        const isForward = new URL(url).searchParams.get('to') === 'ko';
+        return Response.json([
+          { translations: [{ text: isForward ? '안녕하세요' : 'Hello' }] },
+        ]);
       }
       return realFetch(input, init);
     }) as typeof fetch;
@@ -561,8 +552,8 @@ describe('check-to-save binding and idempotent message saves', () => {
       assert.equal(conv.body.messages.length, 1);
     } finally {
       globalThis.fetch = realFetch;
-      if (prevKey === undefined) delete process.env['DEEPL_API_KEY'];
-      else process.env['DEEPL_API_KEY'] = prevKey;
+      if (prevKey === undefined) delete process.env['AZURE_TRANSLATOR_KEY'];
+      else process.env['AZURE_TRANSLATOR_KEY'] = prevKey;
     }
   });
 });

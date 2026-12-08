@@ -168,7 +168,7 @@ export interface TranslationStatus {
 }
 
 export interface Language {
-  /** DeepL target language code (e.g. KO, EN-US, JA) */
+  /** App language code (e.g. KO, EN-US, JA); the server maps it to the provider's code */
   code: string;
   /** English name */
   name: string;

@@ -2,12 +2,12 @@
 
 A face-to-face translator for two people who share one phone or tablet.
 The screen is split in two, and the top half is rotated 180° so that each person reads their own side.
-Each side speaks or types a draft, checks a DeepL back-translation in their own language, and sends it when the meaning is right.
+Each side speaks or types a draft, checks a back-translation in their own language, and sends it when the meaning is right.
 Only approved messages pass to the other side and into the conversation history.
 
 ## Features
 
-- Speech input through the browser Web Speech API, with DeepL translation and back-translation when speech stops or Check is pressed.
+- Speech input through the browser Web Speech API, with Azure AI Translator translation and back-translation when speech stops or Check is pressed.
 - A conversation history for each guest browser, with no sign-in required.
 - Optional Google sign-in to keep history across devices, with sign-out of other devices and account deletion.
 
@@ -32,25 +32,26 @@ scripts/           Workspace scripts
 - Node.js 24 (see `.node-version`)
 - pnpm
 - PostgreSQL
-- A DeepL API key
+- An Azure AI Translator key (the F0 free tier is enough for a prototype)
 
 ## Configuration
 
 The API server reads these environment variables:
 
-| Variable                       | Required | Purpose                                                                                                                       |
-| ------------------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                 | Yes      | PostgreSQL connection string                                                                                                  |
-| `DEEPL_API_KEY`                | Yes*     | DeepL key; `:fx` keys use `api-free.deepl.com` (not required when `DEEPL_TIER=mock`)                                          |
-| `DEEPL_TIER`                   | No       | Explicit DeepL tier: `mock` (non-prod only), `free` (requires `:fx` key), or `pro` (rejects `:fx` key)                        |
-| `DEEPL_ALLOW_FREE_IN_PROD`     | No       | Set `true` only as a temporary opt-in if deploying a `:fx` Free key under `NODE_ENV=production` before switching to a Pro key |
-| `SESSION_SECRET`               | Yes      | Signs the guest session cookie (at least 16 characters)                                                                       |
-| `GOOGLE_CLIENT_ID`             | No       | Enables Google sign-in                                                                                                        |
-| `GOOGLE_CLIENT_SECRET`         | No       | Enables Google sign-in                                                                                                        |
-| `AUTH_PUBLIC_ORIGIN`           | No       | Canonical origin for the Google redirect URI                                                                                  |
-| `ALLOWED_ORIGINS`              | No       | Extra origins allowed by CORS                                                                                                 |
-| `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)                                                                      |
-| `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30)                                                               |
+| Variable                       | Required | Purpose                                                                                            |
+| ------------------------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 | Yes      | PostgreSQL connection string                                                                       |
+| `AZURE_TRANSLATOR_KEY`         | Yes*     | Azure AI Translator resource key (not required when `TRANSLATOR_MODE=mock`)                        |
+| `AZURE_TRANSLATOR_REGION`      | No       | Resource region; required only for a regional or multi-service resource, not for a Global resource |
+| `AZURE_TRANSLATOR_ENDPOINT`    | No       | Text translation endpoint; defaults to `https://api.cognitive.microsofttranslator.com`             |
+| `TRANSLATOR_MODE`              | No       | `azure` (default when a key is set) or `mock` (non-production only; no network calls)              |
+| `SESSION_SECRET`               | Yes      | Signs the guest session cookie (at least 16 characters)                                            |
+| `GOOGLE_CLIENT_ID`             | No       | Enables Google sign-in                                                                             |
+| `GOOGLE_CLIENT_SECRET`         | No       | Enables Google sign-in                                                                             |
+| `AUTH_PUBLIC_ORIGIN`           | No       | Canonical origin for the Google redirect URI                                                       |
+| `ALLOWED_ORIGINS`              | No       | Extra origins allowed by CORS                                                                      |
+| `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)                                           |
+| `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30)                                    |
 
 The Vite configs of the web app and the mockup sandbox require `PORT` and `BASE_PATH`.
 

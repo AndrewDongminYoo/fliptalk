@@ -18,7 +18,7 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Whether the DeepL key is configured and remaining usage
+ * @summary Whether the translation provider is configured and remaining usage
  */
 export const GetTranslationStatusResponse = zod.object({
   "configured": zod.boolean(),
@@ -31,7 +31,7 @@ export const GetTranslationStatusResponse = zod.object({
  * @summary Languages supported for the conversation
  */
 export const ListLanguagesResponseItem = zod.object({
-  "code": zod.string().describe('DeepL target language code (e.g. KO, EN-US, JA)'),
+  "code": zod.string().describe('App language code (e.g. KO, EN-US, JA); the server maps it to the provider\'s code'),
   "name": zod.string().describe('English name'),
   "nativeName": zod.string().describe('Name in its own language'),
   "speechLocale": zod.string().describe('BCP-47 locale for browser speech recognition (e.g. ko-KR)')
@@ -40,7 +40,7 @@ export const ListLanguagesResponse = zod.array(ListLanguagesResponseItem).max(50
 
 
 /**
- * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * Runs two translation provider requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
  * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
  */
 export const checkTranslationBodyTextMin = 1;

@@ -11,8 +11,8 @@ import {
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const css = read('../src/index.css');
 const shell = read('../index.html');
-// Read the actual advertised codes without loading the server's DeepL client.
-const languageList = read('../../api-server/src/lib/deepl.ts').match(
+// Read the actual advertised codes without loading the server's translator client.
+const languageList = read('../../api-server/src/lib/translator.ts').match(
   /export const LANGUAGES[^=]*= \[([\s\S]*?)\n\];/,
 )?.[1];
 assert.ok(languageList, 'the server must expose its selectable language list');

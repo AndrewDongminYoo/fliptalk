@@ -68,7 +68,7 @@ import {
 import { consumeLoginAttempt } from '../middlewares/rateLimit';
 import { requireSameOrigin } from '../lib/origins';
 import { describeUserAgent } from '../lib/userAgent';
-import { LANGUAGES } from '../lib/deepl';
+import { LANGUAGES } from '../lib/translator';
 
 const router: IRouter = Router();
 router.use('/auth', privateNoStore);

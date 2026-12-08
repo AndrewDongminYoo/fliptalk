@@ -220,7 +220,7 @@ export const getGetTranslationStatusUrl = () => {
 }
 
 /**
- * @summary Whether the DeepL key is configured and remaining usage
+ * @summary Whether the translation provider is configured and remaining usage
  */
 export const getTranslationStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<TranslationStatus> => {
 
@@ -266,7 +266,7 @@ export type GetTranslationStatusQueryResult = NonNullable<Awaited<ReturnType<typ
 export type GetTranslationStatusQueryError = ErrorType<unknown>
 
 
-/** @summary Whether the DeepL key is configured and remaining usage */
+/** @summary Whether the translation provider is configured and remaining usage */
 export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTranslationStatus>>, TError = ErrorType<unknown>>(
   options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTranslationStatus>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -277,7 +277,7 @@ export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTra
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Whether the DeepL key is configured and remaining usage */
+/** @summary Whether the translation provider is configured and remaining usage */
 export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTranslationStatus>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTranslationStatus>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -288,12 +288,12 @@ export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTra
       >, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Whether the DeepL key is configured and remaining usage */
+/** @summary Whether the translation provider is configured and remaining usage */
 export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTranslationStatus>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTranslationStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-/** @summary Whether the DeepL key is configured and remaining usage */
+/** @summary Whether the translation provider is configured and remaining usage */
 export function useGetTranslationStatus<TData = Awaited<ReturnType<typeof getTranslationStatus>>, TError = ErrorType<unknown>>(
   options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getTranslationStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient
@@ -422,7 +422,7 @@ export const getCheckTranslationUrl = () => {
 }
 
 /**
- * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * Runs two translation provider requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
  * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
  */
 export const checkTranslation = async (translationInput: TranslationInput, options?: Parameters<typeof customFetch>[1]): Promise<TranslationCheck> => {
@@ -475,7 +475,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CheckTranslationMutationVariables = {data: BodyType<TranslationInput>}
 
     /**
- * Runs two DeepL requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
+ * Runs two translation provider requests: sourceLang to targetLang, then the result back to sourceLang. Both texts count against the translation quota.
  * @summary Translate a draft to the partner's language and back, so the speaker can check the meaning
  */
 export const useCheckTranslation = <TError = ErrorType<ErrorResponse>,

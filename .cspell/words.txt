@@ -1,3 +1,5 @@
+Apim
+autosuspend
 backgrounding
 Bahasa
 bundleable
@@ -6,6 +8,7 @@ cmdk
 codegen
 connectionfailed
 convs
+cutover
 deepl
 Defence
 Deutsch
@@ -31,6 +34,7 @@ listpage
 llms.txt
 magick
 maju
+microsofttranslator
 mikro-orm
 miniflare
 mobileprovision
@@ -61,6 +65,7 @@ Rescan
 rocksdb
 roundrectangle
 sessioncap
+southeastasia
 Svenska
 Toggleable
 trgm

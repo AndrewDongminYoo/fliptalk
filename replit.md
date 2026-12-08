@@ -1,8 +1,8 @@
 # 마주보기 번역 (Face-to-face translator)
 
-Two people share one device lying between them; the screen is split top (rotated 180°) / bottom. After speech stops or Check is pressed, DeepL translates the draft and translates it back for the speaker to check. Only messages the speaker sends pass to the other side and into the chronological history.
+Two people share one device lying between them; the screen is split top (rotated 180°) / bottom. After speech stops or Check is pressed, Azure AI Translator translates the draft and translates it back for the speaker to check. Only messages the speaker sends pass to the other side and into the chronological history.
 
-- Requires secret `DEEPL_API_KEY` unless `DEEPL_TIER=mock` is set in non-production. Optional `DEEPL_TIER` (`mock` | `free` | `pro`) validates key/tier alignment at startup; in `NODE_ENV=production`, Free (`:fx`) keys fail fast unless `DEEPL_ALLOW_FREE_IN_PROD=true` is explicitly set while migrating to a Pro key.
+- Requires secret `AZURE_TRANSLATOR_KEY` (Azure AI Translator, F0 tier) unless `TRANSLATOR_MODE=mock` is set in non-production. `TRANSLATOR_MODE=mock` fails fast in `NODE_ENV=production`. Optional `AZURE_TRANSLATOR_REGION` (regional resources only) and `AZURE_TRANSLATOR_ENDPOINT`. Every screen that shows a translation must show the localized machine translation notice (Microsoft Product Terms, Translation Attribution).
 - Speech input uses the browser Web Speech API (client-side); translation is proxied through the API server so the key never reaches the browser.
 
 ## Run & Operate
@@ -39,7 +39,7 @@ _Populate as you build — short repo map plus pointers to the source-of-truth f
   - Client `AuthProvider` clears React Query cache, mutations, remembered conversation id and remounts pages on any identity change (incl. other tabs via `storage` event).
 - Schema changes are additive; roll out with `pnpm --filter @workspace/db run push` (never reset data).
 - CORS is restricted to the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`).
-- `/api/translate` is rate limited in memory per session, per IP, and by a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`, default 200k). `/api/translation/status` never exposes DeepL usage numbers.
+- `/api/translate` is rate limited in memory per session, per IP, and by a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`, default 200k). `/api/translation/status` never exposes provider usage numbers.
 
 ## Google sign-in setup
 

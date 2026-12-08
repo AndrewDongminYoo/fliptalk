@@ -6,7 +6,7 @@ export interface LanguageInfo {
 }
 
 /**
- * Fallback catalog matching the 20 DeepL languages served by
+ * Fallback catalog matching the 20 languages served by
  * GET /api/translation/languages so the UI renders before the first fetch.
  */
 export const FALLBACK_LANGUAGES: readonly LanguageInfo[] = [
