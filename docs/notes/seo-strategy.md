@@ -9,7 +9,7 @@
 ## Out of scope
 
 - Device-private conversation history (`/history`, `/history/:id`) and account management (`/account`) as search landing pages; never expose conversation or account content to crawlers.
-- API endpoints, native mobile app, shared unused component templates, and the internal Canvas/mockup sandbox (`/__mockup`).
+- API endpoints, native mobile app and shared unused component templates.
 
 ## Target audience
 

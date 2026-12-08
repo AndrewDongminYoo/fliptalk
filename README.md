@@ -18,7 +18,6 @@ artifacts/
   api-server/      Express 5 API: translation proxy, conversations, Google sign-in
   face-translate/  React + Vite web app
   mobile/          Expo native mobile app
-  mockup-sandbox/  Design canvas for UI mockups (development only)
 lib/
   api-spec/        OpenAPI spec and Orval config
   api-zod/         Generated Zod schemas
@@ -53,9 +52,10 @@ The API server reads these environment variables:
 | `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)                                           |
 | `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30)                                    |
 
-The Vite configs of the web app and the mockup sandbox require `PORT` and `BASE_PATH`.
+The Vite config of the web app requires `PORT` and `BASE_PATH`.
 
-Google sign-in setup is described in [`replit.md`](replit.md#google-sign-in-setup).
+Google sign-in setup is described in [`docs/google-sign-in.md`](docs/google-sign-in.md).
+Identity, ownership and other design decisions are in [`docs/architecture.md`](docs/architecture.md).
 
 ## Development
 
@@ -81,6 +81,10 @@ pnpm knip                                         # Find unused files, exports a
 pnpm fmt                                          # Format with Trunk
 pnpm lint                                         # Lint and scan with Trunk
 ```
+
+Before committing, run `pnpm exec trunk fmt` and then `pnpm exec trunk check`; fix what they report instead of adding an ignore entry.
+Never edit `lib/api-zod/src/generated` or `lib/api-client-react/src/generated` by hand: change `lib/api-spec/openapi.yaml` and run the codegen command.
+Run the root `pnpm run typecheck` rather than one package's, because it rebuilds the shared library types first.
 
 ## Deployment
 

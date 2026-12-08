@@ -9,9 +9,8 @@ Only speaker-approved messages are saved to a conversation history.
 Tech stack:
 
 - **API server** (`artifacts/api-server`): Express 5, TypeScript, Drizzle ORM over PostgreSQL. Proxies Azure AI Translator requests, stores conversations and messages, and runs optional Google and Sign in with Apple authentication. This is the only server-side trust boundary. Mounted under `/api`.
-- **Frontend** (`artifacts/face-translate`): React + Vite SPA, served in production by `server.mjs` (static files plus the `/privacy` page). Uses the browser Web Speech API for input.
+- **Frontend** (`artifacts/face-translate`): React + Vite SPA, served in production by `server.mjs` (static files and the `/privacy` and `/terms` pages), which also hands `/api` requests to the API in the same process. Uses the browser Web Speech API for input.
 - **Mobile app** (`artifacts/mobile`): Expo React Native client communicating with `artifacts/api-server` over HTTPS using `Authorization: Bearer` and `X-Guest-Token`.
-- **Mockup sandbox** (`artifacts/mockup-sandbox`): design-only canvas, dev tooling. Not production-reachable.
 - **Shared libs** (`lib/db`, `lib/api-zod`, `lib/api-spec`, `lib/api-client-react`): schema, OpenAPI spec, generated Zod validators and client hooks.
 
 Secrets: `AZURE_TRANSLATOR_KEY`, `DATABASE_URL`, `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APPLE_CLIENT_IDS`.
@@ -44,7 +43,7 @@ All of them are read from the server environment and never sent to the browser o
 - **Expired sessions**: an expired, revoked or forged account cookie or `Authorization: Bearer` token makes conversation routes return 401 `session_expired` instead of falling back to the guest identity.
 - **CSRF**: state-changing requests with a foreign `Origin` header are rejected (including Bearer requests). Cookie-authenticated logout, logout of all devices, single-session revocation, account deletion and guest-history import require a per-session CSRF token, and sensitive routes require a trusted `Origin` header. Native mobile `Authorization: Bearer` requests do not rely on ambient browser cookies and omit `csrfToken` while still requiring explicit `consent: true` / `confirm: true`.
 - **Check-to-save binding and idempotency**: `POST /api/translate/check` issues a short-lived HMAC-signed `checkToken` bound to the caller's owner key, language pair, `originalText` and `translatedText`. When supplied to `POST /api/conversations/:id/messages`, tampering or expiry returns 400 `invalid_check_token`. Repeating a save with the same `(conversationId, idempotencyKey)` returns the existing message with HTTP 200 without duplicating rows or double-counting against the 500-message cap.
-- **CORS**: only the project's own domains (`REPLIT_DOMAINS`, `REPLIT_DEV_DOMAIN`, optional `ALLOWED_ORIGINS`) receive CORS headers.
+- **CORS**: only the project's own domains (`PUBLIC_DOMAINS`, optional `ALLOWED_ORIGINS`) receive CORS headers.
 - **Rate limits** (in memory, `artifacts/api-server/src/middlewares/rateLimit.ts`): a general per-IP request limit, per-session and per-IP translation limits by requests and characters, a global daily character cap (`TRANSLATE_DAILY_CHAR_CAP`), and a per-IP limit on Google sign-in starts.
 - **Input limits**: request bodies are capped at 100 KB, and `/api/translate` accepts at most 5000 characters per request. A saved message's `originalText` is at most 5000 characters (the translation input limit) and its `translatedText` at most 20000 characters (translations can be longer than their source); longer text is rejected with 400. The largest valid message still fits the 100 KB body limit.
 - **Count limits**: a conversation holds at most 500 messages; adding another returns 409 `conversation_full`. An account keeps at most 50 live sessions; signing in on another device revokes the least recently used ones. The conversation list returns the 100 most recently updated conversations.
@@ -63,4 +62,4 @@ All of them are read from the server environment and never sent to the browser o
 
 - Production entry points: `artifacts/api-server/src/routes/{auth,conversations,translation,health}.ts`, mounted via `routes/index.ts` under `/api` in `app.ts`; `artifacts/face-translate/server.mjs`.
 - Highest-risk areas: `routes/auth.ts` (OIDC callback, session issue and revocation, account deletion), `middlewares/session.ts` (owner resolution), `routes/conversations.ts` (owner-scoped CRUD), `routes/translation.ts` (translator proxy).
-- Dev-only, ignore unless proven reachable: `artifacts/mockup-sandbox`, generated code in `lib/api-zod` and `lib/api-client-react`, `artifacts/api-server/tests`, `artifacts/api-server/scripts`.
+- Dev-only, ignore unless proven reachable: generated code in `lib/api-zod` and `lib/api-client-react`, `artifacts/api-server/tests`, `artifacts/api-server/scripts`.
