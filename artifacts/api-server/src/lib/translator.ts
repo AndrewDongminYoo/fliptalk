@@ -107,7 +107,7 @@ function toBaseCode(code: string): string {
 export const DEFAULT_AZURE_ENDPOINT =
   'https://api.cognitive.microsofttranslator.com';
 
-export type TranslatorMode = 'mock' | 'azure';
+type TranslatorMode = 'mock' | 'azure';
 
 export interface ResolvedTranslatorConfig {
   mode: TranslatorMode;

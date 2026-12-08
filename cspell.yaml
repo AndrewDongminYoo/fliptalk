@@ -19,7 +19,6 @@ dictionaries:
   - typescript
 ignorePaths:
   - .git
-  - artifacts/mockup-sandbox/src/.generated/**
   - lib/api-client-react/src/generated/**
   - lib/api-zod/src/generated/**
   - pnpm-lock.yaml
@@ -27,8 +26,6 @@ ignorePaths:
 patterns:
   - name: non-English catalogs
     pattern: '/^  (?![''"]?EN[-''":])[''"]?[A-Z]{2}(?:-[A-Z]+)?[''"]?: (?:\{\r?\n[\s\S]*?^  \},|\[[^\r\n]*\],|''[^''\r\n]*'',)/gm'
-  - name: Replit artifact IDs
-    pattern: /^(?:artifactId|id)\s*=\s*["'][\w-]+["']/gm
   - name: translated test phrases
     pattern:
       - /Guten Tag/g
@@ -40,11 +37,6 @@ patterns:
       - /دور الطرف الآخر/g
       - /مرحبا/g
 overrides:
-  - filename:
-      - .replit
-      - "**/.replit-artifact/artifact.toml"
-    ignoreRegExpList:
-      - Replit artifact IDs
   - filename: artifacts/api-server/tests/auth.test.ts
     ignoreRegExpList:
       - /%[A-Fa-f0-9]{2}/g

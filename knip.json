@@ -1,13 +1,18 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [".trunk/**"],
-  "ignoreDependencies": ["@replit/connectors-sdk", "prettier"],
+  "ignoreDependencies": ["prettier"],
   "ignoreIssues": {
     "artifacts/face-translate/src/components/ui/**": ["exports", "types"]
   },
   "ignoreFiles": ["artifacts/face-translate/scripts/measure-first-load.mjs"],
-  "ignoreWorkspaces": ["artifacts/mockup-sandbox"],
   "workspaces": {
+    "artifacts/api-server": {
+      "entry": ["src/index.ts", "src/embedded.ts"]
+    },
+    "artifacts/face-translate": {
+      "entry": ["start.mjs"]
+    },
     "artifacts/mobile": {
       "ignoreDependencies": ["expo-updates"]
     }

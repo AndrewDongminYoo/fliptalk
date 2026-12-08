@@ -5,8 +5,6 @@ import { readdir, readFile, writeFile } from 'fs/promises';
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'zlib';
 import { defineConfig, type Plugin } from 'vite';
 
-import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
-
 const rawPort = process.env.PORT;
 
 if (!rawPort) {
@@ -96,26 +94,7 @@ const legalPages = (): Plugin => ({
 
 export default defineConfig({
   base: basePath,
-  plugins: [
-    legalPages(),
-    precompress(),
-    react(),
-    tailwindcss(),
-    runtimeErrorOverlay(),
-    ...(process.env.NODE_ENV !== 'production' &&
-    process.env.REPL_ID !== undefined
-      ? [
-          await import('@replit/vite-plugin-cartographer').then((m) =>
-            m.cartographer({
-              root: path.resolve(import.meta.dirname, '..'),
-            }),
-          ),
-          await import('@replit/vite-plugin-dev-banner').then((m) =>
-            m.devBanner(),
-          ),
-        ]
-      : []),
-  ],
+  plugins: [legalPages(), precompress(), react(), tailwindcss()],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
