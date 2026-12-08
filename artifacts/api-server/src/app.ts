@@ -51,7 +51,8 @@ function rejectForeignOrigin(
 
 const app: Express = express();
 
-// Behind the Replit proxy; trust the single hop so req.ip reflects the client.
+// Behind one platform proxy (Fly.io, or Replit before it); trust that single
+// hop so req.ip reflects the client.
 app.set('trust proxy', 1);
 
 app.use(

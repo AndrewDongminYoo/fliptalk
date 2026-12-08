@@ -13,6 +13,7 @@ process.env['LOG_LEVEL'] = process.env['LOG_LEVEL'] ?? 'silent';
 
 const ENV = [
   'AUTH_PUBLIC_ORIGIN',
+  'PUBLIC_DOMAINS',
   'REPLIT_DOMAINS',
   'REPLIT_DEV_DOMAIN',
   'REPLIT_DEPLOYMENT',

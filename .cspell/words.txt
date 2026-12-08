@@ -24,13 +24,16 @@ googleusercontent
 healthz
 Hoverable
 inapp
+Incheon
 Italiano
 kakaotalk
 KHTML
+koreacentral
 libpeerconnection.log
 lightningcss
 listcap
 listpage
+livez
 llms.txt
 magick
 maju

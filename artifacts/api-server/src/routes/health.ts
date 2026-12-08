@@ -7,6 +7,14 @@ export function createHealthRouter(
 ): IRouter {
   const router: IRouter = Router();
 
+  // Process liveness only. Platform health checks and uptime monitors poll
+  // this path so they do not keep the serverless database awake around the
+  // clock; /healthz below is the database readiness probe.
+  router.get('/livez', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ status: 'ok' });
+  });
+
   router.get('/healthz', async (_req, res): Promise<void> => {
     res.setHeader('Cache-Control', 'no-store');
     try {

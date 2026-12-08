@@ -105,12 +105,15 @@ function hostOnly(value) {
 
 /**
  * In a published deployment with AUTH_PUBLIC_ORIGIN set, requests arriving on
- * one of the deployment's other own domains (REPLIT_DOMAINS, e.g. the old
- * replit.app address) are permanently redirected to the canonical origin.
- * Hosts outside REPLIT_DOMAINS are never trusted as redirect sources.
+ * one of the deployment's other own domains (PUBLIC_DOMAINS, or Replit's
+ * REPLIT_DOMAINS; e.g. the fly.dev or old replit.app address) are permanently
+ * redirected to the canonical origin. Hosts outside that list are never
+ * trusted as redirect sources.
  */
 export function canonicalRedirect(req, env = process.env) {
-  if (env.REPLIT_DEPLOYMENT !== '1' || !env.AUTH_PUBLIC_ORIGIN) return null;
+  const deployed =
+    env.REPLIT_DEPLOYMENT === '1' || env.NODE_ENV === 'production';
+  if (!deployed || !env.AUTH_PUBLIC_ORIGIN) return null;
   let canonical;
   try {
     const raw = env.AUTH_PUBLIC_ORIGIN.trim();
@@ -125,7 +128,7 @@ export function canonicalRedirect(req, env = process.env) {
     '';
   const host = hostOnly(rawHost);
   if (!host || host === canonical.hostname) return null;
-  const own = (env.REPLIT_DOMAINS ?? '')
+  const own = (env.PUBLIC_DOMAINS ?? env.REPLIT_DOMAINS ?? '')
     .split(',')
     .map(hostOnly)
     .filter(Boolean);
@@ -134,11 +137,23 @@ export function canonicalRedirect(req, env = process.env) {
   return `${canonical.origin}${path}`;
 }
 
+/**
+ * `api`, when given, is a Node request handler (the Express app) that receives
+ * every `/api` and `/api/*` request, so one process serves the web app and the
+ * API on one origin. Without it, `/api` paths get the document server's 404.
+ */
 export function createAppServer({
   directory = publicDir,
   env = process.env,
+  api = null,
 } = {}) {
   return createServer(async (req, res) => {
+    const rawPath = (req.url ?? '').split('?')[0];
+    if (api && (rawPath === '/api' || rawPath.startsWith('/api/'))) {
+      // Before the canonical redirect: API calls (and health checks on the
+      // platform address) must never be answered with a 301.
+      return api(req, res);
+    }
     // No APIs or device state are read by this public document server.
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const target = canonicalRedirect(req, env);

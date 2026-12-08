@@ -30,7 +30,9 @@ function originFromHost(host: string): string {
 export function publicOrigin(): string | null {
   const explicit = process.env['AUTH_PUBLIC_ORIGIN'];
   if (explicit) return originFromHost(explicit);
-  const prodDomain = process.env['REPLIT_DOMAINS']?.split(',')[0];
+  const prodDomain = (
+    process.env['PUBLIC_DOMAINS'] ?? process.env['REPLIT_DOMAINS']
+  )?.split(',')[0];
   const devDomain = process.env['REPLIT_DEV_DOMAIN'];
   const isDeployment =
     process.env['REPLIT_DEPLOYMENT'] === '1' ||

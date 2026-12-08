@@ -94,3 +94,20 @@ test('a rejected probe can recover on the next check', async () => {
   await probe();
   assert.equal(calls, 2);
 });
+
+test('liveness answers without touching the database', async () => {
+  let checks = 0;
+  const app = express();
+  app.use(
+    '/api',
+    health.createHealthRouter(async () => {
+      checks += 1;
+    }),
+  );
+  const url = (await serve(app)).replace('/healthz', '/livez');
+  const res = await fetch(url);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await res.json(), { status: 'ok' });
+  assert.equal(checks, 0);
+});

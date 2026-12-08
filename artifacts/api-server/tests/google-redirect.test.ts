@@ -22,6 +22,7 @@ process.env['AUTH_LOGIN_STARTS_PER_10_MIN'] = '1000';
 const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const DOMAIN_ENV = [
   'AUTH_PUBLIC_ORIGIN',
+  'PUBLIC_DOMAINS',
   'REPLIT_DOMAINS',
   'REPLIT_DEV_DOMAIN',
   'REPLIT_DEPLOYMENT',
@@ -132,6 +133,18 @@ describe('Google sign-in redirect URI', () => {
     await assertSendsToGoogle(
       'abc-123.picard.replit.dev',
       'https://abc-123.picard.replit.dev',
+    );
+  });
+
+  test('production: PUBLIC_DOMAINS wins over REPLIT_DOMAINS', async () => {
+    setDomainEnv({
+      PUBLIC_DOMAINS: 'flip-talk.donminzzi.kr,fliptalk.fly.dev',
+      REPLIT_DEPLOYMENT: '1',
+      REPLIT_DOMAINS: 'flip-talk-translator.replit.app',
+    });
+    await assertSendsToGoogle(
+      'fliptalk.fly.dev',
+      'https://flip-talk.donminzzi.kr',
     );
   });
 

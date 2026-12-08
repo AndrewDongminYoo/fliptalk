@@ -84,13 +84,18 @@ export function describeRedirectCheck(r: RedirectCheckResult): string {
 }
 
 /**
- * Every origin the published app is reachable on: all REPLIT_DOMAINS entries
- * (the replit.app domain plus custom domains) and AUTH_PUBLIC_ORIGIN.
+ * Every origin the published app is reachable on: all PUBLIC_DOMAINS (or
+ * Replit's REPLIT_DOMAINS) entries, such as the platform domain plus custom
+ * domains, and AUTH_PUBLIC_ORIGIN.
  */
 export function productionOrigins(): string[] {
   const hosts = [
     process.env['AUTH_PUBLIC_ORIGIN'],
-    ...(process.env['REPLIT_DOMAINS'] ?? '').split(','),
+    ...(
+      process.env['PUBLIC_DOMAINS'] ??
+      process.env['REPLIT_DOMAINS'] ??
+      ''
+    ).split(','),
   ]
     .map((h) => h?.trim())
     .filter((h): h is string => !!h);
@@ -99,7 +104,10 @@ export function productionOrigins(): string[] {
 
 /** Only published deployments; dev and task-preview domains are never registered. */
 function isPublishedDeployment(): boolean {
-  return process.env['REPLIT_DEPLOYMENT'] === '1';
+  return (
+    process.env['REPLIT_DEPLOYMENT'] === '1' ||
+    process.env['NODE_ENV'] === 'production'
+  );
 }
 
 /**

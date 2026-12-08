@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
-import { createAppServer } from '../server.mjs';
+import { canonicalRedirect, createAppServer } from '../server.mjs';
 
 let server;
 let origin;
@@ -363,5 +363,60 @@ test('published site moves visitors from the old replit.app address to the custo
     assert.equal(res.status, 200);
   } finally {
     await new Promise((resolve) => devServer.close(resolve));
+  }
+});
+
+test('a production deployment with PUBLIC_DOMAINS moves the platform address to the custom domain', async () => {
+  const env = {
+    NODE_ENV: 'production',
+    AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
+    PUBLIC_DOMAINS: 'fliptalk.fly.dev,flip-talk.donminzzi.kr',
+  };
+  const fakeReq = (host) => ({ headers: { host }, url: '/history/3' });
+  assert.equal(
+    canonicalRedirect(fakeReq('fliptalk.fly.dev'), env),
+    `${production}/history/3`,
+  );
+  assert.equal(canonicalRedirect(fakeReq('flip-talk.donminzzi.kr'), env), null);
+  assert.equal(canonicalRedirect(fakeReq('evil.example.com'), env), null);
+  // Outside production the same hosts are served directly.
+  assert.equal(
+    canonicalRedirect(fakeReq('fliptalk.fly.dev'), {
+      ...env,
+      NODE_ENV: 'development',
+    }),
+    null,
+  );
+});
+
+test('an api handler receives every /api request before any redirect', async () => {
+  const seen = [];
+  const api = (req, res) => {
+    seen.push(`${req.method} ${req.url}`);
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end('{"api":true}');
+  };
+  const env = {
+    NODE_ENV: 'production',
+    AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
+    PUBLIC_DOMAINS: 'fliptalk.fly.dev',
+  };
+  const combined = createAppServer({ env, api });
+  await new Promise((resolve) => combined.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${combined.address().port}`;
+  try {
+    const post = await fetch(`${base}/api/translate/check?x=1`, {
+      method: 'POST',
+      body: '{}',
+    });
+    assert.equal(post.status, 200);
+    assert.deepEqual(await post.json(), { api: true });
+    assert.equal((await fetch(`${base}/api`)).status, 200);
+    // Only the /api prefix is handed over; look-alike paths stay documents.
+    assert.equal((await fetch(`${base}/apiary`)).status, 404);
+    assert.equal((await fetch(base)).status, 200);
+    assert.deepEqual(seen, ['POST /api/translate/check?x=1', 'GET /api']);
+  } finally {
+    await new Promise((resolve) => combined.close(resolve));
   }
 });

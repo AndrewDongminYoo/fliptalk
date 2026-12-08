@@ -15,7 +15,12 @@ async function buildAll() {
   await rm(distDir, { recursive: true, force: true });
 
   await esbuild({
-    entryPoints: [path.resolve(artifactDir, 'src/index.ts')],
+    // index.ts listens on its own (development, standalone); embedded.ts is
+    // loaded by artifacts/face-translate/start.mjs in production.
+    entryPoints: [
+      path.resolve(artifactDir, 'src/index.ts'),
+      path.resolve(artifactDir, 'src/embedded.ts'),
+    ],
     platform: 'node',
     bundle: true,
     format: 'esm',
