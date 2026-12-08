@@ -96,6 +96,8 @@ A missing optional secret does not stop the server; it turns the matching featur
 
 Non-secret settings (`AUTH_PUBLIC_ORIGIN`, `PUBLIC_DOMAINS`, `AZURE_TRANSLATOR_REGION`) are in `fly.toml`.
 Health checks and uptime monitors use `/api/livez`, which does not query the database; `/api/healthz` checks the database.
+A new database needs `CREATE EXTENSION pg_trgm` and `pnpm --filter @workspace/db run push` before the first deploy.
+`/api/healthz` runs only `SELECT 1`, so after a deploy also request `/api/auth/session` with any `__Host-ft_auth` cookie: it returns 200 only when the tables exist.
 
 ## Security
 
