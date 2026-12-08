@@ -13,11 +13,7 @@ import { chromium, expect } from '@playwright/test';
  * TEST_BASE_URL overrides the usual preview URL. No saved cookies, local
  * storage, seeded identity, or mocked API responses are used.
  */
-const baseURL =
-  process.env.TEST_BASE_URL ||
-  (process.env.REPLIT_DEV_DOMAIN
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-    : 'http://127.0.0.1:80');
+const baseURL = process.env.TEST_BASE_URL || 'http://127.0.0.1:80';
 
 test(
   'a fresh visitor opens a conversation in one session request and reuses it on reload',

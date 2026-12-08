@@ -8,8 +8,7 @@ import { publicOrigin } from './google';
  */
 export function allowedOrigins(): Set<string> {
   const domains = [
-    process.env['PUBLIC_DOMAINS'] ?? process.env['REPLIT_DOMAINS'],
-    process.env['REPLIT_DEV_DOMAIN'],
+    process.env['PUBLIC_DOMAINS'],
     process.env['ALLOWED_ORIGINS'],
     publicOrigin() ?? undefined,
   ]

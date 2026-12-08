@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
-import { canonicalRedirect, createAppServer } from '../server.mjs';
+import { createAppServer } from '../server.mjs';
 
 let server;
 let origin;
@@ -307,11 +307,11 @@ test('built scripts and styles are served with correct MIME types, and HEAD has 
   assert.equal((await fetch(`${origin}/%E0%A4%A`)).status, 400);
 });
 
-test('published site moves visitors from the old replit.app address to the custom domain', async () => {
+test('a production deployment moves the fly.dev address to the custom domain', async () => {
   const env = {
-    REPLIT_DEPLOYMENT: '1',
+    NODE_ENV: 'production',
     AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
-    REPLIT_DOMAINS: 'flip-talk-translator.replit.app,flip-talk.donminzzi.kr',
+    PUBLIC_DOMAINS: 'fliptalk.fly.dev,flip-talk.donminzzi.kr',
   };
   const published = createAppServer({ env });
   await new Promise((resolve) => published.listen(0, '127.0.0.1', resolve));
@@ -331,15 +331,12 @@ test('published site moves visitors from the old replit.app address to the custo
     });
   try {
     for (const path of ['/', '/history/12?view=all', '/privacy']) {
-      const res = await getAs('flip-talk-translator.replit.app', path);
+      const res = await getAs('fliptalk.fly.dev', path);
       assert.equal(res.status, 301, path);
       assert.equal(res.location, `${production}${path}`);
     }
     // A path that looks like another host stays on the custom domain.
-    const sneaky = await getAs(
-      'flip-talk-translator.replit.app',
-      '//evil.example/',
-    );
+    const sneaky = await getAs('fliptalk.fly.dev', '//evil.example/');
     assert.ok(sneaky.location.startsWith(`${production}/`));
     // The custom domain itself and unknown hosts are served, never redirected.
     for (const host of [
@@ -352,8 +349,8 @@ test('published site moves visitors from the old replit.app address to the custo
   } finally {
     await new Promise((resolve) => published.close(resolve));
   }
-  // Development and task previews never redirect.
-  const { REPLIT_DEPLOYMENT: _, ...dev } = env;
+  // Outside production the same hosts are served directly.
+  const { NODE_ENV: _, ...dev } = env;
   const devServer = createAppServer({ env: dev });
   await new Promise((resolve) => devServer.listen(0, '127.0.0.1', resolve));
   try {
@@ -364,29 +361,6 @@ test('published site moves visitors from the old replit.app address to the custo
   } finally {
     await new Promise((resolve) => devServer.close(resolve));
   }
-});
-
-test('a production deployment with PUBLIC_DOMAINS moves the platform address to the custom domain', async () => {
-  const env = {
-    NODE_ENV: 'production',
-    AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
-    PUBLIC_DOMAINS: 'fliptalk.fly.dev,flip-talk.donminzzi.kr',
-  };
-  const fakeReq = (host) => ({ headers: { host }, url: '/history/3' });
-  assert.equal(
-    canonicalRedirect(fakeReq('fliptalk.fly.dev'), env),
-    `${production}/history/3`,
-  );
-  assert.equal(canonicalRedirect(fakeReq('flip-talk.donminzzi.kr'), env), null);
-  assert.equal(canonicalRedirect(fakeReq('evil.example.com'), env), null);
-  // Outside production the same hosts are served directly.
-  assert.equal(
-    canonicalRedirect(fakeReq('fliptalk.fly.dev'), {
-      ...env,
-      NODE_ENV: 'development',
-    }),
-    null,
-  );
 });
 
 test('an api handler receives every /api request before any redirect', async () => {

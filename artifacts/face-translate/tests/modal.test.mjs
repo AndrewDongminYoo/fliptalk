@@ -63,11 +63,7 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
       assert.ok(path in responses, `unexpected API call: ${path}`);
       await route.fulfill({ json: responses[path] });
     });
-    const baseURL =
-      process.env.TEST_BASE_URL ||
-      (process.env.REPLIT_DEV_DOMAIN
-        ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-        : 'http://127.0.0.1:80');
+    const baseURL = process.env.TEST_BASE_URL || 'http://127.0.0.1:80';
     await page.goto(baseURL);
     // The transcript opens from the menu behind the divider's handle.
     await page.getByTestId('button-menu').click();

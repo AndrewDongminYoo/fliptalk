@@ -8,11 +8,7 @@ import { chromium } from '@playwright/test';
  * The API and the browser's SpeechRecognition are replaced with fakes.
  */
 
-const baseURL =
-  process.env.TEST_BASE_URL ||
-  (process.env.REPLIT_DEV_DOMAIN
-    ? `https://${process.env.REPLIT_DEV_DOMAIN}`
-    : 'http://127.0.0.1:80');
+const baseURL = process.env.TEST_BASE_URL || 'http://127.0.0.1:80';
 
 const languages = [
   {

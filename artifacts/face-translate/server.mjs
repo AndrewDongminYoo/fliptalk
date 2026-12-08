@@ -104,16 +104,13 @@ function hostOnly(value) {
 }
 
 /**
- * In a published deployment with AUTH_PUBLIC_ORIGIN set, requests arriving on
- * one of the deployment's other own domains (PUBLIC_DOMAINS, or Replit's
- * REPLIT_DOMAINS; e.g. the fly.dev or old replit.app address) are permanently
- * redirected to the canonical origin. Hosts outside that list are never
- * trusted as redirect sources.
+ * In production with AUTH_PUBLIC_ORIGIN set, requests arriving on one of the
+ * deployment's other own domains (PUBLIC_DOMAINS, e.g. the fly.dev address)
+ * are permanently redirected to the canonical origin. Hosts outside that list
+ * are never trusted as redirect sources.
  */
 export function canonicalRedirect(req, env = process.env) {
-  const deployed =
-    env.REPLIT_DEPLOYMENT === '1' || env.NODE_ENV === 'production';
-  if (!deployed || !env.AUTH_PUBLIC_ORIGIN) return null;
+  if (env.NODE_ENV !== 'production' || !env.AUTH_PUBLIC_ORIGIN) return null;
   let canonical;
   try {
     const raw = env.AUTH_PUBLIC_ORIGIN.trim();
@@ -128,7 +125,7 @@ export function canonicalRedirect(req, env = process.env) {
     '';
   const host = hostOnly(rawHost);
   if (!host || host === canonical.hostname) return null;
-  const own = (env.PUBLIC_DOMAINS ?? env.REPLIT_DOMAINS ?? '')
+  const own = (env.PUBLIC_DOMAINS ?? '')
     .split(',')
     .map(hostOnly)
     .filter(Boolean);

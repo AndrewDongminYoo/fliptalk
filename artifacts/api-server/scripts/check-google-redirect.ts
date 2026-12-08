@@ -5,7 +5,8 @@
  * Usage:
  *   pnpm --filter @workspace/api-server run check:google-redirect -- [origin ...]
  * Without arguments, checks the origin the server would use with the current
- * environment (AUTH_PUBLIC_ORIGIN / REPLIT_DOMAINS / REPLIT_DEV_DOMAIN).
+ * environment (AUTH_PUBLIC_ORIGIN, or the first PUBLIC_DOMAINS entry when
+ * NODE_ENV is production).
  * Requires the GOOGLE_CLIENT_ID secret.
  *
  * Published deployments run the same check automatically for every

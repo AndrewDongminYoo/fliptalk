@@ -14,9 +14,7 @@ process.env['LOG_LEVEL'] = process.env['LOG_LEVEL'] ?? 'silent';
 const ENV = [
   'AUTH_PUBLIC_ORIGIN',
   'PUBLIC_DOMAINS',
-  'REPLIT_DOMAINS',
-  'REPLIT_DEV_DOMAIN',
-  'REPLIT_DEPLOYMENT',
+  'NODE_ENV',
   'GOOGLE_CLIENT_ID',
 ] as const;
 const savedEnv = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
@@ -85,33 +83,31 @@ describe('Google redirect check', () => {
 
   test('checks every production domain, including custom domains', async () => {
     setEnv({
-      REPLIT_DEPLOYMENT: '1',
+      NODE_ENV: 'production',
       GOOGLE_CLIENT_ID: 'client',
-      REPLIT_DOMAINS: 'app.replit.app,www.custom.example, app.replit.app',
-      AUTH_PUBLIC_ORIGIN: 'https://app.replit.app',
+      PUBLIC_DOMAINS: 'app.fly.dev,www.custom.example, app.fly.dev',
+      AUTH_PUBLIC_ORIGIN: 'https://app.fly.dev',
     });
     assert.deepEqual(lib.productionOrigins(), [
-      'https://app.replit.app',
+      'https://app.fly.dev',
       'https://www.custom.example',
     ]);
-    const google = fakeGoogle([
-      'https://app.replit.app/api/auth/google/callback',
-    ]);
+    const google = fakeGoogle(['https://app.fly.dev/api/auth/google/callback']);
     const results = await lib.checkProductionRedirects(google.impl);
     assert.deepEqual(
       results.map((r) => [r.redirectUri, r.ok]),
       [
-        ['https://app.replit.app/api/auth/google/callback', true],
+        ['https://app.fly.dev/api/auth/google/callback', true],
         ['https://www.custom.example/api/auth/google/callback', false],
       ],
     );
   });
 
-  test('runs automatically in a published deployment', async () => {
+  test('runs automatically in production', async () => {
     setEnv({
-      REPLIT_DEPLOYMENT: '1',
+      NODE_ENV: 'production',
       GOOGLE_CLIENT_ID: 'client',
-      REPLIT_DOMAINS: 'app.replit.app',
+      PUBLIC_DOMAINS: 'app.fly.dev',
     });
     const google = fakeGoogle([]);
     globalThis.fetch = google.impl;
@@ -119,15 +115,15 @@ describe('Google redirect check', () => {
     stop();
     await new Promise((r) => setTimeout(r, 20));
     assert.deepEqual(google.asked, [
-      'https://app.replit.app/api/auth/google/callback',
+      'https://app.fly.dev/api/auth/google/callback',
     ]);
   });
 
-  test('never runs in development or task previews', async () => {
+  test('never runs outside production', async () => {
     setEnv({
+      NODE_ENV: 'development',
       GOOGLE_CLIENT_ID: 'client',
-      REPLIT_DEV_DOMAIN: 'task-preview.replit.dev',
-      REPLIT_DOMAINS: 'task-preview.replit.dev',
+      PUBLIC_DOMAINS: 'app.fly.dev',
     });
     const google = fakeGoogle([]);
     globalThis.fetch = google.impl;

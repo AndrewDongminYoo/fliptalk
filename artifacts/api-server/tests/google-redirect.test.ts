@@ -20,13 +20,7 @@ process.env['LOG_LEVEL'] = process.env['LOG_LEVEL'] ?? 'silent';
 process.env['AUTH_LOGIN_STARTS_PER_10_MIN'] = '1000';
 
 const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
-const DOMAIN_ENV = [
-  'AUTH_PUBLIC_ORIGIN',
-  'PUBLIC_DOMAINS',
-  'REPLIT_DOMAINS',
-  'REPLIT_DEV_DOMAIN',
-  'REPLIT_DEPLOYMENT',
-] as const;
+const DOMAIN_ENV = ['AUTH_PUBLIC_ORIGIN', 'PUBLIC_DOMAINS'] as const;
 
 const google = new FakeGoogle();
 google.authorizationEndpoint = GOOGLE_AUTHORIZE;
@@ -36,14 +30,21 @@ let dbm: typeof import('@workspace/db');
 let googleLib: typeof import('../src/lib/google');
 const savedEnv = Object.fromEntries(DOMAIN_ENV.map((k) => [k, process.env[k]]));
 
+/**
+ * Sets the domain variables; NODE_ENV is 'test' unless `production` is true.
+ * The provider configuration stays cached (it is discovered in `before`, while
+ * NODE_ENV is not production, because the fake provider speaks plain HTTP).
+ */
 function setDomainEnv(
-  env: Partial<Record<(typeof DOMAIN_ENV)[number], string>>,
+  env: Partial<Record<(typeof DOMAIN_ENV)[number], string>> & {
+    production?: boolean;
+  },
 ) {
   for (const k of DOMAIN_ENV) {
     if (env[k] === undefined) delete process.env[k];
     else process.env[k] = env[k];
   }
-  googleLib.resetGoogleConfig();
+  process.env['NODE_ENV'] = env.production ? 'production' : 'test';
 }
 
 /** GET the local server while presenting `host` as the public Host header. */
@@ -108,6 +109,8 @@ before(async () => {
   process.env['GOOGLE_ISSUER_URL'] = google.issuer;
   dbm = await import('@workspace/db');
   googleLib = await import('../src/lib/google');
+  process.env['AUTH_PUBLIC_ORIGIN'] = 'https://warm-up.example.com';
+  await googleLib.getGoogleConfig();
   const app = (await import('../src/app')).default;
   server = app.listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
@@ -115,6 +118,7 @@ before(async () => {
 });
 
 after(async () => {
+  process.env['NODE_ENV'] = 'test';
   for (const k of DOMAIN_ENV) {
     if (savedEnv[k] === undefined) delete process.env[k];
     else process.env[k] = savedEnv[k];
@@ -125,66 +129,49 @@ after(async () => {
 });
 
 describe('Google sign-in redirect URI', () => {
-  test('development: uses the workspace dev domain', async () => {
-    setDomainEnv({
-      REPLIT_DEV_DOMAIN: 'abc-123.picard.replit.dev',
-      REPLIT_DOMAINS: 'abc-123.picard.replit.dev',
-    });
-    await assertSendsToGoogle(
-      'abc-123.picard.replit.dev',
-      'https://abc-123.picard.replit.dev',
-    );
+  test('outside production: PUBLIC_DOMAINS alone gives no public origin', async () => {
+    setDomainEnv({ PUBLIC_DOMAINS: 'fliptalk.fly.dev' });
+    assert.equal(googleLib.publicOrigin(), null);
+    assert.equal(googleLib.isGoogleConfigured(), false);
+    const res = await getAs('fliptalk.fly.dev', '/api/auth/google/start');
+    assert.equal(res.status, 303);
+    assert.equal(res.location, '/account?auth_error=unconfigured');
   });
 
-  test('production: PUBLIC_DOMAINS wins over REPLIT_DOMAINS', async () => {
+  test('production: uses the first PUBLIC_DOMAINS entry, even when started from another domain', async () => {
     setDomainEnv({
       PUBLIC_DOMAINS: 'flip-talk.donminzzi.kr,fliptalk.fly.dev',
-      REPLIT_DEPLOYMENT: '1',
-      REPLIT_DOMAINS: 'flip-talk-translator.replit.app',
+      production: true,
     });
+    await assertSendsToGoogle(
+      'flip-talk.donminzzi.kr',
+      'https://flip-talk.donminzzi.kr',
+    );
     await assertSendsToGoogle(
       'fliptalk.fly.dev',
       'https://flip-talk.donminzzi.kr',
     );
   });
 
-  test('production: uses the first deployment domain, even when started from a custom domain', async () => {
-    setDomainEnv({
-      REPLIT_DEPLOYMENT: '1',
-      REPLIT_DOMAINS: 'flip-talk-translator.replit.app,translate.example.com',
-      REPLIT_DEV_DOMAIN: 'abc-123.picard.replit.dev',
-    });
-    await assertSendsToGoogle(
-      'flip-talk-translator.replit.app',
-      'https://flip-talk-translator.replit.app',
-    );
-    await assertSendsToGoogle(
-      'translate.example.com',
-      'https://flip-talk-translator.replit.app',
-    );
-  });
-
   test('AUTH_PUBLIC_ORIGIN pins the origin in production and development', async () => {
-    for (const deployment of ['1', undefined]) {
+    for (const production of [true, false]) {
       setDomainEnv({
         AUTH_PUBLIC_ORIGIN: 'https://translate.example.com/',
-        REPLIT_DEPLOYMENT: deployment,
-        REPLIT_DOMAINS: 'flip-talk-translator.replit.app',
-        REPLIT_DEV_DOMAIN: 'abc-123.picard.replit.dev',
+        PUBLIC_DOMAINS: 'fliptalk.fly.dev',
+        production,
       });
       await assertSendsToGoogle(
-        'flip-talk-translator.replit.app',
+        'fliptalk.fly.dev',
         'https://translate.example.com',
       );
     }
   });
 
-  test('custom domain flip-talk.donminzzi.kr: signs in where it started; the old address hands off to it', async () => {
+  test('custom domain flip-talk.donminzzi.kr: signs in where it started; the fly.dev address hands off to it', async () => {
     setDomainEnv({
       AUTH_PUBLIC_ORIGIN: 'https://flip-talk.donminzzi.kr',
-      REPLIT_DEPLOYMENT: '1',
-      REPLIT_DOMAINS: 'flip-talk-translator.replit.app,flip-talk.donminzzi.kr',
-      REPLIT_DEV_DOMAIN: 'abc-123.picard.replit.dev',
+      PUBLIC_DOMAINS: 'fliptalk.fly.dev,flip-talk.donminzzi.kr',
+      production: true,
     });
     // Started on the custom domain: no bounce, Google returns there.
     const direct = await getAs(
@@ -196,9 +183,9 @@ describe('Google sign-in redirect URI', () => {
       new URL(direct.location).searchParams.get('redirect_uri'),
       'https://flip-talk.donminzzi.kr/api/auth/google/callback',
     );
-    // Started on the old replit.app address: bounces to the custom domain.
+    // Started on the fly.dev address: bounces to the custom domain.
     const old = await getAs(
-      'flip-talk-translator.replit.app',
+      'fliptalk.fly.dev',
       '/api/auth/google/start?returnTo=/history',
     );
     assert.equal(old.status, 303);
@@ -207,22 +194,20 @@ describe('Google sign-in redirect URI', () => {
       'https://flip-talk.donminzzi.kr/api/auth/google/start?returnTo=%2Fhistory',
     );
     await assertSendsToGoogle(
-      'flip-talk-translator.replit.app',
+      'fliptalk.fly.dev',
       'https://flip-talk.donminzzi.kr',
     );
     const { allowedOrigins } = await import('../src/lib/origins');
     assert.ok(allowedOrigins().has('https://flip-talk.donminzzi.kr'));
+    assert.ok(allowedOrigins().has('https://fliptalk.fly.dev'));
   });
 
   test('the redirect URI never follows the request Host header', async () => {
-    setDomainEnv({
-      REPLIT_DEPLOYMENT: '1',
-      REPLIT_DOMAINS: 'flip-talk-translator.replit.app',
-    });
+    setDomainEnv({ PUBLIC_DOMAINS: 'fliptalk.fly.dev', production: true });
     const res = await getAs('evil.example.com', '/api/auth/google/start');
     assert.equal(res.status, 303);
     assert.ok(
-      res.location.startsWith('https://flip-talk-translator.replit.app/'),
+      res.location.startsWith('https://fliptalk.fly.dev/'),
       `start on a foreign host redirected to "${res.location}"`,
     );
   });

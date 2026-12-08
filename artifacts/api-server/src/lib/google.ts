@@ -24,22 +24,14 @@ function originFromHost(host: string): string {
 
 /**
  * Canonical public origin used for the OAuth redirect URI.
- * AUTH_PUBLIC_ORIGIN wins; otherwise the deployment's first domain in
- * production, or the workspace dev domain in development.
+ * AUTH_PUBLIC_ORIGIN wins; otherwise the first PUBLIC_DOMAINS entry in
+ * production. Outside production there is no fallback, so null.
  */
 export function publicOrigin(): string | null {
   const explicit = process.env['AUTH_PUBLIC_ORIGIN'];
   if (explicit) return originFromHost(explicit);
-  const prodDomain = (
-    process.env['PUBLIC_DOMAINS'] ?? process.env['REPLIT_DOMAINS']
-  )?.split(',')[0];
-  const devDomain = process.env['REPLIT_DEV_DOMAIN'];
-  const isDeployment =
-    process.env['REPLIT_DEPLOYMENT'] === '1' ||
-    process.env['NODE_ENV'] === 'production';
-  const host = isDeployment
-    ? (prodDomain ?? devDomain)
-    : (devDomain ?? prodDomain);
+  if (process.env['NODE_ENV'] !== 'production') return null;
+  const host = process.env['PUBLIC_DOMAINS']?.split(',')[0]?.trim();
   return host ? originFromHost(host) : null;
 }
 
