@@ -140,6 +140,7 @@ timeoutMs = 20000
 
 [userenv.production]
 AUTH_PUBLIC_ORIGIN = "https://flip-talk.donminzzi.kr"
+DEEPL_ALLOW_FREE_IN_PROD = "true"
 
 [userenv.shared]
 APPLE_CLIENT_IDS = "kr.donminzzi.fliptalk"
