@@ -52,19 +52,46 @@ The API server reads these environment variables:
 | `TRANSLATE_DAILY_CHAR_CAP`     | No       | Global daily translation character cap (default 200,000)                                           |
 | `AUTH_LOGIN_STARTS_PER_10_MIN` | No       | Google sign-in starts allowed per IP in 10 minutes (default 30)                                    |
 
+The API server also requires `PORT`.
 The Vite config of the web app requires `PORT` and `BASE_PATH`.
+Its dev server sends `/api` requests to `API_PROXY_TARGET` (default `http://localhost:8080`); the production build does not use this variable.
 
 Google sign-in setup is described in [`docs/google-sign-in.md`](docs/google-sign-in.md).
 Identity, ownership and other design decisions are in [`docs/architecture.md`](docs/architecture.md).
 
 ## Development
 
+Set the required variables in each terminal that runs the schema push or the API server.
+`DATABASE_URL` must name a local development database that already exists, and `SESSION_SECRET` must have at least 16 characters.
+
+```plaintext
+export DATABASE_URL="postgresql://$USER@localhost/fliptalk_dev"
+export SESSION_SECRET=local-development-secret
+```
+
+Install the dependencies and prepare the database.
+A new database needs the `pg_trgm` extension before the schema push.
+
 ```plaintext
 pnpm install
+psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
 pnpm --filter @workspace/db run push
-pnpm --filter @workspace/api-server run dev
+```
+
+Run the two servers in separate terminals.
+Start the API server in the first one; `TRANSLATOR_MODE=mock` translates without an Azure key or network calls, so omit it to use `AZURE_TRANSLATOR_KEY`.
+
+```plaintext
+PORT=8080 TRANSLATOR_MODE=mock pnpm --filter @workspace/api-server run dev
+```
+
+Start the web app in the second one, then open `http://localhost:5173`.
+
+```plaintext
 PORT=5173 BASE_PATH=/ pnpm --filter @workspace/face-translate run dev
 ```
+
+If the API server uses another port, set `API_PROXY_TARGET` (for example `http://localhost:9000`) on the web app command.
 
 Other commands:
 
@@ -73,6 +100,7 @@ pnpm run typecheck                                # Type-check every package
 PORT=5173 BASE_PATH=/ pnpm run build              # Type-check and build every package
 pnpm --filter @workspace/api-spec run codegen     # Regenerate the API client and Zod schemas
 pnpm --filter @workspace/api-server test          # API tests with a fake OIDC provider
+pnpm --filter @workspace/face-translate test:dev-proxy # Dev server /api proxy tests
 pnpm --filter @workspace/face-translate test:seo  # SEO tests
 pnpm --filter @workspace/face-translate test:a11y # Accessibility tests
 pnpm --filter @workspace/face-translate test:translation-check # Check-before-send flow (Playwright)
