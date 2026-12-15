@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push cancels the older run of the same pull request.
+# Every other run gets its own group, so runs on main never cancel each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Type-check, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: fliptalk_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres --dbname fliptalk_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway values for the service container above, not secrets.
+      DATABASE_URL: postgresql://postgres@localhost:5432/fliptalk_test
+      PGPASSWORD: postgres
+      SESSION_SECRET: test-test-test-test
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # Keep the same version as the Dockerfile.
+          version: 12.23.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Type-check
+        run: pnpm run typecheck
+
+      - name: Find unused code
+        run: pnpm knip
+
+      - name: Enable pg_trgm
+        run: psql "$DATABASE_URL" --command 'CREATE EXTENSION pg_trgm'
+
+      # drizzle-kit can exit 0 after an error, and the tables can exist when a
+      # later index failed, so require the message that it prints on success.
+      - name: Push the database schema
+        run: |
+          pnpm --filter @workspace/db run push 2>&1 | tee "$RUNNER_TEMP/schema-push.log"
+          grep --quiet --fixed-strings 'Changes applied' "$RUNNER_TEMP/schema-push.log"
+
+      # A cast to regclass fails when the table does not exist.
+      - name: Check that the tables exist
+        run: |
+          psql "$DATABASE_URL" --command "
+            SELECT unnest(ARRAY[
+              'public.auth_consumed_apple_tokens',
+              'public.auth_login_attempts',
+              'public.auth_mobile_exchange_codes',
+              'public.auth_sessions',
+              'public.conversations',
+              'public.messages',
+              'public.users'
+            ]::regclass[])"
+
+      - name: Test the API server
+        run: pnpm --filter @workspace/api-server test
+
+      - name: Test the mobile app
+        run: pnpm --filter @workspace/mobile test
+
+      - name: Build the web app
+        env:
+          BASE_PATH: /
+          PORT: 5173
+        run: pnpm --filter @workspace/face-translate run build
+
+      - name: Build the API server
+        run: pnpm --filter @workspace/api-server run build
+
+      - name: Test the SEO output
+        run: pnpm --filter @workspace/face-translate run test:seo
+
+      - name: Test the development proxy
+        run: pnpm --filter @workspace/face-translate run test:dev-proxy
+
+      # This test builds the web app again.
+      - name: Test the compressed assets
+        run: pnpm --filter @workspace/face-translate run test:compression

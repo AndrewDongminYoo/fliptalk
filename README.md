@@ -114,6 +114,10 @@ Before committing, run `pnpm exec trunk fmt` and then `pnpm exec trunk check`; f
 Never edit `lib/api-zod/src/generated` or `lib/api-client-react/src/generated` by hand: change `lib/api-spec/openapi.yaml` and run the codegen command.
 Run the root `pnpm run typecheck` rather than one package's, because it rebuilds the shared library types first.
 
+GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`.
+It runs the type check, knip, the schema push to an empty PostgreSQL database, the API and mobile tests, the production builds, and the `test:seo`, `test:dev-proxy` and `test:compression` web tests.
+It does not run Trunk or the other web test scripts, which need a browser or a running server, so run those locally.
+
 ## Deployment
 
 Production runs on Fly.io (`fly.toml`, `Dockerfile`) as one process: `artifacts/face-translate/start.mjs` serves the web documents and hands every `/api` request to the API's Express app.
