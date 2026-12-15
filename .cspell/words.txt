@@ -24,6 +24,7 @@ healthz
 Hoverable
 inapp
 Incheon
+isready
 Italiano
 kakaotalk
 KHTML
@@ -54,6 +55,7 @@ PGHOST
 PGPASSWORD
 PGPORT
 PGUSER
+pinact
 PKCE
 pointsize
 Polski
@@ -62,6 +64,7 @@ prerendering
 Pressable
 Pretendard
 privaterelay.appleid.com
+regclass
 replit
 Rescan
 rocksdb
