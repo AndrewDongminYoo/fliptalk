@@ -27,6 +27,9 @@ if (!basePath) {
   );
 }
 
+// Development only: the local API server that answers `/api` requests.
+const apiProxyTarget = process.env.API_PROXY_TARGET || 'http://localhost:8080';
+
 // The production document server (server.mjs) does not compress on the fly
 // and the hosting proxy passes bytes through as-is, so ship Brotli and gzip
 // copies of text assets next to the originals (GitHub #3: the uncompressed
@@ -119,6 +122,13 @@ export default defineConfig({
     allowedHosts: true,
     fs: {
       strict: true,
+    },
+    proxy: {
+      // Same rule as server.mjs: only `/api` and `/api/*`, not `/apiary`.
+      // Keep the browser's Host header, because the API compares it with Origin
+      // and rejects a mismatch with `csrf_failed`. The string shorthand would
+      // rewrite it.
+      '^/api(?:/|\\?|$)': { target: apiProxyTarget, changeOrigin: false },
     },
   },
   preview: {
