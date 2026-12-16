@@ -9,9 +9,12 @@ From the move to Fly.io and Neon (see `docs/plans/2026-12-08-azure-translator-an
 - `200 {"status":"ok"}` while the process runs. It does not query the database.
 - Neon Free suspends compute when idle and has a monthly compute allowance. A database probe every 180 seconds keeps the compute awake all month, so `/api/healthz` is no longer the monitored path.
 
-The Better Stack monitor below was changed to this URL, with a longer check interval, on 2026-12-08. The settings table below still shows its 2026-12-05 values.
+The monitor therefore detects a process that does not answer, but not a database failure.
+To check the database, request `/api/healthz` by hand.
 
 ## Database readiness endpoint
+
+Use this endpoint as a manual check, not as a monitored path.
 
 `GET https://flip-talk.donminzzi.kr/api/healthz`
 
@@ -25,9 +28,6 @@ The Better Stack monitor below was changed to this URL, with a longer check inte
   so repeated checks cannot fill the pool's waiting queue.
 - This checks API/database readiness, not translation provider availability or Google sign-in.
 
-Changes in a task branch do **not** update the published endpoint until the
-changes reach the main app and its next release.
-
 ## External monitor setup
 
 Better Stack monitor **5359456**, named **Flip Talk API and database**, is active
@@ -39,14 +39,15 @@ there was one existing monitor before this one was created. No paid plan,
 responder, or add-on was purchased. Do not enable paid features without the
 owner's approval.
 
-Saved settings:
+The URL and the check interval were changed on 2026-12-08.
+The other settings were last confirmed on 2026-12-05.
 
 | Setting                     | Value                                        |
 | --------------------------- | -------------------------------------------- |
-| URL                         | `https://flip-talk.donminzzi.kr/api/healthz` |
+| URL                         | `https://flip-talk.donminzzi.kr/api/livez`   |
 | Method                      | GET                                          |
 | Healthy response            | Exactly HTTP 200                             |
-| Check interval              | 180 seconds                                  |
+| Check interval              | 15 minutes                                   |
 | Request timeout             | 10 seconds                                   |
 | Failure confirmation        | 60 seconds                                   |
 | Recovery period             | 60 seconds                                   |
@@ -60,12 +61,13 @@ Email notifications are enabled with immediate team notification (`team_wait=0`)
 and no escalation policy override. The connected team had exactly one member,
 the owner, when verified. Recheck routing if other members join.
 
-Use the published custom domain, not a temporary workspace preview URL. The
-deployment was confirmed public during setup, so external requests require no
-access token. The monitor must run outside this app: an in-process timer cannot
-report that its own server is down.
+Use the custom domain.
+External requests require no access token.
+The monitor must run outside this app: an in-process timer cannot report that its own server is down.
 
-## Activation verification
+## Activation verification (2026-12-05)
+
+This section records the first activation, when the app ran on Replit and the monitor requested `/api/healthz`.
 
 - Better Stack reported the monitor **up** after its first external check at
   `2026-12-05T03:56:42Z`, with an effective check interval of 180 seconds.
@@ -74,15 +76,13 @@ report that its own server is down.
   owner. Inbox receipt was not independently verified.
 - The test incident was resolved immediately afterward. The production server
   and database were not interrupted.
-- The published endpoint still uses the previously released implementation
-  until this branch's readiness change is included in a release. The external
-  monitor is already checking the API; database-failure detection requires
-  that release. No deployment was performed during setup.
 
-After the readiness change is released, request the URL and confirm HTTP 200,
-`Cache-Control: no-store`, and `{"status":"ok"}`. If notification routing changes,
-repeat a labeled email-only test and resolve it; do not stop the production
-server or database to test alerts.
+## After a change
+
+After a change to the health endpoints is deployed, request `/api/livez` and `/api/healthz`.
+Confirm HTTP 200, `Cache-Control: no-store`, and `{"status":"ok"}` for both.
+If notification routing changes, repeat a labeled email-only test and resolve it.
+Do not stop the production server or database to test alerts.
 
 The repository tests cover database success, failure, timeout, concurrent probe
 coalescing, recovery, and invalid cookies. Run:
