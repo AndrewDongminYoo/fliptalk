@@ -90,16 +90,21 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
       await page.getByTestId('text-output-top').getAttribute('lang'),
       'de',
     );
+    // Focus moves just after the dialog enters or leaves the DOM, so wait for
+    // it instead of reading it once.
+    const focused = async (locator) =>
+      page.waitForFunction(
+        (element) => element === document.activeElement,
+        await locator.elementHandle(),
+        { timeout: 5_000 },
+      );
     await opener.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: '이번 대화', exact: true });
     await dialog.waitFor();
     assert.equal(await dialog.getAttribute('aria-modal'), 'true');
     const close = dialog.getByRole('button', { name: '대화 기록 닫기' });
-    await close.waitFor();
-    assert.ok(
-      await close.evaluate((element) => element === document.activeElement),
-    );
+    await focused(close);
     for (const key of ['Tab', 'Shift+Tab', 'Tab']) {
       await page.keyboard.press(key);
       assert.ok(
@@ -124,21 +129,19 @@ test('transcript traps keyboard focus, blocks background interaction, and restor
     );
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
-    assert.ok(
-      await opener.evaluate((element) => element === document.activeElement),
-    );
+    await focused(opener);
     await opener.click();
     await close.click();
-    assert.ok(
-      await opener.evaluate((element) => element === document.activeElement),
-    );
+    await dialog.waitFor({ state: 'hidden' });
+    await focused(opener);
     await opener.click();
-    await dialog.waitFor();
+    await focused(close);
+    // The dialog starts to listen for outside clicks in a zero-delay timer that
+    // can run after focus moves. A later timer runs after that one.
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
     await page.mouse.click(4, 4);
     await dialog.waitFor({ state: 'hidden' });
-    assert.ok(
-      await opener.evaluate((element) => element === document.activeElement),
-    );
+    await focused(opener);
     await page.keyboard.press('Escape');
     await page.getByTestId('button-keyboard-bottom').click();
     const input = page.getByTestId('input-draft-bottom');

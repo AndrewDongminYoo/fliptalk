@@ -10,8 +10,8 @@ import pg from 'pg';
  * seeded directly in Postgres, so no Google sign-in is needed. Everything it
  * owns is deleted afterwards (sessions, conversations and messages cascade).
  *
- * Needs the web and API workflows running and DATABASE_URL pointing at the
- * same database the API server uses.
+ * Needs the web and API servers running on localhost and DATABASE_URL pointing
+ * at the same database the API server uses.
  */
 
 const baseURL = process.env.TEST_BASE_URL || 'http://127.0.0.1:80';
@@ -188,7 +188,8 @@ test('history search highlights matches, shows an empty state, clears, and pages
     {
       name: '__Host-ft_auth',
       value: token,
-      url: baseURL,
+      // Chrome refuses a secure cookie for an http URL, but sends it to localhost.
+      url: baseURL.replace(/^http:/, 'https:'),
       secure: true,
       httpOnly: true,
       sameSite: 'Lax',

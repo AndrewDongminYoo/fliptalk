@@ -511,7 +511,9 @@ test('an expired session resets to guest with a notice instead of showing stale 
     await page.getByTestId('text-account-name').waitFor();
     state.expiredOnData = true;
     await page.getByRole('link', { name: '계정 기록 보기' }).click();
-    await page.getByText('로그인이 만료되었어요').waitFor();
+    // Exact text: the toast's screen-reader announcement repeats the title
+    // inside a longer text.
+    await page.getByText('로그인이 만료되었어요', { exact: true }).waitFor();
     await page.getByTestId('text-history-owner').waitFor();
     assert.match(
       await page.getByTestId('text-history-owner').innerText(),
@@ -541,7 +543,9 @@ test('guest history is imported only after explicit consent', async () => {
     assert.equal(await button.isDisabled(), true);
     await page.getByLabel('이 대화들이 내 대화이며').check();
     await button.click();
-    await page.getByText('대화 1개를 계정으로 가져왔어요').waitFor();
+    await page
+      .getByText('대화 1개를 계정으로 가져왔어요', { exact: true })
+      .waitFor();
     await section.waitFor({ state: 'detached' });
     await page.goto(`${baseURL}/history`);
     await page.getByText('로그인 전 게스트 대화').waitFor();
