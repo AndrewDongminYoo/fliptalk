@@ -165,7 +165,7 @@ Before implementing Google sign-in on iOS, complete an explicit decision gate: e
 
 ### 6.3 Phase 2 Screens and Parity
 
-- Extract `lib/shared` (`i18n`, `language-pair`, `conversation-mode`) and expand to all 20 DeepL languages with per-panel independent RTL (`direction: 'rtl' | 'ltr'` + `writingDirection`, never global `I18nManager.forceRTL()`).
+- Extract `lib/shared` (`i18n`, `language-pair`, `conversation-mode`) and expand to all 20 languages in `lib/shared/src/languages.ts` with per-panel independent RTL (`direction: 'rtl' | 'ltr'` + `writingDirection`, never global `I18nManager.forceRTL()`).
 - Port `History`, `HistoryDetail`, and `Account` screens, mirroring the web identity-lifecycle reset on sign-out, expiry, or account switch.
 - Add 500-message rollover (`409 conversation_full`) and idempotent, check-bound message persistence.
 
