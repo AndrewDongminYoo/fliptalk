@@ -117,3 +117,88 @@ jobs:
       # This test builds the web app again.
       - name: Test the compressed assets
         run: pnpm --filter @workspace/face-translate run test:compression
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: fliptalk_test
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username postgres --dbname fliptalk_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Throwaway values for the service container above, not secrets.
+      DATABASE_URL: postgresql://postgres@localhost:5432/fliptalk_test
+      PGPASSWORD: postgres
+      SESSION_SECRET: test-test-test-test
+      TEST_BASE_URL: http://localhost:5173
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          # Keep the same version as the Dockerfile.
+          version: 12.23.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @workspace/face-translate exec playwright install --with-deps chromium
+
+      # The other job checks the schema push itself.
+      - name: Prepare the database
+        run: |
+          psql "$DATABASE_URL" --command 'CREATE EXTENSION pg_trgm'
+          pnpm --filter @workspace/db run push
+
+      # The same two servers as in the README, with mock translation.
+      - name: Start the API server and the web app
+        run: |
+          PORT=8080 TRANSLATOR_MODE=mock pnpm --filter @workspace/api-server run dev > "$RUNNER_TEMP/api.log" 2>&1 &
+          PORT=5173 BASE_PATH=/ pnpm --filter @workspace/face-translate run dev > "$RUNNER_TEMP/web.log" 2>&1 &
+          curl --silent --show-error --fail --retry 60 --retry-delay 1 --retry-all-errors "$TEST_BASE_URL/api/livez"
+
+      - name: Test accessibility and the transcript sheet
+        run: pnpm --filter @workspace/face-translate run test:a11y
+
+      - name: Test the sign-in flow
+        run: pnpm --filter @workspace/face-translate run test:auth
+
+      - name: Test the first screen
+        run: pnpm --filter @workspace/face-translate run test:first-screen
+
+      - name: Test the history search
+        run: pnpm --filter @workspace/face-translate run test:history-search
+
+      - name: Test the history scroll position
+        run: pnpm --filter @workspace/face-translate run test:history-scroll
+
+      - name: Test the one-person mode
+        run: pnpm --filter @workspace/face-translate run test:one-person
+
+      - name: Test the check before sending
+        run: pnpm --filter @workspace/face-translate run test:translation-check
+
+      - name: Show the server logs
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/api.log" "$RUNNER_TEMP/web.log"
