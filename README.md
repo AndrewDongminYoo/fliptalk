@@ -105,18 +105,26 @@ pnpm --filter @workspace/face-translate test:seo  # SEO tests
 pnpm --filter @workspace/face-translate test:a11y # Accessibility tests
 pnpm --filter @workspace/face-translate test:translation-check # Check-before-send flow (Playwright)
 pnpm --filter @workspace/face-translate test:auth # Sign-in flow tests (Playwright)
+pnpm --filter @workspace/face-translate test:first-screen # First visit (Playwright)
+pnpm --filter @workspace/face-translate test:one-person # One-person mode (Playwright)
+pnpm --filter @workspace/face-translate test:history-search # History search (Playwright, writes to DATABASE_URL)
+pnpm --filter @workspace/face-translate test:history-scroll # History scroll position (Playwright, writes to DATABASE_URL)
 pnpm knip                                         # Find unused files, exports and dependencies
 pnpm fmt                                          # Format with Trunk
 pnpm lint                                         # Lint and scan with Trunk
 ```
+
+The Playwright tests need both servers and `TEST_BASE_URL=http://localhost:5173`.
+Install their browser once with `pnpm --filter @workspace/face-translate exec playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chrome.
 
 Before committing, run `pnpm exec trunk fmt` and then `pnpm exec trunk check`; fix what they report instead of adding an ignore entry.
 Never edit `lib/api-zod/src/generated` or `lib/api-client-react/src/generated` by hand: change `lib/api-spec/openapi.yaml` and run the codegen command.
 Run the root `pnpm run typecheck` rather than one package's, because it rebuilds the shared library types first.
 
 GitHub Actions runs `.github/workflows/ci.yml` on every pull request and every push to `main`.
-It runs the type check, knip, the schema push to an empty PostgreSQL database, the API and mobile tests, the production builds, and the `test:seo`, `test:dev-proxy` and `test:compression` web tests.
-It does not run Trunk or the other web test scripts, which need a browser or a running server, so run those locally.
+One job runs the type check, knip, the schema push to an empty PostgreSQL database, the API and mobile tests, the production builds, and the `test:seo`, `test:dev-proxy` and `test:compression` web tests.
+The other job starts both servers and runs the browser tests in Chromium.
+CI does not run Trunk, so run that locally.
 
 ## Deployment
 
