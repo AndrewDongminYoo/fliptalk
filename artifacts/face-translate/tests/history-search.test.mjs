@@ -133,10 +133,7 @@ test('a new guest sees empty history until the first approved message', async ()
     await page.goto(`${baseURL}/history`);
     await page.getByText('아직 마주 앉은 기록이 없어요').waitFor();
     assert.equal(await cards(page).count(), 0);
-    assert.equal(
-      await page.getByTestId('text-total-conversations').textContent(),
-      '0',
-    );
+    assert.equal(await totalConversations(page), '0');
     const active = await context.request.get(
       `${baseURL}/api/conversations/${id}`,
     );
@@ -156,10 +153,7 @@ test('a new guest sees empty history until the first approved message', async ()
     assert.equal(save.status(), 201);
     await page.reload();
     await waitForCardCount(page, 1);
-    assert.equal(
-      await page.getByTestId('text-total-conversations').textContent(),
-      '1',
-    );
+    assert.equal(await totalConversations(page), '1');
     await page.getByTestId('input-search').fill('guest first');
     await page.getByTestId(`text-match-${id}`).waitFor();
     await waitForCardCount(page, 1);
@@ -168,6 +162,16 @@ test('a new guest sees empty history until the first approved message', async ()
     await context.close();
   }
 });
+
+/**
+ * Reads the conversation total once the stats request has answered. The page
+ * shows '–' until then, and the list can render first.
+ */
+async function totalConversations(page) {
+  const total = page.getByTestId('text-total-conversations');
+  await total.filter({ hasText: /\d/ }).waitFor();
+  return total.textContent();
+}
 
 /** Waits until exactly `n` conversation cards are rendered. */
 async function waitForCardCount(page, n) {
@@ -206,10 +210,7 @@ test('history search highlights matches, shows an empty state, clears, and pages
       .getByText(`e2e-${run}@example.invalid`)
       .waitFor();
     await waitForCardCount(page, PAGE_SIZE);
-    assert.equal(
-      await page.getByTestId('text-total-conversations').textContent(),
-      String(TOTAL),
-    );
+    assert.equal(await totalConversations(page), String(TOTAL));
     await page.getByTestId('button-load-more').waitFor();
 
     const search = page.getByTestId('input-search');
